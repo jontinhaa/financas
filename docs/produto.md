@@ -1,0 +1,62 @@
+# Produto — o que o app faz
+
+Documentos de origem (Claude Docs):
+- Dossiê de concorrentes: https://claude.ai/artifact/Rnm1G8Qop5y7J3Brspec93
+- Stack e arquitetura: https://claude.ai/artifact/WQquvYHaSQF96j3X9wTxeW
+
+## Decisões do debate
+
+| # | Tema | Decisão |
+|---|------|---------|
+| 1 | Onde usar | PC e celular, integrados (servidor central + PWA) |
+| 2 | Ritual | Revisar sempre que der → fila de revisão no centro da tela inicial |
+| 3 | Orçamento | Flexível: teto por categoria com alerta. Modelo de dados preparado para base zero no futuro |
+| 4 | Entrada de dados | OFX/CSV no MVP; Open Finance via MeuPluggy só como prova de conceito depois |
+| 5 | IA | Modelo aberto via API barata (Groq; reserva Amazon Nova). Nada de DeepSeek (dados na China) |
+| 6 | Gastos fora do extrato | Lançar por frase no Telegram e no chat do app |
+| 7 | Repositório | Público com dados fictícios; instância pessoal separada |
+| 8 | Extras | Reembolsos a receber, receitas por origem, divisão de conta (v2) |
+
+## MVP
+
+- Dados criptografados + backup sob controle do usuário
+- Sincronização PC ↔ celular
+- Importar OFX/CSV (Itaú, Inter) com deduplicação
+- Cartão de crédito: fechamento, vencimento, parcelas nas faturas futuras, limite
+- Categorias + tags
+- Regras de categorização que aprendem com as correções
+- Fila de revisão dos lançamentos novos
+- Lançamento por frase no Telegram e no chat do app ("almoço 32 inter")
+- Painel do mês com linha de ritmo
+- Orçamento flexível por categoria com alerta (80% do teto)
+- Previsão de saldo do fim do mês
+- Comparativo mês a mês por categoria
+- Reembolsos a receber ("Fulano me deve R$ 40") — não contam como gasto
+- Receitas por origem (salário, freela, Pix recebido)
+
+## v2
+
+- Divisão de conta entre pessoas
+- Recorrentes e assinaturas detectadas + calendário de contas
+- Objetivos com prazo e valor mensal
+- Despesas anuais provisionadas (IPVA, presentes)
+- Revisão do mês em cartões + diagrama Sankey
+- Patrimônio líquido e investimentos
+- Assistente de perguntas com IA
+
+## Avaliar depois
+
+- Simulação de cenário ("e se eu cortar X?")
+- Idade do Dinheiro (só faz sentido no modo base zero)
+- Open Finance automático (MeuPluggy)
+
+## Fora do escopo
+
+- Pagar boletos ou executar compras
+- Multiusuário (casal/família)
+
+## Pendências
+
+- Celular do usuário: iPhone ou Android? (no iPhone, push só funciona com o PWA instalado pelo Safari; Telegram é o canal principal de alertas)
+- Conferir limites atuais do plano grátis da Groq na página Limits do console antes da fatia 8
+- Confirmar se a fatura do cartão Inter exporta OFX/CSV ou só PDF (afeta a fatia 4/5)

@@ -1,0 +1,27 @@
+# dependências e build
+node_modules/
+dist/
+coverage/
+.turbo/
+.vercel/
+
+# segredos — NUNCA versionar
+.env
+.env.*
+!.env.example
+
+# supabase local
+supabase/.temp/
+supabase/.branches/
+
+# backups e exportações com dados reais
+backups/
+*.dump
+*.age
+*.ofx
+*.OFX
+extratos/
+
+# sistema
+.DS_Store
+Thumbs.db
