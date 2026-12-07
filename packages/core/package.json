@@ -1,0 +1,17 @@
+{
+  "name": "@financas/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Regras de negócio puras: dinheiro, datas, parsers, fatura, orçamento e previsão.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

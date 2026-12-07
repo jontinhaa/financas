@@ -10,7 +10,7 @@ Não reabra uma decisão registrada em ADR sem avisar e explicar o motivo.
 - O que é: app de finanças pessoais que roda no PC e no celular (PWA), com lançamento de gastos por bot do Telegram e IA aberta.
 - Cliente: uso pessoal do Jhonatan + repositório público de portfólio (com dados fictícios).
 - Tipo: cofre — Risco: alto (dinheiro, login ou dados pessoais)
-- Público e tom dos textos: <!-- completar: quem usa e como o texto deve soar -->
+- Público e tom dos textos: uso pessoal do Jhonatan (e quem vir o portfólio). Português do Brasil coloquial, frases curtas, sempre com o número e o próximo passo. Os vigias falam como personagens com nome e jeito próprios (humor leve, nunca bronca ou culpa, no máximo um emoji por mensagem). Regras completas no ADR 0009; nomes e falas definidos na fatia 6.
 
 ## Stack
 
@@ -18,26 +18,38 @@ Não reabra uma decisão registrada em ADR sem avisar e explicar o motivo.
 - Frontend: Vite + React + TypeScript + vite-plugin-pwa, Tailwind + shadcn/ui, Recharts.
 - Bot: Telegram, com grammY, rodando numa Edge Function via webhook.
 - IA: Groq (modelo aberto, API compatível com OpenAI) como principal; Amazon Nova Micro (Bedrock) como reserva.
-- Monorepo com pnpm workspaces. App em: `apps/web/`
+- Monorepo com pnpm workspaces (pnpm 12, Node 24, TypeScript 6 estrito). App em: `apps/web/`. Ferramentas no ADR 0010.
 - Hospedagem: Vercel (PWA) + Supabase (banco, Auth e Edge Functions)
 
 ## Comandos
 
-<!-- completar na fatia 1: conferir com os scripts reais do package.json -->
 
 ```
+corepack enable pnpm   # uma vez por máquina (sem admin: --install-directory "$(npm prefix -g)")
 pnpm install
-pnpm dev          # PWA local
-pnpm test         # Vitest
-pnpm lint
-supabase start    # banco local
+pnpm dev               # app web local (http://localhost:5173)
+pnpm test              # Vitest (roda em TZ=UTC)
+pnpm test:watch
+pnpm lint              # ESLint + Prettier --check
+pnpm format            # Prettier --write
+pnpm typecheck
+pnpm build
+pnpm supabase start    # banco local (Docker Desktop ligado)
+pnpm supabase stop
 ```
+
+Segredos (mesmo comando do CI, precisa do Docker):
+
+```
+docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git /repo --redact --exit-code 1
+```
+
+No Git Bash do Windows, use `MSYS_NO_PATHCONV=1` e `$(pwd -W)` no lugar de `$PWD`.
 
 ## Comandos de verificação
 
 O pente-fino roda estes comandos, nesta ordem, antes de entregar. Todos precisam passar.
 
-<!-- completar na fatia 1: ainda não existe package.json; estes são os comandos previstos -->
 
 1. `pnpm lint`
 2. `pnpm typecheck`
@@ -63,7 +75,7 @@ docs/                  produto.md + adr/
 2. **Fuso fixo `America/Belem`** para datas de lançamento, fechamento e vencimento de fatura.
 3. **RLS em TODA tabela**, política `user_id = auth.uid()`. Toda migration que cria tabela também cria a política. Existe teste no CI que tenta ler como anônimo e como outro usuário.
 4. **Nenhum segredo no código ou no git.** Só `.env.example` é versionado. Segredos de Edge Function vão via `supabase secrets set`.
-5. **IA recebe o mínimo:** para lançar, só a frase digitada; para perguntas, só totais agregados calculados no servidor. Nunca extrato bruto, nome de banco, nome de pessoa ou ID de conta. Há teste que inspeciona o payload.
+5. **IA recebe o mínimo:** para lançar, só a frase digitada; para perguntas, só o texto da pergunta, que a IA traduz numa consulta estruturada para o core calcular (ADR 0009). Nunca dados vindos do banco: valores, totais, extrato bruto, nome de banco, nome de pessoa ou ID de conta. Há teste que inspeciona o payload.
 6. **Parser local primeiro:** frases como "almoço 32 inter" são resolvidas por regras no `core`. A IA só entra quando o parser não entende.
 7. **Toda regra de cálculo vive em `packages/core`** e tem teste unitário (Vitest). Edge Functions e UI só chamam o core.
 8. **Importação idempotente:** cada lançamento importado guarda hash (data + valor + descrição + conta); reimportar não duplica.
@@ -85,14 +97,14 @@ docs/                  produto.md + adr/
 
 ## Fatias (status)
 
-- [ ] 1. Fundação: monorepo pnpm, Supabase CLI local, CI (lint, typecheck, testes, gitleaks)
-- [ ] 2. Dados e login: schema, Auth com 2FA (TOTP), RLS + teste de RLS no CI
+- [x] 1. Fundação: monorepo pnpm, Supabase CLI local, CI (lint, typecheck, testes, gitleaks)
+- [ ] 2. Dados e login: schema, Auth com 2FA (TOTP), RLS + teste de RLS no CI, tabela de regras de alerta (ADR 0009)
 - [ ] 3. PWA básico: instalável, contas, categorias, lançamento manual
 - [ ] 4. Importação OFX/CSV (Itaú, Inter), deduplicação, fila de revisão, regras que aprendem
 - [ ] 5. Cartão de crédito: fechamento, vencimento, parcelas nas faturas futuras, limite
-- [ ] 6. Painel do mês: linha de ritmo, orçamento flexível, previsão, comparativo, reembolsos, receitas por origem
-- [ ] 7. Bot do Telegram: vínculo por código, lançamento por frase, alertas, /saldo e /mes
-- [ ] 8. IA: reserva do parser, perguntas no app e no bot, adaptadores Groq/Nova, teste de payload mínimo
+- [ ] 6. Painel do mês: linha de ritmo, orçamento flexível, previsão, comparativo, reembolsos, receitas por origem, vigias automáticos e personagens (ADR 0009)
+- [ ] 7. Bot do Telegram: vínculo por código, lançamento por frase, alertas, /saldo e /mes, cartões com botões Confirmar/Editar/Desfazer e fila de revisão no bot (ADR 0009)
+- [ ] 8. IA: reserva do parser, perguntas estruturadas no app e no bot (ADR 0009), adaptadores Groq/Nova, teste de payload mínimo
 - [ ] 9. Produção: instância pessoal, backup criptografado semanal, ping anti-pausa, README de portfólio
 
 ## Design system

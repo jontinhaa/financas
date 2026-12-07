@@ -20,7 +20,20 @@ backups/
 *.age
 *.ofx
 *.OFX
+*.qfx
+*.QFX
+*.csv
+*.CSV
+*.pdf
+*.PDF
+*.xlsx
+*.xls
+*.zip
 extratos/
+dados-reais/
+# exceção: arquivos FICTÍCIOS de teste ficam em pastas fixtures/
+!**/fixtures/**/*.ofx
+!**/fixtures/**/*.csv
 
 # escritório de agentes (arquivos locais)
 .escritorio/

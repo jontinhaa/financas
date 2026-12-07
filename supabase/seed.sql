@@ -1,0 +1,8 @@
+-- =============================================================================
+-- seed.sql — dados FICTÍCIOS para desenvolvimento local, demo e testes.
+--
+-- Regra 9 do AGENTS.md: dados reais NUNCA entram aqui. Nomes, valores,
+-- descrições e contas são inventados. Nada de CPF, agência, conta ou extrato.
+--
+-- As tabelas nascem na fatia 2; os dados de exemplo entram junto com elas.
+-- =============================================================================
