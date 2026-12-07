@@ -16,6 +16,7 @@ Documentos de origem (Claude Docs):
 | 6 | Gastos fora do extrato | Lançar por frase no Telegram e no chat do app |
 | 7 | Repositório | Público com dados fictícios; instância pessoal separada |
 | 8 | Extras | Reembolsos a receber, receitas por origem, divisão de conta (v2) |
+| 9 | Inspiração Pierre | Vigias automáticos, perguntas em linguagem natural, confirmação por botões, rotinas próprias e personagens com nome (ADR 0009) |
 
 ## MVP
 
@@ -33,6 +34,9 @@ Documentos de origem (Claude Docs):
 - Comparativo mês a mês por categoria
 - Reembolsos a receber ("Fulano me deve R$ 40") — não contam como gasto
 - Receitas por origem (salário, freela, Pix recebido)
+- Vigias automáticos com personagens: diário (cobrança duplicada, gasto fora do padrão, teto do orçamento), quinzenal (tendências) e mensal (fechamento e previsão), com horário de silêncio
+- Perguntas em linguagem natural no app e no bot ("quanto gastei com mercado esse mês?"); a IA só traduz a pergunta e nunca vê valores
+- Confirmar, editar ou desfazer lançamento por botões no Telegram; fila de revisão também pelo bot
 
 ## v2
 
@@ -42,7 +46,7 @@ Documentos de origem (Claude Docs):
 - Despesas anuais provisionadas (IPVA, presentes)
 - Revisão do mês em cartões + diagrama Sankey
 - Patrimônio líquido e investimentos
-- Assistente de perguntas com IA
+- Rotinas próprias ("toda segunda, quanto gastei com delivery"), com a tabela de regras já preparada na fatia 2
 
 ## Avaliar depois
 
@@ -55,8 +59,18 @@ Documentos de origem (Claude Docs):
 - Pagar boletos ou executar compras
 - Multiusuário (casal/família)
 
+## Inspiração Pierre — o que fica de fora
+
+- Open Finance como única entrada (custo; ADR 0007)
+- Agente que faz compras e pagamentos (fora do escopo)
+- Pedir CPF e telefone no cadastro: aqui só e-mail, e a pessoa revela o resto se e quando quiser
+- Limites de mensagens e de agentes por plano
+
+Vantagem sobre o Pierre (crítica da loja dele): planejamento de receitas e despesas previstas, coberto pela previsão de saldo do fim do mês.
+
 ## Pendências
 
 - Celular do usuário: iPhone ou Android? (no iPhone, push só funciona com o PWA instalado pelo Safari; Telegram é o canal principal de alertas)
 - Conferir limites atuais do plano grátis da Groq na página Limits do console antes da fatia 8
 - Confirmar se a fatura do cartão Inter exporta OFX/CSV ou só PDF (afeta a fatia 4/5)
+- Nomes e falas dos personagens dos vigias (definir junto na fatia 6)

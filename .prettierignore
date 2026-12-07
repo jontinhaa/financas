@@ -1,0 +1,9 @@
+pnpm-lock.yaml
+dist/
+coverage/
+koraki-marca-final/
+supabase/.temp/
+.escritorio/
+*.md
+.claude/
+supabase/config.jsonc

@@ -1,6 +1,6 @@
 # 0004 — IA: Groq principal, Amazon Nova reserva, dados mínimos
 
-Status: aceito (2026-12-05)
+Status: aceito (2026-12-05). Regra de perguntas endurecida pelo ADR 0009: a IA só traduz a pergunta e não recebe nem totais.
 
 ## Contexto
 A IA serve para entender frases de lançamento que o parser local não entende e para responder perguntas. O usuário não quer Claude (custo) e prefere modelo aberto, Amazon ou chinês.
@@ -13,7 +13,7 @@ A IA serve para entender frases de lançamento que o parser local não entende e
 
 ## Regra de dados (inegociável)
 - Lançamento: só a frase digitada vai ao modelo.
-- Perguntas: o servidor calcula os totais e envia só números agregados.
+- Perguntas: a IA recebe só o texto da pergunta e devolve uma consulta estruturada; o servidor calcula (ADR 0009). Nenhum valor ou total vai ao modelo.
 - Nunca: extrato bruto, nome de banco, nome de pessoa, ID de conta.
 - Teste automatizado inspeciona o payload enviado.
 
