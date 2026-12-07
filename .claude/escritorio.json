@@ -1,0 +1,22 @@
+{
+  "tipo": "cofre",
+  "revisaoAutomatica": true,
+  "limiarLinhas": 30,
+  "limiarSensivel": 1,
+  "sensiveisExtras": [],
+  "ignorarExtras": [],
+  "segundaOpiniao": "critico",
+  "criticosExtras": [
+    "packages/core/",
+    "supabase/migrations/",
+    "supabase/functions/"
+  ],
+  "limiarCritico": 300,
+  "site": "",
+  "orcamento": {
+    "pagina": 600,
+    "js": 200,
+    "css": 90,
+    "imagem": 300
+  }
+}

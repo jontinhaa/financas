@@ -1,0 +1,134 @@
+# AGENTS.md — Finanças
+
+Regras deste projeto para qualquer agente (Claude Code, Codex, Antigravity). O `CLAUDE.md` importa este arquivo; mantenha as regras gerais aqui.
+
+Antes de qualquer tarefa, leia `docs/produto.md` (o que o app faz) e `docs/adr/` (por que cada decisão foi tomada).
+Não reabra uma decisão registrada em ADR sem avisar e explicar o motivo.
+
+## Projeto
+
+- O que é: app de finanças pessoais que roda no PC e no celular (PWA), com lançamento de gastos por bot do Telegram e IA aberta.
+- Cliente: uso pessoal do Jhonatan + repositório público de portfólio (com dados fictícios).
+- Tipo: cofre — Risco: alto (dinheiro, login ou dados pessoais)
+- Público e tom dos textos: <!-- completar: quem usa e como o texto deve soar -->
+
+## Stack
+
+- Backend: Supabase (Postgres + Auth + RLS + Edge Functions em Deno). Plano Free.
+- Frontend: Vite + React + TypeScript + vite-plugin-pwa, Tailwind + shadcn/ui, Recharts.
+- Bot: Telegram, com grammY, rodando numa Edge Function via webhook.
+- IA: Groq (modelo aberto, API compatível com OpenAI) como principal; Amazon Nova Micro (Bedrock) como reserva.
+- Monorepo com pnpm workspaces. App em: `apps/web/`
+- Hospedagem: Vercel (PWA) + Supabase (banco, Auth e Edge Functions)
+
+## Comandos
+
+<!-- completar na fatia 1: conferir com os scripts reais do package.json -->
+
+```
+pnpm install
+pnpm dev          # PWA local
+pnpm test         # Vitest
+pnpm lint
+supabase start    # banco local
+```
+
+## Comandos de verificação
+
+O pente-fino roda estes comandos, nesta ordem, antes de entregar. Todos precisam passar.
+
+<!-- completar na fatia 1: ainda não existe package.json; estes são os comandos previstos -->
+
+1. `pnpm lint`
+2. `pnpm typecheck`
+3. `pnpm test`
+4. `pnpm build`
+
+## Estrutura
+
+```
+apps/web/              PWA
+packages/core/         regras de negócio puras (sem banco, sem UI): parsers OFX/CSV,
+                       parser de frase, fatura e parcelas, orçamento, previsão
+supabase/migrations/   schema + RLS versionados
+supabase/functions/    bot (Telegram) e ia (adaptadores de provedor)
+supabase/seed.sql      dados FICTÍCIOS para demo e testes
+docs/                  produto.md + adr/
+.github/workflows/     CI, backup, ping semanal
+```
+
+## Regras inegociáveis
+
+1. **Dinheiro é inteiro em centavos** (`bigint` no banco, `number` inteiro no TS). Nunca `float`/`numeric` com casas decimais para cálculo. Formatação para R$ só na camada de UI.
+2. **Fuso fixo `America/Belem`** para datas de lançamento, fechamento e vencimento de fatura.
+3. **RLS em TODA tabela**, política `user_id = auth.uid()`. Toda migration que cria tabela também cria a política. Existe teste no CI que tenta ler como anônimo e como outro usuário.
+4. **Nenhum segredo no código ou no git.** Só `.env.example` é versionado. Segredos de Edge Function vão via `supabase secrets set`.
+5. **IA recebe o mínimo:** para lançar, só a frase digitada; para perguntas, só totais agregados calculados no servidor. Nunca extrato bruto, nome de banco, nome de pessoa ou ID de conta. Há teste que inspeciona o payload.
+6. **Parser local primeiro:** frases como "almoço 32 inter" são resolvidas por regras no `core`. A IA só entra quando o parser não entende.
+7. **Toda regra de cálculo vive em `packages/core`** e tem teste unitário (Vitest). Edge Functions e UI só chamam o core.
+8. **Importação idempotente:** cada lançamento importado guarda hash (data + valor + descrição + conta); reimportar não duplica.
+9. **Dados reais nunca entram no repositório.** `seed.sql` e fixtures de teste são inventados.
+
+## Convenções
+
+- Código, nomes de tabelas e variáveis em inglês. Interface e mensagens do bot em português brasileiro.
+- Toda decisão nova de arquitetura vira um ADR em `docs/adr/NNNN-titulo.md`.
+- Validação de entrada com Zod (formulários, arquivos importados, payload do webhook).
+- Dependência nova só com justificativa no pedido e aprovação do usuário.
+- Textos visíveis em português do Brasil, no tom definido acima.
+
+## Como trabalhar
+
+- Uma sessão por fatia (lista abaixo). Começar propondo o plano da fatia, esperar aprovação, depois implementar.
+- Ao terminar uma fatia: testes passando, lint e typecheck limpos, commit feito, e atualizar o status abaixo.
+- Desenvolvimento local com `supabase start` (Docker). Nunca rodar migration direto na produção sem passar pelo local.
+
+## Fatias (status)
+
+- [ ] 1. Fundação: monorepo pnpm, Supabase CLI local, CI (lint, typecheck, testes, gitleaks)
+- [ ] 2. Dados e login: schema, Auth com 2FA (TOTP), RLS + teste de RLS no CI
+- [ ] 3. PWA básico: instalável, contas, categorias, lançamento manual
+- [ ] 4. Importação OFX/CSV (Itaú, Inter), deduplicação, fila de revisão, regras que aprendem
+- [ ] 5. Cartão de crédito: fechamento, vencimento, parcelas nas faturas futuras, limite
+- [ ] 6. Painel do mês: linha de ritmo, orçamento flexível, previsão, comparativo, reembolsos, receitas por origem
+- [ ] 7. Bot do Telegram: vínculo por código, lançamento por frase, alertas, /saldo e /mes
+- [ ] 8. IA: reserva do parser, perguntas no app e no bot, adaptadores Groq/Nova, teste de payload mínimo
+- [ ] 9. Produção: instância pessoal, backup criptografado semanal, ping anti-pausa, README de portfólio
+
+## Design system
+
+- Fonte da verdade: <!-- completar na fatia 3: arquivo de tokens do Tailwind/shadcn (ex.: apps/web/src/index.css e tailwind.config) -->
+- Use os tokens e as classes do design system; nada de cor, espaçamento, raio, sombra ou fonte fixos no código.
+- Breakpoints: <!-- completar -->
+
+## Crédito Koraki
+
+- O rodapé de todas as páginas termina com "Feito por" seguido do logo horizontal da Koraki, os dois dentro de um só link para `https://korakitech.com` (`target="_blank" rel="noopener"`). A imagem leva `alt="Koraki"`, para o link ser lido como "Feito por Koraki". Neste app (PWA), o crédito vai na tela "Sobre" ou "Configurações".
+- Arquivos em `koraki-marca-final/` (não edite; regras em `koraki-marca-final/GUIA.md`). Use `svg/koraki-horizontal-fundo-escuro.svg` em rodapé escuro e `svg/koraki-horizontal-fundo-claro.svg` em rodapé claro. Em fundo de cor média, use a versão de uma cor que der mais contraste (`*-1cor-noite` ou `*-1cor-creme`).
+- O logo tem no mínimo 96 px de largura, sem esticar, girar, sombra ou contorno. Deixe um respiro de pelo menos metade da altura do símbolo entre o texto e o logo.
+- O texto "Feito por" segue a fonte, o tamanho e a cor dos outros textos do rodapé, sem sublinhado. O hover fica discreto (opacidade) e só em `(hover:hover) and (pointer:fine)`.
+
+## Segurança e dados
+
+- Nunca ler nem editar `.env`; os nomes das variáveis ficam em `.env.example`, sem valores reais.
+- Segredo nunca vai para variável com prefixo público (`PUBLIC_`, `NEXT_PUBLIC_`, `VITE_`, `EXPO_PUBLIC_`).
+- Nada de dado pessoal em log, URL, analytics ou commit.
+- O app não faz pagamentos (fora do escopo). Se um dia fizer, valem as regras de pagamento do tipo cofre do escritório.
+- Totais, saldos, faturas e previsões são calculados pelo `core`; valor vindo do navegador ou do bot é só entrada a validar.
+- Webhooks são idempotentes: o mesmo update do Telegram (reenviado quando falha) não duplica lançamento nem mensagem.
+- Toda leitura e escrita confere se o usuário logado pode acessar aquele registro; admin é conferido no servidor.
+- Banco com RLS (ou regras equivalentes) em toda tabela exposta; chave de serviço só no servidor.
+- Login, cadastro, recuperação de senha e criação de pagamento têm rate limit.
+- LGPD: coleta mínima, finalidade clara, consentimento registrado quando for a base legal, canal para a pessoa pedir acesso, correção e exclusão.
+- Webhook do Telegram confere o header `X-Telegram-Bot-Api-Secret-Token` e só aceita o chat vinculado; o resto é ignorado sem resposta.
+
+## Git
+
+- Commits em Conventional Commits (`feat:`, `fix:`, `test:`, `chore:`, `docs:`), com a descrição em português (por exemplo `feat(core): adiciona parser de frase`).
+- Não fazer commit nem push sem o usuário pedir.
+
+## Escritório
+
+- Ao fim de cada entrega, o pente-fino automático revisa as mudanças com os revisores e pede aprovação; correções só depois do "aplica".
+- Só ajustes mecânicos (formatação, typo, import sem uso) são corrigidos sem perguntar.
+- Achados que se repetem viram regra neste arquivo pela `/escritorio:retro`.
