@@ -7,14 +7,14 @@ export type Database = {
           Tables: {
             "accounts": {
                   Row: {
-                    "archived_at": string | null,"created_at": string,"id": string,"kind": string,"name": string,"opening_balance_cents": number,"updated_at": string,"user_id": string
+                    "archived_at": string | null,"card_closing_day": number | null,"card_due_day": number | null,"card_limit_cents": number | null,"created_at": string,"id": string,"kind": string,"name": string,"opening_balance_cents": number,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "archived_at"?: string | null,"created_at"?: string,"id"?: string,"kind": string,"name": string,"opening_balance_cents"?: number,"updated_at"?: string,"user_id"?: string
+                    "archived_at"?: string | null,"card_closing_day"?: number | null,"card_due_day"?: number | null,"card_limit_cents"?: number | null,"created_at"?: string,"id"?: string,"kind": string,"name": string,"opening_balance_cents"?: number,"updated_at"?: string,"user_id"?: string
                   }
                   Update: {
-                    "archived_at"?: string | null,"created_at"?: string,"id"?: string,"kind"?: string,"name"?: string,"opening_balance_cents"?: number,"updated_at"?: string,"user_id"?: string
+                    "archived_at"?: string | null,"card_closing_day"?: number | null,"card_due_day"?: number | null,"card_limit_cents"?: number | null,"created_at"?: string,"id"?: string,"kind"?: string,"name"?: string,"opening_balance_cents"?: number,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     
@@ -225,14 +225,14 @@ isOneToOne: false
                   ]
                 },"transactions": {
                   Row: {
-                    "account_id": string,"amount_cents": number,"bank_description": string | null,"category_id": string | null,"created_at": string,"description": string,"id": string,"import_hash": string | null,"import_id": string | null,"occurred_on": string,"source": string,"status": string,"updated_at": string,"user_id": string
+                    "account_id": string,"amount_cents": number,"bank_description": string | null,"category_id": string | null,"created_at": string,"description": string,"id": string,"import_hash": string | null,"import_id": string | null,"installment_count": number | null,"installment_group_id": string | null,"installment_number": number | null,"occurred_on": string,"source": string,"status": string,"transfer_id": string | null,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "account_id": string,"amount_cents": number,"bank_description"?: string | null,"category_id"?: string | null,"created_at"?: string,"description": string,"id"?: string,"import_hash"?: string | null,"import_id"?: string | null,"occurred_on": string,"source"?: string,"status"?: string,"updated_at"?: string,"user_id"?: string
+                    "account_id": string,"amount_cents": number,"bank_description"?: string | null,"category_id"?: string | null,"created_at"?: string,"description": string,"id"?: string,"import_hash"?: string | null,"import_id"?: string | null,"installment_count"?: number | null,"installment_group_id"?: string | null,"installment_number"?: number | null,"occurred_on": string,"source"?: string,"status"?: string,"transfer_id"?: string | null,"updated_at"?: string,"user_id"?: string
                   }
                   Update: {
-                    "account_id"?: string,"amount_cents"?: number,"bank_description"?: string | null,"category_id"?: string | null,"created_at"?: string,"description"?: string,"id"?: string,"import_hash"?: string | null,"import_id"?: string | null,"occurred_on"?: string,"source"?: string,"status"?: string,"updated_at"?: string,"user_id"?: string
+                    "account_id"?: string,"amount_cents"?: number,"bank_description"?: string | null,"category_id"?: string | null,"created_at"?: string,"description"?: string,"id"?: string,"import_hash"?: string | null,"import_id"?: string | null,"installment_count"?: number | null,"installment_group_id"?: string | null,"installment_number"?: number | null,"occurred_on"?: string,"source"?: string,"status"?: string,"transfer_id"?: string | null,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -270,8 +270,14 @@ isOneToOne: false
 "consume_recovery_code":
 { Args: { "p_code": string,"p_user_id": string }; Returns: string
                            },
+"create_installment_purchase":
+{ Args: { "p_account_id": string,"p_category_id"?: string,"p_description": string,"p_parcels": Json }; Returns: string
+                           },
 "create_telegram_link_code":
 { Args: Record<PropertyKey, never>; Returns: string
+                           },
+"create_transfer":
+{ Args: { "p_amount_cents": number,"p_description": string,"p_from_account_id": string,"p_occurred_on": string,"p_to_account_id": string }; Returns: string
                            },
 "discard_recovery_codes":
 { Args: { "p_user_id": string }; Returns: undefined
@@ -286,6 +292,9 @@ isOneToOne: false
                            },
 "learn_category_rules":
 { Args: { "p_rules": Json }; Returns: undefined
+                           },
+"mark_card_payment":
+{ Args: { "p_from_account_id": string,"p_imported_id": string }; Returns: string
                            },
 "merge_manual_duplicate":
 { Args: { "p_category_id"?: string,"p_imported_id": string,"p_manual_id": string }; Returns: boolean

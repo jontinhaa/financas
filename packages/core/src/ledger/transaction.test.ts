@@ -6,6 +6,7 @@ import {
   MAX_AMOUNT_CENTS,
   signedAmount,
   summarize,
+  summarizeLedger,
 } from './transaction.ts'
 
 describe('signedAmount', () => {
@@ -70,5 +71,18 @@ describe('summarize', () => {
     const summary = summarize([])
     expect(Object.is(summary.expenseCents, 0)).toBe(true)
     expect(summary).toEqual({ incomeCents: 0, expenseCents: 0, netCents: 0 })
+  })
+})
+
+describe('summarizeLedger', () => {
+  it('deixa a transferência fora de entradas e saídas', () => {
+    expect(
+      summarizeLedger([
+        { amountCents: -3200, transferId: null },
+        { amountCents: 500000, transferId: null },
+        { amountCents: -120000, transferId: 'pagamento-da-fatura' },
+        { amountCents: 120000, transferId: 'pagamento-da-fatura' },
+      ]),
+    ).toEqual({ incomeCents: 500000, expenseCents: 3200, netCents: 496800 })
   })
 })

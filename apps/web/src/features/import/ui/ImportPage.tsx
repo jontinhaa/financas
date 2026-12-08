@@ -58,9 +58,13 @@ function Import() {
   const [step, setStep] = useState<Step>({ kind: 'pick' })
   const [saveError, setSaveError] = useState<LedgerErrorCode | null>(null)
 
-  const eligible = accounts.filter((a) => a.archivedAt === null && a.kind !== 'credit_card')
-  const cards = accounts.filter((a) => a.archivedAt === null && a.kind === 'credit_card')
-  const [accountId, setAccountId] = useState(eligible[0]?.id ?? '')
+  // Extrato entra em conta comum e fatura (OFX) em cartão (ADR 0015). A conta
+  // escolhida é conferida contra o arquivo na prévia.
+  const eligible = accounts.filter((a) => a.archivedAt === null)
+  const [accountId, setAccountId] = useState(
+    (eligible.find((a) => a.kind !== 'credit_card') ?? eligible[0])?.id ?? '',
+  )
+  const chosen = eligible.find((a) => a.id === accountId)
 
   const loadRules = useCallback(() => gateway.listRules(), [gateway])
   const rules = useLoad('rules', loadRules)
@@ -79,8 +83,8 @@ function Import() {
       <Card>
         <CardContent className="flex flex-col items-start gap-3 pt-6">
           <p className="text-sm">
-            Para importar, cadastre a conta do extrato (conta corrente, poupança ou carteira).
-            Fatura de cartão chega junto com o controle do cartão.
+            Para importar, cadastre a conta do extrato (conta corrente, poupança, carteira ou cartão
+            de crédito).
           </p>
           <Button asChild>
             <Link to={PATHS.accounts}>Cadastrar conta</Link>
@@ -152,8 +156,8 @@ function Import() {
           <FormField
             label="Conta do extrato"
             hint={
-              cards.length > 0
-                ? 'Fatura de cartão ainda não entra por aqui: chega com o controle do cartão.'
+              chosen?.kind === 'credit_card'
+                ? 'Cartão: use o OFX da fatura. CSV de cartão ainda não entra.'
                 : undefined
             }
           >
@@ -168,12 +172,7 @@ function Import() {
               >
                 {eligible.map((a) => (
                   <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-                {cards.map((a) => (
-                  <option key={a.id} value={a.id} disabled>
-                    {a.name} (chega com o cartão)
+                    {a.kind === 'credit_card' ? `${a.name} (cartão)` : a.name}
                   </option>
                 ))}
               </NativeSelect>
@@ -207,6 +206,14 @@ function Import() {
       {prepared !== null && (
         <Preview
           prepared={prepared}
+          mismatch={
+            chosen === undefined ||
+            (prepared.statementKind === 'credit_card') === (chosen.kind === 'credit_card')
+              ? null
+              : prepared.statementKind === 'credit_card'
+                ? 'card_file'
+                : 'bank_file'
+          }
           suggested={suggestions.filter((s) => s !== null).length}
           saving={step.kind === 'saving'}
           online={online}
@@ -230,8 +237,17 @@ function Import() {
   )
 }
 
+/** Fatura num cartão e extrato numa conta comum; o contrário não entra. */
+const MISMATCH_TEXT = {
+  card_file:
+    'Esse arquivo é fatura de cartão. Em “Conta do extrato”, escolha o cartão dessa fatura.',
+  bank_file:
+    'Esse arquivo é extrato de conta, não fatura. Escolha a conta do banco em “Conta do extrato”, ou exporte a fatura do cartão em OFX.',
+} as const
+
 function Preview({
   prepared,
+  mismatch,
   suggested,
   saving,
   online,
@@ -240,6 +256,7 @@ function Preview({
   onCancel,
 }: {
   prepared: PreparedImport
+  mismatch: keyof typeof MISMATCH_TEXT | null
   suggested: number
   saving: boolean
   online: boolean
@@ -254,6 +271,7 @@ function Preview({
     <Card aria-labelledby={titleId}>
       <CardHeader>
         <h2 id={titleId} className="text-lg font-semibold tracking-tight">
+          {prepared.statementKind === 'credit_card' ? 'Fatura ' : ''}
           {FORMAT_LABELS[format]} · {formatNumericDay(period.first)} a{' '}
           {formatNumericDay(period.last)}
         </h2>
@@ -286,9 +304,14 @@ function Preview({
         <p className="text-sm text-muted-foreground">
           O que já estiver no app não entra de novo. Os novos vão para a fila de revisão.
         </p>
+        {mismatch !== null && <Alert variant="warning">{MISMATCH_TEXT[mismatch]}</Alert>}
         <LedgerError code={error} />
         <div className="flex flex-wrap gap-2">
-          <Button type="button" disabled={saving || !online} onClick={onImport}>
+          <Button
+            type="button"
+            disabled={saving || !online || mismatch !== null}
+            onClick={onImport}
+          >
             {saving
               ? 'Importando…'
               : `Importar ${plural(rows.length, 'lançamento', 'lançamentos')}`}

@@ -27,7 +27,13 @@ describe('mapLedgerError', () => {
 
   it('lê o motivo das funções de importação, revisão e tags', () => {
     expect(mapLedgerError({ code: '23514', message: 'too_many_tags' })).toBe('too_many_tags')
+    expect(mapLedgerError({ code: '23514', message: 'transfer_unbalanced' })).toBe(
+      'transfer_unbalanced',
+    )
     expect(mapLedgerError({ code: '22023', message: 'merge_mismatch' })).toBe('merge_mismatch')
+    expect(mapLedgerError({ code: '22023', message: 'card_payment_mismatch' })).toBe(
+      'card_payment_mismatch',
+    )
     expect(mapLedgerError({ code: '22023', message: 'import_rows' })).toBe('invalid_input')
     expect(mapLedgerError({ code: '0A000', message: 'import_credit_card' })).toBe(
       'credit_card_import',

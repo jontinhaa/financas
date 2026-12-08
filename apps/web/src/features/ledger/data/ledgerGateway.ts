@@ -18,11 +18,13 @@ import type {
   ImportOutcome,
   ImportRecord,
   ImportRowInput,
+  InstallmentPurchaseInput,
   ReviewConfirmation,
   RuleLesson,
   Tag,
   Transaction,
   TransactionInput,
+  TransferInput,
 } from '../domain/types.ts'
 
 export interface LedgerGateway {
@@ -46,13 +48,24 @@ export interface LedgerGateway {
 
   /** Lançamentos do mês (calendário de Belém), do mais recente ao mais antigo. */
   listMonthTransactions: (month: YearMonth) => Promise<LedgerResult<Transaction[]>>
-  listRecentTransactions: (limit: number) => Promise<LedgerResult<Transaction[]>>
+  /** Os mais recentes até a data dada: parcelas futuras ficam no mês delas. */
+  listRecentTransactions: (limit: number, until: LocalDate) => Promise<LedgerResult<Transaction[]>>
   getTransaction: (id: string) => Promise<LedgerResult<Transaction>>
   /** Todos os valores, de todas as contas, para o core somar os saldos. */
   listAllAmounts: () => Promise<LedgerResult<AmountRow[]>>
   createTransaction: (input: TransactionInput) => Promise<LedgerResult<Transaction>>
   updateTransaction: (id: string, input: TransactionInput) => Promise<LedgerResult<void>>
+  /** Excluir uma perna de transferência exclui a outra junto (trigger do banco). */
   deleteTransaction: (id: string) => Promise<LedgerResult<void>>
+
+  /** Todos os lançamentos das contas pedidas (a fatura do cartão é calculada sobre eles). */
+  listAccountTransactions: (accountIds: readonly string[]) => Promise<LedgerResult<Transaction[]>>
+  /** Grava as parcelas de uma vez; devolve o id do grupo. */
+  createInstallmentPurchase: (input: InstallmentPurchaseInput) => Promise<LedgerResult<string>>
+  /** Exclui todas as parcelas do grupo. */
+  deleteInstallmentGroup: (groupId: string) => Promise<LedgerResult<void>>
+  /** Grava as duas pernas de uma vez; devolve o transfer_id. */
+  createTransfer: (input: TransferInput) => Promise<LedgerResult<string>>
 
   /** Grava as linhas de um extrato de uma vez; hash repetido é ignorado. */
   importTransactions: (
@@ -89,6 +102,12 @@ export interface LedgerGateway {
     manualId: string,
     categoryId: string | null,
   ) => Promise<LedgerResult<boolean>>
+
+  /**
+   * "É pagamento da fatura": a entrada importada no cartão vira a perna de
+   * entrada de uma transferência que sai da conta dada. Devolve o transfer_id.
+   */
+  markCardPayment: (importedId: string, fromAccountId: string) => Promise<LedgerResult<string>>
 
   listRules: () => Promise<LedgerResult<CategoryRule[]>>
   learnRules: (lessons: readonly RuleLesson[]) => Promise<LedgerResult<void>>

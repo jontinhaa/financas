@@ -1,10 +1,12 @@
 import { sumCents } from '@financas/core'
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
+import { Link } from 'react-router'
 
 import { Alert } from '../../../components/ui/alert.tsx'
 import { Button } from '../../../components/ui/button.tsx'
 import { Card, CardContent, CardHeader } from '../../../components/ui/card.tsx'
+import { cardStatementPath } from '../../auth/domain/authStep.ts'
 import { LEDGER_ERROR_MESSAGES, type LedgerErrorCode } from '../domain/errors.ts'
 import { ACCOUNT_KIND_LABELS } from '../domain/labels.ts'
 import type { Account } from '../domain/types.ts'
@@ -221,20 +223,29 @@ function AccountRow({
 }) {
   const balance = balances.status === 'ready' ? balances.byAccount.get(account.id) : undefined
   return (
-    <div className="flex items-center justify-between gap-4">
+    <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
       <div className="flex min-w-0 flex-col">
         <span className="truncate font-medium">{account.name}</span>
         <span className="text-sm text-muted-foreground">{ACCOUNT_KIND_LABELS[account.kind]}</span>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center justify-between gap-2 sm:justify-end">
         {balance === undefined ? (
           <span className="text-sm text-muted-foreground">…</span>
         ) : (
           <Balance cents={balance} className="font-medium" />
         )}
-        <Button variant="ghost" size="sm" onClick={onEdit} aria-label={`Editar ${account.name}`}>
-          Editar
-        </Button>
+        <div className="flex items-center gap-1">
+          {account.card !== null && (
+            <Button asChild variant="ghost" size="sm">
+              <Link to={cardStatementPath(account.id)} aria-label={`Fatura do ${account.name}`}>
+                Fatura
+              </Link>
+            </Button>
+          )}
+          <Button variant="ghost" size="sm" onClick={onEdit} aria-label={`Editar ${account.name}`}>
+            Editar
+          </Button>
+        </div>
       </div>
     </div>
   )

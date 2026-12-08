@@ -16,6 +16,8 @@ const imported: Transaction = {
   importId: 'i1',
   bankDescription: 'Compra no debito - Mercado Bom Preço',
   tagIds: [],
+  transferId: null,
+  installment: null,
 }
 
 const edit = (categoryId: string | null, description = 'Mercado do mês'): TransactionInput => ({

@@ -71,3 +71,14 @@ export function summarize(amounts: readonly Cents[]): PeriodSummary {
     netCents: sumCents([income, expense]),
   }
 }
+
+/**
+ * Entradas e saídas de uma lista de lançamentos, sem as transferências
+ * (ADR 0015): pagar a fatura ou passar dinheiro entre contas não é gasto nem
+ * receita, só muda o dinheiro de lugar.
+ */
+export function summarizeLedger(
+  rows: readonly { amountCents: Cents; transferId: string | null }[],
+): PeriodSummary {
+  return summarize(rows.filter((r) => r.transferId === null).map((r) => r.amountCents))
+}

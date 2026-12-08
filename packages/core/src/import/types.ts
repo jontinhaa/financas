@@ -13,6 +13,9 @@ export type ImportFormat = (typeof IMPORT_FORMATS)[number]
 
 export type Charset = 'utf-8' | 'windows-1252'
 
+/** Extrato de conta ou fatura de cartão (só OFX diz qual é; CSV é sempre extrato). */
+export type StatementKind = 'bank' | 'credit_card'
+
 /**
  * O que o core precisa da plataforma e não existe no ES puro. O navegador e o
  * Deno passam `TextDecoder` e `crypto.subtle`.
@@ -45,9 +48,4 @@ export interface SkippedRow {
 }
 
 export type ImportError =
-  | 'empty_file'
-  | 'file_too_large'
-  | 'unknown_format'
-  | 'no_transactions'
-  | 'too_many_rows'
-  | 'credit_card_statement'
+  'empty_file' | 'file_too_large' | 'unknown_format' | 'no_transactions' | 'too_many_rows'

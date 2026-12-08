@@ -13,6 +13,14 @@ import type {
 
 export type AccountKind = (typeof ACCOUNT_KINDS)[number]
 
+/** Dias do ciclo e limite do cartão (ADR 0015). Só existe em conta cartão. */
+export interface CardSettings {
+  closingDay: number
+  dueDay: number
+  /** null = limite não informado. */
+  limitCents: Cents | null
+}
+
 export interface Account {
   id: string
   name: string
@@ -20,12 +28,16 @@ export interface Account {
   openingBalanceCents: Cents
   /** null = ativa. */
   archivedAt: string | null
+  /** Presente só em conta cartão. */
+  card: CardSettings | null
 }
 
 export interface AccountInput {
   name: string
   kind: AccountKind
   openingBalanceCents: Cents
+  /** Obrigatório em conta cartão; null nas outras. */
+  card: CardSettings | null
 }
 
 export interface Category {
@@ -61,6 +73,34 @@ export interface Transaction {
   /** Descrição como veio no extrato (não muda ao editar); null = não importado. */
   bankDescription: string | null
   tagIds: string[]
+  /** Par da transferência (pagamento de fatura); null = lançamento comum. */
+  transferId: string | null
+  /** Parcela de uma compra parcelada no cartão; null = à vista. */
+  installment: InstallmentInfo | null
+}
+
+export interface InstallmentInfo {
+  groupId: string
+  /** De 1 a count. */
+  number: number
+  count: number
+}
+
+/** Compra parcelada: as parcelas já vêm calculadas pelo core (installmentSchedule). */
+export interface InstallmentPurchaseInput {
+  accountId: string
+  categoryId: string | null
+  description: string
+  parcels: readonly { occurredOn: LocalDate; amountCents: Cents }[]
+}
+
+/** Transferência entre contas: o valor é positivo, sai de `from` e entra em `to`. */
+export interface TransferInput {
+  fromAccountId: string
+  toAccountId: string
+  amountCents: Cents
+  occurredOn: LocalDate
+  description: string
 }
 
 /** Só o necessário para somar o saldo de cada conta. */

@@ -12,6 +12,7 @@ import type {
   ImportFormat,
   ImportPlatform,
   SkippedRow,
+  StatementKind,
   StatementRow,
 } from './types.ts'
 
@@ -22,6 +23,11 @@ export const MAX_IMPORT_ROWS = 5000
 
 export interface PreparedImport {
   format: ImportFormat
+  /**
+   * Fatura de cartão só entra em conta cartão, e extrato só em conta comum
+   * (ADR 0015). Na fatura, compra vem negativa e pagamento positivo.
+   */
+  statementKind: StatementKind
   /** Na ordem do arquivo. */
   rows: StatementRow[]
   skipped: SkippedRow[]
@@ -39,12 +45,13 @@ export function prepareImport(bytes: Uint8Array, platform: ImportPlatform): Prep
   if (text.trim() === '') return { ok: false, error: 'empty_file' }
 
   let format: ImportFormat
+  let statementKind: StatementKind = 'bank'
   let rows: StatementRow[]
   let skipped: SkippedRow[]
   if (looksLikeOfx(text)) {
     const ofx = parseOfx(text)
-    if (ofx.kind === 'credit_card') return { ok: false, error: 'credit_card_statement' }
     ;({ rows, skipped } = ofx)
+    statementKind = ofx.kind
     format = 'ofx'
   } else {
     const csv = parseCsv(text)
@@ -60,6 +67,7 @@ export function prepareImport(bytes: Uint8Array, platform: ImportPlatform): Prep
     ok: true,
     value: {
       format,
+      statementKind,
       rows,
       skipped,
       period: { first: dates[0] ?? '', last: dates.at(-1) ?? '' },

@@ -33,12 +33,15 @@ export function mapLedgerError(error: DataError, context: ErrorContext = {}): Le
       if (error.message === 'category_depth') return 'category_depth'
       if (error.message === 'category_kind') return 'category_kind'
       if (error.message === 'too_many_tags') return 'too_many_tags'
+      if (error.message === 'transfer_unbalanced') return 'transfer_unbalanced'
       return 'invalid_input'
     case '22P02': // texto inválido para o tipo (uuid, date)
       return context.malformed ?? 'invalid_input'
     case '22023': // parâmetro inválido nas funções de importação e revisão
-      return error.message === 'merge_mismatch' ? 'merge_mismatch' : 'invalid_input'
-    case '0A000': // fatura de cartão (fatia 5)
+      if (error.message === 'merge_mismatch') return 'merge_mismatch'
+      if (error.message === 'card_payment_mismatch') return 'card_payment_mismatch'
+      return 'invalid_input'
+    case '0A000': // fatura de cartão fora do OFX
       return error.message === 'import_credit_card' ? 'credit_card_import' : 'unknown'
     case 'P0002': // conta ou lançamento que a pessoa não enxerga
       return 'not_found'

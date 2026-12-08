@@ -18,8 +18,6 @@ export const IMPORT_ERROR_MESSAGES: Record<ImportError, string> = {
     'Não reconheci esse arquivo. Use o OFX ou o CSV do extrato da conta (Itaú ou Inter).',
   no_transactions: 'Não achei nenhum lançamento nesse arquivo. Confira o período exportado.',
   too_many_rows: 'São mais de 5.000 lançamentos num arquivo só. Exporte um período menor.',
-  credit_card_statement:
-    'Isso é fatura de cartão, que chega junto com o controle do cartão. Por enquanto, importe o extrato da conta.',
 }
 
 const SKIP_LABELS: Record<SkipReason, string> = {

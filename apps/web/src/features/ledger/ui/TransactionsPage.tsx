@@ -4,7 +4,7 @@ import {
   isLedgerMonth,
   LAST_LEDGER_MONTH,
   shiftMonth,
-  summarize,
+  summarizeLedger,
   type YearMonth,
 } from '@financas/core'
 import { ChevronLeft, ChevronRight, Upload } from 'lucide-react'
@@ -27,15 +27,24 @@ import { TransactionRow } from './TransactionRow.tsx'
 
 /** Aviso deixado pela tela do formulário ao voltar para a lista. */
 export interface TransactionsFlash {
-  flash: 'created' | 'created_without_tags' | 'updated' | 'deleted'
+  flash:
+    | 'created'
+    | 'created_installments'
+    | 'created_without_tags'
+    | 'updated'
+    | 'deleted'
+    | 'deleted_installments'
 }
 
 const FLASH_TEXT: Record<TransactionsFlash['flash'], string> = {
   created: 'Lançamento salvo.',
+  created_installments:
+    'Compra parcelada salva. Cada parcela aparece no mês dela e na fatura do cartão.',
   created_without_tags:
     'Lançamento salvo, mas as tags não entraram. Abra o lançamento e ponha de novo.',
   updated: 'Alterações salvas.',
   deleted: 'Lançamento excluído.',
+  deleted_installments: 'Compra parcelada excluída, com todas as parcelas.',
 }
 
 function isFlash(state: unknown): state is TransactionsFlash {
@@ -137,7 +146,7 @@ function Transactions() {
         </div>
       ) : (
         <>
-          <MonthSummary amounts={shown.map((t) => t.amountCents)} />
+          <MonthSummary rows={shown} />
           {shown.length === 0 ? (
             <Card>
               <CardContent className="flex flex-col items-start gap-3 pt-6">
@@ -201,11 +210,16 @@ function MonthLink({ month, delta }: { month: YearMonth; delta: -1 | 1 }) {
 }
 
 /**
- * Entradas, saídas e resultado. No celular, uma linha para cada (valores de
+ * Entradas, saídas e resultado, sem as transferências (pagar a fatura não é
+ * gasto de novo, ADR 0015). No celular, uma linha para cada (valores de
  * milhar não cabem em três colunas de 360 px); a partir de sm, três colunas.
  */
-function MonthSummary({ amounts }: { amounts: readonly number[] }) {
-  const { incomeCents, expenseCents, netCents } = summarize(amounts)
+function MonthSummary({
+  rows,
+}: {
+  rows: readonly { amountCents: number; transferId: string | null }[]
+}) {
+  const { incomeCents, expenseCents, netCents } = summarizeLedger(rows)
   return (
     <Card>
       <dl className="grid grid-cols-1 divide-y sm:grid-cols-3 sm:divide-x sm:divide-y-0 sm:text-center">

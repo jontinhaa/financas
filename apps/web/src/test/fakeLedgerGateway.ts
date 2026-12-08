@@ -5,8 +5,13 @@
  * contas ativas, conta com lançamentos não é excluída, árvore de categorias de
  * um nível do mesmo tipo, a validação de entrada do core e, da importação, o
  * hash único, a fila de revisão, o aprendizado das regras e o limite de tags.
+ * Do cartão (ADR 0015): dias obrigatórios só em conta cartão, parcelas de 2 a
+ * 48 só em cartão, transferência com duas pernas que somam zero, e excluir uma
+ * perna exclui a outra.
  */
 import {
+  MAX_CARD_INSTALLMENTS,
+  MIN_CARD_INSTALLMENTS,
   monthRange,
   transactionInputSchema,
   type ImportFormat,
@@ -30,11 +35,13 @@ import type {
   ImportOutcome,
   ImportRecord,
   ImportRowInput,
+  InstallmentPurchaseInput,
   ReviewConfirmation,
   RuleLesson,
   Tag,
   Transaction,
   TransactionInput,
+  TransferInput,
 } from '../features/ledger/domain/types.ts'
 
 const DEFAULT_CATEGORIES: [string, Category['kind']][] = [
@@ -76,14 +83,19 @@ export class FakeLedgerGateway implements LedgerGateway {
     return Promise.resolve(run())
   }
 
-  /** Conta pronta para os testes. */
+  /** Conta pronta para os testes. Cartão sem dias informados fecha dia 3 e vence dia 10. */
   addAccount(input: Partial<AccountInput> & { archived?: boolean } = {}): Account {
+    const kind = input.kind ?? 'checking'
     const account: Account = {
       id: crypto.randomUUID(),
       name: input.name ?? 'Inter',
-      kind: input.kind ?? 'checking',
+      kind,
       openingBalanceCents: input.openingBalanceCents ?? 0,
       archivedAt: input.archived === true ? '2026-12-01T12:00:00Z' : null,
+      card:
+        kind === 'credit_card'
+          ? (input.card ?? { closingDay: 3, dueDay: 10, limitCents: null })
+          : null,
     }
     this.accounts.push(account)
     return account
@@ -94,7 +106,14 @@ export class FakeLedgerGateway implements LedgerGateway {
       Partial<
         Pick<
           Transaction,
-          'categoryId' | 'source' | 'status' | 'importId' | 'bankDescription' | 'tagIds'
+          | 'categoryId'
+          | 'source'
+          | 'status'
+          | 'importId'
+          | 'bankDescription'
+          | 'tagIds'
+          | 'transferId'
+          | 'installment'
         >
       >,
   ): Transaction {
@@ -106,6 +125,8 @@ export class FakeLedgerGateway implements LedgerGateway {
       importId: null,
       bankDescription: null,
       tagIds: [],
+      transferId: null,
+      installment: null,
       ...input,
       createdAt: new Date(Date.UTC(2026, 11, 1) + this.clock++ * 1000).toISOString(),
     }
@@ -154,10 +175,18 @@ export class FakeLedgerGateway implements LedgerGateway {
   listAccounts = () =>
     this.respond(() => ok([...this.accounts].sort((a, b) => a.name.localeCompare(b.name))))
 
+  /** Mesmo check do banco: dias só (e sempre) em conta cartão, e diferentes. */
+  private cardError(input: AccountInput): LedgerErrorCode | null {
+    if ((input.kind === 'credit_card') !== (input.card !== null)) return 'invalid_input'
+    if (input.card !== null && input.card.closingDay === input.card.dueDay) return 'invalid_input'
+    return null
+  }
+
   createAccount = (input: AccountInput) =>
     this.respond((): LedgerResult<Account> => {
       if (this.accountNameTaken(input.name)) return fail('duplicate_account')
-      return ok(this.addAccount(input))
+      const error = this.cardError(input)
+      return error === null ? ok(this.addAccount(input)) : fail(error)
     })
 
   updateAccount = (id: string, input: AccountInput) =>
@@ -167,6 +196,8 @@ export class FakeLedgerGateway implements LedgerGateway {
       if (account.archivedAt === null && this.accountNameTaken(input.name, id)) {
         return fail('duplicate_account')
       }
+      const error = this.cardError(input)
+      if (error !== null) return fail(error)
       Object.assign(account, input)
       return ok(undefined)
     })
@@ -232,8 +263,10 @@ export class FakeLedgerGateway implements LedgerGateway {
       )
     })
 
-  listRecentTransactions = (limit: number) =>
-    this.respond(() => ok(this.sorted(this.transactions).slice(0, limit)))
+  listRecentTransactions = (limit: number, until: LocalDate) =>
+    this.respond(() =>
+      ok(this.sorted(this.transactions.filter((t) => t.occurredOn <= until)).slice(0, limit)),
+    )
 
   getTransaction = (id: string) =>
     this.respond((): LedgerResult<Transaction> => {
@@ -267,6 +300,15 @@ export class FakeLedgerGateway implements LedgerGateway {
       if (transaction === undefined) return fail('not_found')
       const error = this.checkInput(input)
       if (error !== null) return fail(error)
+      if (transaction.transferId !== null) {
+        if (input.categoryId !== null) return fail('invalid_input')
+        if (
+          input.amountCents !== transaction.amountCents ||
+          input.accountId !== transaction.accountId
+        ) {
+          return fail('transfer_unbalanced')
+        }
+      }
       Object.assign(transaction, input)
       return ok(undefined)
     })
@@ -274,8 +316,72 @@ export class FakeLedgerGateway implements LedgerGateway {
   deleteTransaction = (id: string) =>
     this.respond((): LedgerResult<void> => {
       if (!this.transactions.some((t) => t.id === id)) return fail('not_found')
-      this.transactions = this.transactions.filter((t) => t.id !== id)
+      this.removeTransactions(new Set([id]))
       return ok(undefined)
+    })
+
+  listAccountTransactions = (accountIds: readonly string[]) =>
+    this.respond(() =>
+      ok(this.sorted(this.transactions.filter((t) => accountIds.includes(t.accountId)))),
+    )
+
+  createInstallmentPurchase = (input: InstallmentPurchaseInput) =>
+    this.respond((): LedgerResult<string> => {
+      const count = input.parcels.length
+      if (
+        count < MIN_CARD_INSTALLMENTS ||
+        count > MAX_CARD_INSTALLMENTS ||
+        input.parcels.some((p) => p.amountCents >= 0)
+      ) {
+        return fail('invalid_input')
+      }
+      const account = this.accounts.find((a) => a.id === input.accountId)
+      if (account?.archivedAt !== null || account.kind !== 'credit_card') return fail('not_found')
+      const groupId = crypto.randomUUID()
+      input.parcels.forEach((p, index) => {
+        this.addTransaction({
+          accountId: input.accountId,
+          categoryId: input.categoryId,
+          description: input.description,
+          amountCents: p.amountCents,
+          occurredOn: p.occurredOn,
+          installment: { groupId, number: index + 1, count },
+        })
+      })
+      return ok(groupId)
+    })
+
+  deleteInstallmentGroup = (groupId: string) =>
+    this.respond((): LedgerResult<void> => {
+      const ids = this.transactions
+        .filter((t) => t.installment?.groupId === groupId)
+        .map((t) => t.id)
+      if (ids.length === 0) return fail('not_found')
+      this.removeTransactions(new Set(ids))
+      return ok(undefined)
+    })
+
+  createTransfer = (input: TransferInput) =>
+    this.respond((): LedgerResult<string> => {
+      if (input.fromAccountId === input.toAccountId || input.amountCents <= 0) {
+        return fail('invalid_input')
+      }
+      const active = (id: string) => this.accounts.some((a) => a.id === id && a.archivedAt === null)
+      if (!active(input.fromAccountId) || !active(input.toAccountId)) return fail('not_found')
+      const transferId = crypto.randomUUID()
+      for (const [accountId, amountCents] of [
+        [input.fromAccountId, -input.amountCents],
+        [input.toAccountId, input.amountCents],
+      ] as const) {
+        this.addTransaction({
+          accountId,
+          amountCents,
+          occurredOn: input.occurredOn,
+          description: input.description,
+          transferId,
+        })
+      }
+      return ok(transferId)
     })
 
   /** Tag pronta para os testes. */
@@ -285,16 +391,23 @@ export class FakeLedgerGateway implements LedgerGateway {
     return tag
   }
 
+  /** Como o trigger do banco: a perna de transferência que ficou sozinha sai junto. */
   private removeTransactions(ids: ReadonlySet<string>) {
     this.transactions = this.transactions.filter((t) => !ids.has(t.id))
     for (const id of ids) this.hashes.delete(id)
+    const legs = new Map<string, string[]>()
+    for (const t of this.transactions) {
+      if (t.transferId !== null) legs.set(t.transferId, [...(legs.get(t.transferId) ?? []), t.id])
+    }
+    const lone = [...legs.values()].filter((ids) => ids.length === 1).flat()
+    if (lone.length > 0) this.removeTransactions(new Set(lone))
   }
 
   importTransactions = (accountId: string, format: ImportFormat, rows: readonly ImportRowInput[]) =>
     this.respond((): LedgerResult<ImportOutcome> => {
       const account = this.accounts.find((a) => a.id === accountId && a.archivedAt === null)
       if (account === undefined) return fail('not_found')
-      if (account.kind === 'credit_card') return fail('credit_card_import')
+      if (account.kind === 'credit_card' && format !== 'ofx') return fail('credit_card_import')
       const known = new Set(this.hashes.values())
       const importId = crypto.randomUUID()
       const fresh = rows.filter((r) => {
@@ -418,14 +531,62 @@ export class FakeLedgerGateway implements LedgerGateway {
       ) {
         return fail('merge_mismatch')
       }
+      imported.tagIds = [...new Set([...imported.tagIds, ...manual.tagIds])]
+      // Perna de transferência: o importado assume o lugar dela, sem categoria.
+      if (manual.transferId !== null) {
+        imported.transferId = manual.transferId
+        imported.categoryId = null
+        imported.status = 'confirmed'
+        this.transactions = this.transactions.filter((t) => t.id !== manualId)
+        return ok(true)
+      }
+      imported.installment = manual.installment
       const category = categoryId ?? manual.categoryId
       if (category !== null) {
         imported.categoryId = category
         imported.status = 'confirmed'
       }
-      imported.tagIds = [...new Set([...imported.tagIds, ...manual.tagIds])]
       this.removeTransactions(new Set([manualId]))
       return ok(category !== null)
+    })
+
+  markCardPayment = (importedId: string, fromAccountId: string) =>
+    this.respond((): LedgerResult<string> => {
+      const imported = this.transactions.find((t) => t.id === importedId)
+      const card = this.accounts.find((a) => a.id === imported?.accountId)
+      if (
+        imported === undefined ||
+        card?.kind !== 'credit_card' ||
+        imported.source !== 'import' ||
+        imported.status !== 'pending_review' ||
+        imported.amountCents <= 0 ||
+        imported.transferId !== null ||
+        imported.installment !== null
+      ) {
+        return fail('card_payment_mismatch')
+      }
+      const from = this.accounts.find((a) => a.id === fromAccountId)
+      if (from?.archivedAt !== null || from.id === card.id) {
+        return fail('not_found')
+      }
+      const transferId = crypto.randomUUID()
+      this.transactions.push({
+        ...imported,
+        id: crypto.randomUUID(),
+        accountId: from.id,
+        amountCents: -imported.amountCents,
+        source: 'manual',
+        importId: null,
+        bankDescription: null,
+        tagIds: [],
+        transferId,
+        categoryId: null,
+        status: 'confirmed',
+      })
+      imported.transferId = transferId
+      imported.categoryId = null
+      imported.status = 'confirmed'
+      return ok(transferId)
     })
 
   listRules = () =>

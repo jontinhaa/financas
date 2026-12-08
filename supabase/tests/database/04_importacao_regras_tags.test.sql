@@ -34,7 +34,7 @@ select set_config('request.jwt.claims', :a_aal2, true) \gset
 set local role authenticated;
 
 insert into public.accounts (name, kind) values ('Inter', 'checking') returning id as acc \gset
-insert into public.accounts (name, kind) values ('Cartão', 'credit_card') returning id as card \gset
+insert into public.accounts (name, kind, card_closing_day, card_due_day) values ('Cartão', 'credit_card', 3, 10) returning id as card \gset
 select id as cat_market from public.categories where name = 'Mercado' \gset
 select id as cat_food from public.categories where name = 'Alimentação' \gset
 
@@ -66,9 +66,9 @@ select is(:'again_imp'::text, 'nenhuma'::text, 'reimportar sem novidade não cri
 select is((select count(*)::int from public.imports), 1, 'continua uma importação só');
 
 select throws_ok(
-  format($$select * from public.import_transactions(%L, 'ofx', '[{"occurred_on":"2026-11-06","amount_cents":-1,"description":"X","import_hash":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}]')$$, :'card'),
+  format($$select * from public.import_transactions(%L, 'csv', '[{"occurred_on":"2026-11-06","amount_cents":-1,"description":"X","import_hash":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}]')$$, :'card'),
   '0A000', 'import_credit_card',
-  'fatura de cartão fica para a fatia 5'
+  'fatura de cartão em CSV ainda não entra (só OFX, ADR 0015)'
 );
 select throws_ok(
   format($$select * from public.import_transactions(%L, 'ofx', '[{"occurred_on":"2026-11-06","amount_cents":-1,"description":"X","import_hash":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}]')$$, :'b_acc'),
@@ -294,7 +294,7 @@ select is(
       jsonb_array_length(e -> 'transaction_tags') > 0
     )::text
    from (select public.export_my_data() as e) x),
-  row(2, 1, true, 2, true)::text,
+  row(3, 1, true, 2, true)::text,
   'o export traz importações, regras, tags e tags dos lançamentos'
 );
 

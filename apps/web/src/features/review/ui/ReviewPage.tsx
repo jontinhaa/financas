@@ -4,7 +4,7 @@ import {
   kindOfAmount,
   ruleKeyOf,
 } from '@financas/core'
-import { useCallback, useState } from 'react'
+import { useCallback, useId, useState } from 'react'
 import { Link } from 'react-router'
 
 import { Alert } from '../../../components/ui/alert.tsx'
@@ -22,7 +22,7 @@ import {
   selectableCategories,
 } from '../../ledger/domain/categoryTree.ts'
 import { ok, type LedgerErrorCode, type LedgerResult } from '../../ledger/domain/errors.ts'
-import type { Transaction } from '../../ledger/domain/types.ts'
+import type { Account, Transaction } from '../../ledger/domain/types.ts'
 import { useLedgerData, useLedgerGateway } from '../../ledger/session/useLedger.ts'
 import { Amount } from '../../ledger/ui/Amount.tsx'
 import { LedgerError } from '../../ledger/ui/LedgerError.tsx'
@@ -151,6 +151,16 @@ function Review() {
     )
   }
 
+  function markPayment(t: Transaction, from: Account) {
+    void run(
+      () => gateway.markCardPayment(t.id, from.id),
+      () => ({
+        ids: [t.id],
+        text: `Pronto: virou pagamento da fatura, saindo de ${from.name}. Ele quita a fatura mais antiga.`,
+      }),
+    )
+  }
+
   function confirm(items: Transaction[]) {
     const confirmations = items.map((t) => {
       const categoryId = categoryOf(t)
@@ -242,6 +252,9 @@ function Review() {
                 onMerge={(manual) => {
                   merge(t, manual)
                 }}
+                onCardPayment={(from) => {
+                  markPayment(t, from)
+                }}
                 onNotDuplicate={() => {
                   setNotDuplicate((prev) => new Set([...prev, t.id]))
                 }}
@@ -276,6 +289,7 @@ function ReviewItem({
   onCategory,
   onConfirm,
   onMerge,
+  onCardPayment,
   onNotDuplicate,
 }: {
   transaction: Transaction
@@ -285,6 +299,7 @@ function ReviewItem({
   onCategory: (id: string) => void
   onConfirm: () => void
   onMerge: (manual: Transaction) => void
+  onCardPayment: (from: Account) => void
   onNotDuplicate: () => void
 }) {
   const { accounts, categories } = useLedgerData()
@@ -296,6 +311,12 @@ function ReviewItem({
   ).flatMap(({ category, children }) => [category, ...children])
   const suggested = transaction.categoryId !== null && categoryId === transaction.categoryId
   const selectId = `categoria-${transaction.id}`
+  // Entrada no cartão sem par manual: pode ser o pagamento da fatura que veio
+  // no OFX (ADR 0015). Paga-se de conta comum, não de outro cartão.
+  const payFrom =
+    account?.kind === 'credit_card' && transaction.amountCents > 0 && duplicate === undefined
+      ? accounts.filter((a) => a.archivedAt === null && a.kind !== 'credit_card')
+      : []
 
   return (
     <Card>
@@ -342,6 +363,15 @@ function ReviewItem({
           </Alert>
         )}
 
+        {payFrom.length > 0 && (
+          <CardPaymentChoice
+            transaction={transaction}
+            accounts={payFrom}
+            disabled={disabled}
+            onChoose={onCardPayment}
+          />
+        )}
+
         <div className="flex flex-col gap-1.5">
           <label htmlFor={selectId} className="text-sm font-medium">
             Categoria
@@ -380,5 +410,61 @@ function ReviewItem({
         </div>
       </CardContent>
     </Card>
+  )
+}
+
+/** "É pagamento da fatura": escolhe de que conta o dinheiro saiu. */
+function CardPaymentChoice({
+  transaction,
+  accounts,
+  disabled,
+  onChoose,
+}: {
+  transaction: Transaction
+  accounts: readonly Account[]
+  disabled: boolean
+  onChoose: (from: Account) => void
+}) {
+  const selectId = useId()
+  const [fromId, setFromId] = useState(accounts[0]?.id ?? '')
+  const from = accounts.find((a) => a.id === fromId)
+  return (
+    <Alert className="flex flex-col gap-3">
+      <span>
+        Se for o pagamento da fatura, diga de que conta saiu. Ele vira transferência e quita a
+        fatura mais antiga, em vez de abater a próxima.
+      </span>
+      <span className="flex flex-col gap-1.5">
+        <label htmlFor={selectId} className="text-sm font-medium">
+          Saiu de
+        </label>
+        <NativeSelect
+          id={selectId}
+          value={fromId}
+          onChange={(e) => {
+            setFromId(e.target.value)
+          }}
+        >
+          {accounts.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+            </option>
+          ))}
+        </NativeSelect>
+      </span>
+      <span>
+        <Button
+          type="button"
+          size="sm"
+          disabled={disabled || from === undefined}
+          aria-label={`É pagamento da fatura: ${transaction.description}`}
+          onClick={() => {
+            if (from !== undefined) onChoose(from)
+          }}
+        >
+          É pagamento da fatura
+        </Button>
+      </span>
+    </Alert>
   )
 }
