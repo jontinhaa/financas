@@ -25,8 +25,8 @@ export function AcceptPolicyPage() {
       footer={<SignOutButton />}
     >
       <p className="text-sm">
-        Em resumo: guardamos só o que você digita ou importa, para fazer o app funcionar. Ninguém
-        além de você lê seus dados, e você pode exportar ou apagar tudo quando quiser.
+        Em resumo: guardamos só o que você digita ou importa, para fazer o app funcionar. Outras
+        contas não enxergam os seus dados, e você pode exportar ou apagar tudo quando quiser.
       </p>
       <Link
         className="text-sm text-primary underline underline-offset-4"

@@ -56,7 +56,14 @@ export function PrivacyPolicyPage() {
               lançamentos dele (data, valor e descrição) vão para o servidor. O arquivo em si, com
               agência e número da conta, não sai do aparelho. A descrição pode trazer o nome de quem
               te mandou ou recebeu um Pix: ela fica só na sua conta, para você reconhecer o
-              lançamento, e nunca vai para a IA.
+              lançamento, e nunca vai para a IA. O nome que você der a cada conta no app fica como
+              você digitou: não coloque nele número de cartão nem de conta.
+            </li>
+            <li>
+              Se você cadastrar um cartão de crédito: o dia de fechamento, o dia de vencimento e o
+              limite, para saber em qual fatura cada compra e cada parcela cai e quanto do limite
+              sobra. A fatura importada segue a mesma regra do extrato: só os lançamentos saem do
+              aparelho.
             </li>
             <li>
               Um histórico de segurança (ex.: códigos gerados, dados exportados), para você
@@ -73,8 +80,8 @@ export function PrivacyPolicyPage() {
             </li>
           </ul>
           <p>
-            Não pedimos CPF, telefone, endereço nem dados de cartão. Não usamos cookies de
-            rastreamento nem analytics.
+            Não pedimos CPF, telefone, endereço nem o número, a validade ou o código de segurança do
+            cartão. Não usamos cookies de rastreamento nem analytics.
           </p>
         </section>
 
@@ -98,8 +105,10 @@ export function PrivacyPolicyPage() {
             </li>
             <li>
               Quando o recurso de IA estiver ligado: Groq e Amazon recebem só o texto que você
-              digitar para lançar um gasto ou fazer uma pergunta. Nunca valores, saldos ou extratos
-              guardados no banco.
+              digitar para lançar um gasto ou fazer uma pergunta, do jeito que você escreveu (se a
+              frase tiver valor, nome de banco ou de pessoa, eles vão junto; por isso, evite nomes
+              de outras pessoas). Nunca dados que já estão guardados no app, como saldos, totais,
+              extratos, contas e cartões.
             </li>
           </ul>
         </section>
