@@ -12,7 +12,8 @@
     "port": 55421,
     // Schemas to expose in your API. Tables, views and stored procedures in this schema will get API
     // endpoints. `public` and `graphql_public` schemas are included by default.
-    "schemas": ["public", "graphql_public"],
+    // Só public: sem graphql_public não há introspecção do GraphQL (ADR 0012).
+    "schemas": ["public"],
     // Extra schemas to add to the search_path of every request.
     "extra_search_path": ["public", "extensions"],
     // The maximum number of rows returned from a view, table, or stored procedure. Limits payload size
@@ -188,11 +189,11 @@
     "enabled": true,
     // The base URL of your website. Used as an allow-list for redirects and for constructing URLs used
     // in emails.
-    "site_url": "http://127.0.0.1:5173",
+    "site_url": "http://localhost:5173",
     // The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
     // "external_url": "",
     // A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
-    "additional_redirect_urls": ["http://localhost:5173"],
+    "additional_redirect_urls": ["http://localhost:5173/auth/confirm", "http://127.0.0.1:5173/auth/confirm"],
     // How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
     "jwt_expiry": 3600,
     // JWT issuer URL. If not set, defaults to auth.external_url.
@@ -260,13 +261,16 @@
       // addresses. If disabled, only the new email is required to confirm.
       "double_confirm_changes": true,
       // If enabled, users need to confirm their email address before signing in.
-      "enable_confirmations": false,
+      // Cofre: e-mail confirmado antes do primeiro login (ADR 0011).
+      "enable_confirmations": true,
       // If enabled, users will need to reauthenticate or have logged in recently to change their password.
-      "secure_password_change": false,
+      "secure_password_change": true,
       // If enabled, users will need to provide their current password to change their password, unless
       // they signed in with a one-time password, magic link, or recovery link.
       // "require_current_password": true,
       // Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.
+      // 1s só no local: os testes de integração pedem dois e-mails seguidos para a
+      // mesma pessoa. Em produção use 60s (padrão do Supabase), contra spam de e-mail.
       "max_frequency": "1s",
       // Number of characters used in the email OTP.
       "otp_length": 6,
@@ -284,22 +288,42 @@
       //   "sender_name": "Admin"
       // },
 
-      // Uncomment to customize email template
-      // "template": {
-      //   "invite": {
-      //     "subject": "You have been invited",
-      //     "content_path": "./supabase/templates/invite.html"
-      //   }
-      // },
+      // Modelos em pt-BR. Os links usam token_hash + /auth/confirm (verifyOtp no app),
+      // que não queima o link quando o provedor de e-mail pré-visualiza a URL.
+      // Em produção, os mesmos textos vão no painel (Auth > Email Templates).
+      "template": {
+        "confirmation": {
+          "subject": "Confirme seu e-mail no Finanças",
+          "content_path": "./supabase/templates/confirmacao.html"
+        },
+        "recovery": {
+          "subject": "Trocar a senha do Finanças",
+          "content_path": "./supabase/templates/recuperacao.html"
+        },
+        "email_change": {
+          "subject": "Confirme o novo e-mail do Finanças",
+          "content_path": "./supabase/templates/troca-email.html"
+        }
+      },
 
-      // Uncomment to customize notification email template
-      // "notification": {
-      //   "password_changed": {
-      //     "enabled": true,
-      //     "subject": "Your password has been changed",
-      //     "content_path": "./supabase/templates/password_changed_notification.html"
-      //   }
-      // },
+      // Avisos de segurança: a pessoa fica sabendo de toda mudança na conta.
+      "notification": {
+        "password_changed": {
+          "enabled": true,
+          "subject": "Sua senha do Finanças foi trocada",
+          "content_path": "./supabase/templates/aviso-senha-trocada.html"
+        },
+        "mfa_factor_enrolled": {
+          "enabled": true,
+          "subject": "2FA ativado no Finanças",
+          "content_path": "./supabase/templates/aviso-2fa-ativado.html"
+        },
+        "mfa_factor_unenrolled": {
+          "enabled": true,
+          "subject": "Um 2FA foi removido do Finanças",
+          "content_path": "./supabase/templates/aviso-2fa-removido.html"
+        }
+      },
     },
 
     "sms": {
@@ -330,35 +354,35 @@
     },
 
     // Configure logged in session timeouts.
+    // Limite de sessão é recurso do plano Pro no Supabase hospedado. No Free, o app
+    // desloga por inatividade no cliente (useIdleLogout, ADR 0011). Fica desligado
+    // aqui para o local se comportar igual à produção.
     // "sessions": {
-    //   // Force log out after the specified duration.
     //   "timebox": "24h",
-    //   // Force log out if the user has been inactive longer than the specified duration.
     //   "inactivity_timeout": "8h"
     // },
 
     // This hook runs before a new user is created and allows developers to reject the request based on the incoming user object.
-    // "hook": {
-    //   "before_user_created": {
-    //     "enabled": true,
-    //     "uri": "pg-functions://postgres/auth/before-user-created-hook"
-    //   },
-    //   // This hook runs before a token is issued and allows you to add additional claims based on the authentication method used.
-    //   "custom_access_token": {
-    //     "enabled": true,
-    //     "uri": "pg-functions://<database>/<schema>/<hook_name>"
-    //   }
-    // },
+    // Controle de cadastro (open | allowlist | closed), ADR 0011. Em produção, ligar o
+    // mesmo hook no painel: Auth > Hooks > Before User Created.
+    "hook": {
+      "before_user_created": {
+        "enabled": true,
+        "uri": "pg-functions://postgres/private/before_user_created"
+      }
+    },
 
     // Multi-factor-authentication is available to Supabase Pro plan.
     "mfa": {
       // Control how many MFA factors can be enrolled at once per user.
-      "max_enrolled_factors": 10,
+      // Até 2 apps autenticadores (ex.: celular + reserva). Ver ADR 0011.
+      "max_enrolled_factors": 2,
 
       // Control MFA via App Authenticator (TOTP)
+      // 2FA obrigatório: sem aal2, a RLS não libera nenhum dado (ADR 0011).
       "totp": {
-        "enroll_enabled": false,
-        "verify_enabled": false
+        "enroll_enabled": true,
+        "verify_enabled": true
       },
 
       // Configure MFA via Phone Messaging
@@ -451,6 +475,19 @@
     }
   },
 
+  // Edge Functions: todas usam o mesmo deno.json (versões fixas de supabase-js e zod).
+  // verify_jwt fica ligado: o gateway já recusa token inválido, e a função confere de novo.
+  "functions": {
+    "mfa-recovery": {
+      "verify_jwt": true,
+      "import_map": "./functions/deno.json"
+    },
+    "account-delete": {
+      "verify_jwt": true,
+      "import_map": "./functions/deno.json"
+    }
+  },
+
   "edge_runtime": {
     "enabled": true,
     // Supported request policies: `oneshot`, `per_worker`.
@@ -462,9 +499,10 @@
     // The Deno major version to use.
     "deno_version": 2,
 
-    // "secrets": {
-    //   "secret_key": "env(SECRET_VALUE)"
-    // },
+    // Só valores locais e não secretos. Em produção: supabase secrets set ALLOWED_ORIGINS=...
+    "secrets": {
+      "ALLOWED_ORIGINS": "http://localhost:5173,http://127.0.0.1:5173"
+    }
   },
 
   "analytics": {
