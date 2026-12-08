@@ -72,6 +72,12 @@ export function PrivacyPolicyPage() {
               conta e nunca vai para a IA.
             </li>
             <li>
+              Os avisos dos vigias (cobrança repetida, gasto fora do normal, teto do orçamento,
+              tendência da quinzena e fechamento do mês). Eles são calculados no servidor do app,
+              por regras, a partir dos seus lançamentos, sem IA. Cada aviso guarda só ids, datas e
+              valores, nunca a descrição nem o nome de quem te deve.
+            </li>
+            <li>
               Um histórico de segurança (ex.: códigos gerados, dados exportados), para você
               acompanhar a conta.
             </li>
@@ -149,8 +155,10 @@ export function PrivacyPolicyPage() {
         <section className="flex flex-col gap-2">
           <h2>Por quanto tempo</h2>
           <p>
-            Enquanto a conta existir. Ao excluir a conta, a conta e todos os dados do app são
-            apagados na hora. Os registros técnicos do login ficam com o serviço de login até
+            Enquanto a conta existir. Os avisos dos vigias saem sozinhos depois de 180 dias. Ao
+            dispensar um aviso, o conteúdo dele é apagado na hora, e só fica uma marca para ele não
+            voltar, que sai junto nos 180 dias. Ao excluir a conta, a conta e todos os dados do app
+            são apagados na hora. Os registros técnicos do login ficam com o serviço de login até
             expirarem, e as cópias de segurança criptografadas, quando existirem, guardam dados por
             até 30 dias, até serem substituídas.
           </p>

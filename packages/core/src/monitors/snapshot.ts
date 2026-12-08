@@ -1,0 +1,69 @@
+/**
+ * O retrato de uma pessoa que o banco devolve para os vigias
+ * (public.monitor_snapshot). O servidor confere com este schema antes de
+ * calcular: dado fora do formato para a rodada dessa pessoa, em vez de virar
+ * aviso errado.
+ */
+import { z } from 'zod'
+
+import { TRANSACTION_KINDS } from '../ledger/kinds.ts'
+import { isYearMonth } from '../ledger/month.ts'
+import { isCents } from '../money.ts'
+import { isLocalDate } from '../time.ts'
+import { MONITOR_KEYS, type LocalClock, type MonitorInput } from './types.ts'
+
+const cents = z.number().refine(isCents, 'precisa ser um inteiro em centavos')
+const localDate = z.string().refine(isLocalDate, 'data inválida')
+
+export const monitorSnapshotSchema = z.strictObject({
+  firstActivity: localDate.nullable(),
+  categories: z.array(
+    z.strictObject({
+      id: z.uuid(),
+      kind: z.enum(TRANSACTION_KINDS),
+      parentId: z.uuid().nullable(),
+    }),
+  ),
+  transactions: z.array(
+    z.strictObject({
+      id: z.uuid(),
+      accountId: z.uuid(),
+      categoryId: z.uuid().nullable(),
+      amountCents: cents,
+      occurredOn: localDate,
+      transferId: z.uuid().nullable(),
+      installmentGroupId: z.uuid().nullable(),
+      // O banco limita 200 caracteres; aqui conta UTF-16 (emoji vale 2), daí a folga.
+      description: z.string().max(800),
+    }),
+  ),
+  budgets: z.array(
+    z.strictObject({
+      categoryId: z.uuid(),
+      month: z.string().refine(isYearMonth, 'mês inválido'),
+      plannedCents: cents,
+    }),
+  ),
+  reimbursements: z.array(
+    z.strictObject({
+      expenseTransactionId: z.uuid(),
+      amountCents: cents,
+      settledTransactionId: z.uuid().nullable(),
+    }),
+  ),
+  rules: z.array(
+    z.strictObject({
+      id: z.uuid(),
+      monitorKey: z.enum(MONITOR_KEYS),
+      dayOfMonth: z.number().int().min(1).max(28).nullable(),
+      localTime: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/),
+    }),
+  ),
+})
+
+export type MonitorSnapshot = z.infer<typeof monitorSnapshotSchema>
+
+/** Valida o retrato e junta com a hora da rodada. Lança se o formato não bater. */
+export function toMonitorInput(raw: unknown, now: LocalClock): MonitorInput {
+  return { now, ...monitorSnapshotSchema.parse(raw) }
+}

@@ -78,6 +78,7 @@ export const PATHS = {
   cardStatement: '/contas/:id/fatura',
   budget: '/orcamento',
   receivables: '/a-receber',
+  alerts: '/avisos',
 } as const
 
 /** Painel do mês na tela inicial ("AAAA-MM"). */
@@ -131,6 +132,7 @@ const ALLOWED: Record<Exclude<AuthStep, 'loading' | 'error'>, readonly string[]>
     PATHS.cardStatement,
     PATHS.budget,
     PATHS.receivables,
+    PATHS.alerts,
   ],
 }
 

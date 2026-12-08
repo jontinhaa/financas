@@ -75,4 +75,4 @@ Vantagem sobre o Pierre (crítica da loja dele): planejamento de receitas e desp
 - Confirmar se a fatura do cartão Inter exporta OFX/CSV ou só PDF: hoje só entra fatura em OFX (ADR 0015)
 - Importar uma fatura real em OFX e conferir a data das parcelas: se o banco datar a parcela 3/10 com o dia da compra original, ela cai numa fatura antiga (ADR 0015)
 - Testar a importação com um extrato real do Itaú e do Inter: as fixtures da fatia 4 são inventadas a partir do layout conhecido (ADR 0014)
-- Nomes e falas dos personagens dos vigias (definir junto na fatia 6)
+- ~~Nomes e falas dos personagens dos vigias~~: bichos da Amazônia (Coruja, Onça, Jabuti, Arara e Pirarucu), definidos em 2026-12-08 (ADR 0009)

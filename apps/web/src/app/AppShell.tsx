@@ -3,6 +3,8 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router'
 
 import { Alert } from '../components/ui/alert.tsx'
 import { Button } from '../components/ui/button.tsx'
+import { UnreadAlertsProvider } from '../features/alerts/session/UnreadAlertsProvider.tsx'
+import { AlertsBell } from '../features/alerts/ui/AlertsBell.tsx'
 import { matchesPath, PATHS } from '../features/auth/domain/authStep.ts'
 import { useAuth } from '../features/auth/session/useAuth.ts'
 import { LedgerDataProvider } from '../features/ledger/session/LedgerProviders.tsx'
@@ -43,60 +45,63 @@ export function AppShell() {
 
   return (
     <LedgerDataProvider>
-      <div className="min-h-dvh">
-        <header className="border-b bg-card">
-          <div className="mx-auto flex max-w-3xl items-center gap-2 px-4 py-2 md:py-3">
-            <Link
-              to={PATHS.home}
-              className="mr-auto inline-flex min-h-11 items-center text-lg font-semibold tracking-tight text-primary"
-            >
-              Finanças
-            </Link>
-            <nav
-              aria-label="Principal"
-              className="fixed inset-x-0 bottom-0 z-20 flex border-t bg-card px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:static md:z-auto md:gap-1 md:border-0 md:bg-transparent md:p-0"
-            >
-              {NAV.map(({ to, label, icon: Icon, end }) => (
-                <NavLink key={to} to={to} end={end ?? false} className={navClass}>
-                  <Icon aria-hidden className="size-5 md:hidden" />
-                  {label}
-                </NavLink>
-              ))}
-            </nav>
-            {!onForm && (
-              <Button
-                asChild
-                className="fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 rounded-full shadow-md md:static md:rounded-lg md:shadow-none"
+      <UnreadAlertsProvider>
+        <div className="min-h-dvh">
+          <header className="border-b bg-card">
+            <div className="mx-auto flex max-w-3xl items-center gap-2 px-4 py-2 md:py-3">
+              <Link
+                to={PATHS.home}
+                className="mr-auto inline-flex min-h-11 items-center text-lg font-semibold tracking-tight text-primary"
               >
-                <Link to={PATHS.newTransaction}>
-                  <Plus aria-hidden />
-                  Lançar
-                </Link>
+                Finanças
+              </Link>
+              <nav
+                aria-label="Principal"
+                className="fixed inset-x-0 bottom-0 z-20 flex border-t bg-card px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:static md:z-auto md:gap-1 md:border-0 md:bg-transparent md:p-0"
+              >
+                {NAV.map(({ to, label, icon: Icon, end }) => (
+                  <NavLink key={to} to={to} end={end ?? false} className={navClass}>
+                    <Icon aria-hidden className="size-5 md:hidden" />
+                    {label}
+                  </NavLink>
+                ))}
+              </nav>
+              {!onForm && (
+                <Button
+                  asChild
+                  className="fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 rounded-full shadow-md md:static md:rounded-lg md:shadow-none"
+                >
+                  <Link to={PATHS.newTransaction}>
+                    <Plus aria-hidden />
+                    Lançar
+                  </Link>
+                </Button>
+              )}
+              <AlertsBell />
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  void signOut('local')
+                }}
+              >
+                Sair
               </Button>
-            )}
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                void signOut('local')
-              }}
-            >
-              Sair
-            </Button>
-          </div>
-        </header>
-        {!online && (
-          <div className="mx-auto max-w-3xl px-4 pt-4">
-            <Alert variant="warning">
-              Sem internet. O que já está na tela continua aqui, mas ver outros meses, lançar e
-              editar só com conexão.
-            </Alert>
-          </div>
-        )}
-        <main className="mx-auto max-w-3xl px-4 pt-6 pb-36 md:pt-8 md:pb-12">
-          <Outlet />
-        </main>
-      </div>
+            </div>
+          </header>
+          {!online && (
+            <div className="mx-auto max-w-3xl px-4 pt-4">
+              <Alert variant="warning">
+                Sem internet. O que já está na tela continua aqui, mas ver outros meses, lançar e
+                editar só com conexão.
+              </Alert>
+            </div>
+          )}
+          <main className="mx-auto max-w-3xl px-4 pt-6 pb-36 md:pt-8 md:pb-12">
+            <Outlet />
+          </main>
+        </div>
+      </UnreadAlertsProvider>
     </LedgerDataProvider>
   )
 }

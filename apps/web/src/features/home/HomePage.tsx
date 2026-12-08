@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader } from '../../components/ui/card.tsx'
 import { formatBRL, formatShortDay } from '../../lib/format.ts'
 import { useLoad } from '../../lib/useLoad.ts'
 import { cn } from '../../lib/utils.ts'
+import { useUnreadAlerts } from '../alerts/session/unreadAlerts.ts'
 import { cardStatementPath, PATHS } from '../auth/domain/authStep.ts'
 import { STATUS_CHIP, STATUS_LABELS } from '../card/domain/cardText.ts'
 import {
@@ -24,7 +25,8 @@ import { LedgerGate } from '../ledger/ui/LedgerGate.tsx'
 import { TransactionRow } from '../ledger/ui/TransactionRow.tsx'
 
 /**
- * Início: a fila de revisão (quando há pendentes), o painel do mês (ADR 0016),
+ * Início: os avisos novos dos vigias (ADR 0009), a fila de revisão (quando há
+ * pendentes), o painel do mês (ADR 0016),
  * a fatura de cada cartão, o saldo das contas e os últimos lançamentos.
  */
 export function HomePage() {
@@ -65,12 +67,39 @@ function Home() {
 
   return (
     <>
+      <AlertsCard />
       <ReviewCard />
       <MonthPanel />
       <CardsCard />
       <BalancesCard />
       <RecentCard />
     </>
+  )
+}
+
+/** Só aparece com aviso novo dos vigias; o texto de cada um fica na tela de avisos. */
+function AlertsCard() {
+  const { count } = useUnreadAlerts()
+  if (count === null || count === 0) return null
+
+  return (
+    <Card aria-labelledby="avisos-novos">
+      <CardHeader>
+        <h2 id="avisos-novos" className="text-lg font-semibold tracking-tight">
+          Avisos novos · {count.toLocaleString('pt-BR')}
+        </h2>
+      </CardHeader>
+      <CardContent className="flex flex-col items-start gap-4">
+        <p className="text-sm">
+          {count === 1
+            ? 'Um vigia viu algo nos seus lançamentos.'
+            : `Os vigias viram ${count.toLocaleString('pt-BR')} coisas nos seus lançamentos.`}
+        </p>
+        <Button asChild>
+          <Link to={PATHS.alerts}>Ver avisos</Link>
+        </Button>
+      </CardContent>
+    </Card>
   )
 }
 

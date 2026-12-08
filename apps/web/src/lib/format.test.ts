@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   centsToInput,
   formatBRL,
+  formatDateTime,
   formatDay,
   formatMonth,
   formatNumericDay,
@@ -70,5 +71,16 @@ describe('datas civis', () => {
   it('recusa data e mês inválidos', () => {
     expect(() => formatDay('2026-02-30')).toThrow(RangeError)
     expect(() => formatMonth('2026-13')).toThrow(RangeError)
+  })
+})
+
+describe('formatDateTime', () => {
+  it('mostra o instante na hora de Belém, mesmo virando o dia em UTC', () => {
+    expect(normalize(formatDateTime('2026-12-08T13:15:00Z'))).toBe('8 de dez., 10:15')
+    expect(normalize(formatDateTime('2026-12-09T02:30:00Z'))).toBe('8 de dez., 23:30')
+  })
+
+  it('recusa instante inválido', () => {
+    expect(() => formatDateTime('ontem')).toThrow(RangeError)
   })
 })

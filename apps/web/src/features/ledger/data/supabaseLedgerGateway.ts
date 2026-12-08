@@ -12,6 +12,7 @@
 import {
   ACCOUNT_KINDS,
   IMPORT_FORMATS,
+  MONITOR_KEYS,
   monthRange,
   TRANSACTION_KINDS,
   type BudgetRow,
@@ -22,10 +23,12 @@ import { fail, ok, type LedgerResult } from '../domain/errors.ts'
 import type {
   Account,
   AccountInput,
+  AlertRecord,
   AmountRow,
   Category,
   CategoryRule,
   ImportRecord,
+  MonitorSetting,
   Reimbursement,
   Tag,
   Transaction,
@@ -50,6 +53,8 @@ const IMPORT_COLUMNS =
 const RULE_COLUMNS = 'id, pattern, category_id, hits, updated_at'
 const TAG_COLUMNS = 'id, name'
 const BUDGET_COLUMNS = 'category_id, month, planned_cents'
+const ALERT_COLUMNS = 'id, monitor_key, payload, created_at, read_at'
+const MONITOR_COLUMNS = 'id, monitor_key, enabled'
 const REIMBURSEMENT_COLUMNS =
   'id, expense_transaction_id, debtor_name, amount_cents, settled_on, settled_transaction_id, created_at'
 /** Ids por requisição em listTransactionsByIds (cada uuid ocupa 37 caracteres na URL). */
@@ -228,6 +233,33 @@ const toReimbursement = (r: ReimbursementRow): Reimbursement => ({
   settledOn: r.settled_on,
   settledTransactionId: r.settled_transaction_id,
   createdAt: r.created_at,
+})
+
+interface AlertRow {
+  id: string
+  monitor_key: string
+  payload: unknown
+  created_at: string
+  read_at: string | null
+}
+interface MonitorRow {
+  id: string
+  monitor_key: string | null
+  enabled: boolean
+}
+
+const toAlert = (r: AlertRow): AlertRecord => ({
+  id: r.id,
+  monitorKey: oneOf(MONITOR_KEYS, r.monitor_key),
+  payload: r.payload,
+  createdAt: r.created_at,
+  readAt: r.read_at,
+})
+
+const toMonitor = (r: MonitorRow): MonitorSetting => ({
+  id: r.id,
+  monitorKey: oneOf(MONITOR_KEYS, r.monitor_key ?? ''),
+  enabled: r.enabled,
 })
 
 interface Response<T> {
@@ -829,6 +861,73 @@ export function createSupabaseLedgerGateway(supabase: AppSupabaseClient): Ledger
     deleteReimbursement: (id) =>
       guard(async () => {
         const response = await supabase.from('reimbursements').delete().eq('id', id).select('id')
+        return settleChange(response)
+      }),
+
+    listAlerts: (limit) =>
+      guard(async () => {
+        const response = await supabase
+          .from('alerts')
+          .select(ALERT_COLUMNS)
+          .is('dismissed_at', null)
+          .order('created_at', { ascending: false })
+          .order('id')
+          .limit(limit)
+        return settle(response, (rows) => rows.map(toAlert))
+      }),
+
+    countUnreadAlerts: () =>
+      guard(async () => {
+        const { count, error } = await supabase
+          .from('alerts')
+          .select('id', { count: 'exact', head: true })
+          .is('read_at', null)
+          .is('dismissed_at', null)
+        if (error !== null) return fail(mapLedgerError(error))
+        return ok(count ?? 0)
+      }),
+
+    markAlertsRead: (ids) =>
+      guard(async () => {
+        if (ids.length === 0) return ok(undefined)
+        const { error } = await supabase
+          .from('alerts')
+          .update({ read_at: new Date().toISOString() })
+          .in('id', [...ids].slice(0, ID_BATCH))
+          .is('read_at', null)
+        return error === null ? ok(undefined) : fail(mapLedgerError(error))
+      }),
+
+    dismissAlert: (id) =>
+      guard(async () => {
+        const response = await supabase
+          .from('alerts')
+          .update({ dismissed_at: new Date().toISOString() })
+          .eq('id', id)
+          .is('dismissed_at', null)
+          .select('id')
+        return settleChange(response)
+      }),
+
+    listMonitors: () =>
+      guard(async () => {
+        const response = await supabase
+          .from('alert_rules')
+          .select(MONITOR_COLUMNS)
+          .eq('kind', 'builtin')
+          .order('created_at')
+          .order('id')
+        return settle(response, (rows) => rows.map(toMonitor))
+      }),
+
+    setMonitorEnabled: (id, enabled) =>
+      guard(async () => {
+        const response = await supabase
+          .from('alert_rules')
+          .update({ enabled })
+          .eq('id', id)
+          .eq('kind', 'builtin')
+          .select('id')
         return settleChange(response)
       }),
   }

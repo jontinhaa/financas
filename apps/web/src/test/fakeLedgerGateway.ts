@@ -9,17 +9,20 @@
  * 48 só em cartão, transferência com duas pernas que somam zero, e excluir uma
  * perna exclui a outra. Do painel (ADR 0016): reembolso só de gasto comum e
  * sem passar do valor dele, quitação só por entrada comum que cubra o valor,
- * teto só em categoria de gasto.
+ * teto só em categoria de gasto. Dos vigias (ADR 0009): aviso só nasce pelo
+ * teste (addAlert), como no banco só nasce pelo servidor.
  */
 import {
   MAX_CARD_INSTALLMENTS,
   MIN_CARD_INSTALLMENTS,
+  MONITOR_KEYS,
   monthRange,
   transactionInputSchema,
   type BudgetRow,
   type Cents,
   type ImportFormat,
   type LocalDate,
+  type MonitorKey,
   type YearMonth,
 } from '@financas/core'
 
@@ -33,6 +36,7 @@ import {
 import type {
   Account,
   AccountInput,
+  AlertRecord,
   Category,
   CategoryInput,
   CategoryRule,
@@ -40,6 +44,7 @@ import type {
   ImportRecord,
   ImportRowInput,
   InstallmentPurchaseInput,
+  MonitorSetting,
   Reimbursement,
   ReimbursementInput,
   ReimbursementSettlement,
@@ -77,6 +82,13 @@ export class FakeLedgerGateway implements LedgerGateway {
   tags: Tag[] = []
   budgets: BudgetRow[] = []
   reimbursements: Reimbursement[] = []
+  alerts: AlertRecord[] = []
+  dismissedAlerts: string[] = []
+  monitors: MonitorSetting[] = MONITOR_KEYS.map((monitorKey) => ({
+    id: crypto.randomUUID(),
+    monitorKey,
+    enabled: true,
+  }))
   /** Hash de importação de cada lançamento importado (o banco guarda na linha). */
   private hashes = new Map<string, string>()
   /** A próxima chamada (qualquer uma) falha com este código. */
@@ -770,6 +782,68 @@ export class FakeLedgerGateway implements LedgerGateway {
     this.respond((): LedgerResult<void> => {
       if (!this.reimbursements.some((r) => r.id === id)) return fail('not_found')
       this.reimbursements = this.reimbursements.filter((r) => r.id !== id)
+      return ok(undefined)
+    })
+
+  /** Aviso pronto para os testes (no app real, só o servidor cria). */
+  addAlert(input: {
+    monitorKey: MonitorKey
+    payload: unknown
+    createdAt?: string
+    readAt?: string | null
+  }): AlertRecord {
+    this.clock += 1
+    const alert: AlertRecord = {
+      id: crypto.randomUUID(),
+      monitorKey: input.monitorKey,
+      payload: input.payload,
+      createdAt: input.createdAt ?? `2026-12-08T12:00:${String(this.clock).padStart(2, '0')}Z`,
+      readAt: input.readAt ?? null,
+    }
+    this.alerts.push(alert)
+    return alert
+  }
+
+  listAlerts = (limit: number) =>
+    this.respond(() =>
+      ok(
+        [...this.alerts]
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+          .slice(0, limit)
+          .map((a) => ({ ...a })),
+      ),
+    )
+
+  /**
+   * O sino conta a cada tela, por fora do failNext: a falha programada é para
+   * os dados da tela, não para a contagem do cabeçalho.
+   */
+  countUnreadAlerts = () => Promise.resolve(ok(this.alerts.filter((a) => a.readAt === null).length))
+
+  markAlertsRead = (ids: readonly string[]) =>
+    this.respond((): LedgerResult<void> => {
+      for (const alert of this.alerts) {
+        if (ids.includes(alert.id) && alert.readAt === null) alert.readAt = '2026-12-08T13:00:00Z'
+      }
+      return ok(undefined)
+    })
+
+  /** No banco a linha fica (sem conteúdo) como trava; aqui basta sair da lista. */
+  dismissAlert = (id: string) =>
+    this.respond((): LedgerResult<void> => {
+      if (!this.alerts.some((a) => a.id === id)) return fail('not_found')
+      this.alerts = this.alerts.filter((a) => a.id !== id)
+      this.dismissedAlerts.push(id)
+      return ok(undefined)
+    })
+
+  listMonitors = () => this.respond(() => ok(this.monitors.map((m) => ({ ...m }))))
+
+  setMonitorEnabled = (id: string, enabled: boolean) =>
+    this.respond((): LedgerResult<void> => {
+      const monitor = this.monitors.find((m) => m.id === id)
+      if (monitor === undefined) return fail('not_found')
+      monitor.enabled = enabled
       return ok(undefined)
     })
 }

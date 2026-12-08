@@ -7,6 +7,7 @@ import type {
   Cents,
   ImportFormat,
   LocalDate,
+  MonitorKey,
   TransactionInput,
   TransactionKind,
 } from '@financas/core'
@@ -185,3 +186,23 @@ export interface ReimbursementInput {
 
 /** Recebido por um lançamento de entrada, ou fora do app (dinheiro na mão) numa data. */
 export type ReimbursementSettlement = { transactionId: string } | { on: LocalDate }
+
+/**
+ * Aviso de um vigia (ADR 0009). O payload chega cru: quem mostra valida com o
+ * schema do core, na tela de avisos (carregada sob demanda, com o Zod).
+ */
+export interface AlertRecord {
+  id: string
+  monitorKey: MonitorKey
+  payload: unknown
+  createdAt: string
+  /** null = ainda não lido. */
+  readAt: string | null
+}
+
+/** Vigia embutido, para ligar e desligar nos Ajustes. */
+export interface MonitorSetting {
+  id: string
+  monitorKey: MonitorKey
+  enabled: boolean
+}

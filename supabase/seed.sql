@@ -130,3 +130,66 @@ insert into public.reimbursements (user_id, expense_transaction_id, debtor_name,
 select 'a0000000-0000-4000-8000-000000000001', id, 'Bia', 1600
 from public.transactions
 where user_id = 'a0000000-0000-4000-8000-000000000001' and description = 'Almoço';
+
+-- -----------------------------------------------------------------------------
+-- Fatia 6b (ADR 0009 e 0017): vigias.
+-- -----------------------------------------------------------------------------
+-- A agenda local: o pg_cron chama a função monitors pelo gateway (kong) a cada
+-- 15 minutos. O segredo abaixo é só do ambiente local, igual ao do
+-- supabase/config.jsonc (edge_runtime.secrets). Em produção, os dois vêm de
+-- `vault.create_secret` e `supabase secrets set` (docs/instancia-propria.md).
+select vault.create_secret('http://kong:8000/functions/v1/monitors', 'monitors_url', 'Função dos vigias (local)');
+select vault.create_secret('local-only-monitors-secret', 'monitors_secret', 'Segredo dos vigias, só do ambiente local');
+
+-- A assinatura cobrada duas vezes no cartão, para a Coruja ter o que ver.
+insert into public.transactions (user_id, account_id, category_id, amount_cents, occurred_on, description, source, status)
+select
+  'a0000000-0000-4000-8000-000000000001', 'a1000000-0000-4000-8000-000000000002',
+  (select id from public.categories
+    where user_id = 'a0000000-0000-4000-8000-000000000001' and name = 'Assinaturas'),
+  -3990, date '2026-12-06', 'Streaming de filmes', 'import', 'pending_review';
+
+-- Dois avisos prontos, para a caixa de avisos não abrir vazia na demo: a
+-- cobrança repetida acima e o fechamento de novembro (sem histórico antes
+-- dele, então sem média). Os mesmos que a função geraria.
+with streaming as (
+  select array_agg(id order by occurred_on) as ids,
+         array_agg(occurred_on order by occurred_on) as days
+  from public.transactions
+  where user_id = 'a0000000-0000-4000-8000-000000000001' and description = 'Streaming de filmes'
+)
+insert into public.alerts (user_id, rule_id, monitor_key, persona, dedupe_key, payload, created_at)
+select
+  r.user_id, r.id, r.monitor_key, r.persona,
+  'dup:' || least(s.ids[1], s.ids[2]) || ':' || greatest(s.ids[1], s.ids[2]),
+  jsonb_build_object(
+    'type', 'duplicate_charge',
+    'accountId', 'a1000000-0000-4000-8000-000000000002',
+    'amountCents', 3990,
+    'transactions', jsonb_build_array(
+      jsonb_build_object('id', s.ids[1], 'occurredOn', s.days[1]),
+      jsonb_build_object('id', s.ids[2], 'occurredOn', s.days[2])
+    )
+  ),
+  timestamptz '2026-12-06 10:15-03'
+from public.alert_rules r, streaming s
+where r.user_id = 'a0000000-0000-4000-8000-000000000001' and r.monitor_key = 'duplicate_charge';
+
+insert into public.alerts (user_id, rule_id, monitor_key, persona, dedupe_key, payload, created_at, read_at)
+select
+  r.user_id, r.id, r.monitor_key, r.persona, 'close:2026-11',
+  jsonb_build_object(
+    'type', 'monthly_close',
+    'month', '2026-11',
+    'spentCents', 298741,
+    'incomeCents', 520000,
+    'averageSpentCents', null,
+    'up', '[]'::jsonb,
+    'down', '[]'::jsonb,
+    'overBudget', '[]'::jsonb,
+    'nextMonthEstimateCents', 298741
+  ),
+  timestamptz '2026-12-01 09:00-03',
+  timestamptz '2026-12-01 12:30-03'
+from public.alert_rules r
+where r.user_id = 'a0000000-0000-4000-8000-000000000001' and r.monitor_key = 'monthly_close';

@@ -33,6 +33,26 @@ export type Database = {
                   Relationships: [
                     
                   ]
+                },"alerts": {
+                  Row: {
+                    "created_at": string,"dedupe_key": string,"dismissed_at": string | null,"id": string,"monitor_key": string,"payload": NonNullable<Json>,"persona": string,"read_at": string | null,"rule_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"dedupe_key": string,"dismissed_at"?: string | null,"id"?: string,"monitor_key": string,"payload": NonNullable<Json>,"persona": string,"read_at"?: string | null,"rule_id": string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"dedupe_key"?: string,"dismissed_at"?: string | null,"id"?: string,"monitor_key"?: string,"payload"?: NonNullable<Json>,"persona"?: string,"read_at"?: string | null,"rule_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "alerts_rule_id_user_id_fkey"
+      columns: ["rule_id","user_id"]
+isOneToOne: false
+      referencedRelation: "alert_rules"
+      referencedColumns: ["id","user_id"]
+    }
+                  ]
                 },"budgets": {
                   Row: {
                     "category_id": string,"created_at": string,"id": string,"month": string,"planned_cents": number,"updated_at": string,"user_id": string
@@ -325,6 +345,12 @@ isOneToOne: false
 "merge_manual_duplicate":
 { Args: { "p_category_id"?: string,"p_imported_id": string,"p_manual_id": string }; Returns: boolean
                            },
+"monitor_snapshot":
+{ Args: { "p_from": string,"p_until": string,"p_user_id": string }; Returns: Json
+                           },
+"monitor_users":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "recovery_codes_remaining":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
@@ -333,6 +359,9 @@ isOneToOne: false
                            },
 "release_recovery_code":
 { Args: { "p_code_id": string,"p_user_id": string }; Returns: undefined
+                           },
+"save_alerts":
+{ Args: { "p_alerts": Json,"p_user_id": string }; Returns: number
                            },
 "set_budget":
 { Args: { "p_category_id": string,"p_month": string,"p_planned_cents": number }; Returns: undefined

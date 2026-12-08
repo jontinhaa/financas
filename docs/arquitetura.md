@@ -31,7 +31,7 @@ flowchart LR
 
 - **PWA** (`apps/web`): só mostra e coleta. Não decide nada de segurança: tudo o que ela checa, o servidor checa de novo.
 - **PostgREST**: expõe só o schema `public`. Cada requisição roda como o papel `authenticated`, com o JWT da pessoa; quem filtra é a RLS do Postgres.
-- **Edge Functions** (`supabase/functions`): só o que exige a chave de serviço ou a API admin do Auth. Hoje são duas: `mfa-recovery` (usar código de recuperação) e `account-delete` (excluir a conta).
+- **Edge Functions** (`supabase/functions`): só o que exige a chave de serviço ou a API admin do Auth. Hoje são três: `mfa-recovery` (usar código de recuperação), `account-delete` (excluir a conta) e `monitors` (rodada dos vigias, chamada pelo pg_cron a cada 15 minutos com um segredo do Vault, sem pessoa logada; ADR 0017).
 - **Core** (`packages/core`): regras de negócio sem banco nem UI. A web e as funções importam o mesmo código.
 - **Service worker**: guarda só a casca do app (HTML, JS, CSS, ícones e fonte). Nenhuma chamada ao Supabase passa por cache (ADR 0013).
 
