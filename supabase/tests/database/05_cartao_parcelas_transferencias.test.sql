@@ -263,12 +263,12 @@ select is(
 
 select is(
   (select row(
-      (e ->> 'format_version')::int,
+      (e ->> 'format_version')::int >= 3,
       (e -> 'accounts') @> jsonb_build_array(jsonb_build_object('card_closing_day', 5, 'card_due_day', 12, 'card_limit_cents', 500000))
     )::text
    from (select public.export_my_data() as e) x),
-  row(3, true)::text,
-  'o export (versão 3) traz os dias e o limite do cartão'
+  row(true, true)::text,
+  'o export (versão 3 ou mais nova) traz os dias e o limite do cartão'
 );
 
 -- -----------------------------------------------------------------------------

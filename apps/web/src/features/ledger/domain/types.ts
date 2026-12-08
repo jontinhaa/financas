@@ -163,3 +163,25 @@ export interface Tag {
   id: string
   name: string
 }
+
+/** "Fulano me deve" (ADR 0016): parte de um gasto que alguém vai devolver. */
+export interface Reimbursement {
+  id: string
+  expenseTransactionId: string
+  debtorName: string
+  amountCents: Cents
+  /** null = ainda em aberto. */
+  settledOn: LocalDate | null
+  /** A entrada que quitou; null = em aberto ou recebido fora do app. */
+  settledTransactionId: string | null
+  createdAt: string
+}
+
+export interface ReimbursementInput {
+  expenseTransactionId: string
+  debtorName: string
+  amountCents: Cents
+}
+
+/** Recebido por um lançamento de entrada, ou fora do app (dinheiro na mão) numa data. */
+export type ReimbursementSettlement = { transactionId: string } | { on: LocalDate }

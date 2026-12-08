@@ -69,6 +69,12 @@ export default defineConfig({
             { name: 'supabase', test: /\/node_modules\/@supabase\// },
             // Zod só nos formulários (telas lazy): pedaço próprio, fora da carga inicial.
             { name: 'zod', test: /\/node_modules\/zod\// },
+            // Recharts e o que só ele usa: só o gráfico do painel (lazy) baixa
+            // este pedaço. Sem este grupo, ele cairia no "vendor" da carga inicial.
+            {
+              name: 'charts',
+              test: /\/node_modules\/(recharts|d3-[a-z-]+|victory-vendor|internmap|decimal\.js-light|@reduxjs\/toolkit|redux|redux-thunk|reselect|immer|react-redux)\//,
+            },
             { name: 'vendor', test: /\/node_modules\// },
           ],
         },

@@ -66,6 +66,12 @@ export function PrivacyPolicyPage() {
               aparelho.
             </li>
             <li>
+              Se você registrar que alguém te deve parte de um gasto: o nome como você escrever, o
+              valor e quando recebeu, para tirar essa parte do seu gasto e lembrar quem falta pagar.
+              Esse nome é de outra pessoa: um apelido ou o primeiro nome basta. Ele fica só na sua
+              conta e nunca vai para a IA.
+            </li>
+            <li>
               Um histórico de segurança (ex.: códigos gerados, dados exportados), para você
               acompanhar a conta.
             </li>

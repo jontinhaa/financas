@@ -108,3 +108,25 @@ insert into public.budgets (user_id, category_id, month, planned_cents)
 select 'a0000000-0000-4000-8000-000000000001', id, date '2026-12-01', 80000
 from public.categories
 where user_id = 'a0000000-0000-4000-8000-000000000001' and name = 'Mercado';
+
+-- Fatia 6a (ADR 0016): um mês inteiro antes de dezembro, para a média, a
+-- linha de ritmo e a previsão terem com o que comparar, e um reembolso em
+-- aberto ("Bia me deve metade do almoço"). Tudo inventado.
+insert into public.transactions (user_id, account_id, category_id, amount_cents, occurred_on, description)
+select
+  'a0000000-0000-4000-8000-000000000001', 'a1000000-0000-4000-8000-000000000001',
+  (select id from public.categories
+    where user_id = 'a0000000-0000-4000-8000-000000000001' and name = t.category),
+  t.amount_cents, t.occurred_on::date, t.description
+from (values
+  ('Salário',      520000, '2026-11-01', 'Salário empresa fictícia'),
+  ('Moradia',     -150000, '2026-11-02', 'Aluguel'),
+  ('Mercado',      -61240, '2026-11-14', 'Supermercado Bom Preço'),
+  ('Transporte',   -18000, '2026-11-18', 'Combustível'),
+  ('Lazer',         -9500, '2026-11-22', 'Cinema')
+) as t (category, amount_cents, occurred_on, description);
+
+insert into public.reimbursements (user_id, expense_transaction_id, debtor_name, amount_cents)
+select 'a0000000-0000-4000-8000-000000000001', id, 'Bia', 1600
+from public.transactions
+where user_id = 'a0000000-0000-4000-8000-000000000001' and description = 'Almoço';

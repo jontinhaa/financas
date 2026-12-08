@@ -169,6 +169,19 @@ export const routes: RouteObject[] = [
             }),
           },
           {
+            path: PATHS.budget,
+            lazy: async () => ({
+              Component: (await import('../features/dashboard/ui/BudgetPage.tsx')).BudgetPage,
+            }),
+          },
+          {
+            path: PATHS.receivables,
+            lazy: async () => ({
+              Component: (await import('../features/dashboard/ui/ReceivablesPage.tsx'))
+                .ReceivablesPage,
+            }),
+          },
+          {
             path: PATHS.review,
             lazy: async () => ({
               Component: (await import('../features/review/ui/ReviewPage.tsx')).ReviewPage,

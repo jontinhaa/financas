@@ -16,6 +16,7 @@ import {
   useCardEntries,
   type CardAccount,
 } from '../card/session/useCardEntries.ts'
+import { MonthPanel } from '../dashboard/ui/MonthPanel.tsx'
 import { LEDGER_ERROR_MESSAGES } from '../ledger/domain/errors.ts'
 import { useBalances, useLedgerData, useLedgerGateway } from '../ledger/session/useLedger.ts'
 import { Balance } from '../ledger/ui/Amount.tsx'
@@ -23,9 +24,8 @@ import { LedgerGate } from '../ledger/ui/LedgerGate.tsx'
 import { TransactionRow } from '../ledger/ui/TransactionRow.tsx'
 
 /**
- * Início provisório: a fila de revisão (quando há pendentes), a fatura de cada
- * cartão, o saldo das contas e os últimos lançamentos. O painel do mês
- * (fatia 6) entra depois.
+ * Início: a fila de revisão (quando há pendentes), o painel do mês (ADR 0016),
+ * a fatura de cada cartão, o saldo das contas e os últimos lançamentos.
  */
 export function HomePage() {
   return (
@@ -66,6 +66,7 @@ function Home() {
   return (
     <>
       <ReviewCard />
+      <MonthPanel />
       <CardsCard />
       <BalancesCard />
       <RecentCard />

@@ -26,6 +26,7 @@ import { useLoad } from '../../../lib/useLoad.ts'
 import { useOnline } from '../../../lib/useOnline.ts'
 import { PATHS, transactionsPath } from '../../auth/domain/authStep.ts'
 import { installmentsPreview, statementTitle } from '../../card/domain/cardText.ts'
+import { ReimbursementSection } from '../../dashboard/ui/ReimbursementSection.tsx'
 import { buildCategoryTree, categoryLabel, selectableCategories } from '../domain/categoryTree.ts'
 import type { LedgerGateway } from '../data/ledgerGateway.ts'
 import { fail, type LedgerErrorCode, type LedgerResult } from '../domain/errors.ts'
@@ -224,7 +225,7 @@ function EditTransaction() {
             <div className="flex flex-wrap gap-2">
               <ConfirmAction
                 label={installment === null ? 'Excluir lançamento' : 'Excluir esta parcela'}
-                question={`Excluir “${transaction.description}”${installment === null ? '' : ` (parcela ${String(installment.number)} de ${String(installment.count)})`}? Não tem volta.`}
+                question={`Excluir “${transaction.description}”${installment === null ? '' : ` (parcela ${String(installment.number)} de ${String(installment.count)})`}? ${reimbursementNote(transaction.amountCents)}Não tem volta.`}
                 confirmLabel="Excluir de vez"
                 onConfirm={async () => {
                   setDeleteError(null)
@@ -240,7 +241,7 @@ function EditTransaction() {
               {installment !== null && (
                 <ConfirmAction
                   label={`Excluir as ${String(installment.count)} parcelas`}
-                  question={`Excluir a compra parcelada inteira, com as ${String(installment.count)} parcelas, inclusive as de faturas passadas? Não tem volta.`}
+                  question={`Excluir a compra parcelada inteira, com as ${String(installment.count)} parcelas, inclusive as de faturas passadas? ${reimbursementNote(transaction.amountCents)}Não tem volta.`}
                   confirmLabel="Excluir todas"
                   onConfirm={async () => {
                     setDeleteError(null)
@@ -258,6 +259,7 @@ function EditTransaction() {
           </div>
         </CardContent>
       </Card>
+      {transaction.amountCents < 0 && <ReimbursementSection expense={transaction} />}
     </Frame>
   )
 }
@@ -558,4 +560,14 @@ function installmentHint(
   const first = parcels[0]
   if (first === undefined) return undefined
   return `${installmentsPreview(parcels.map((p) => p.amountCents))} · a 1ª na ${statementTitle(first.statementMonth).toLowerCase()}.`
+}
+
+/**
+ * Excluir mexe nos reembolsos (ADR 0016): o de um gasto sai junto; a entrada
+ * que quitava alguém deixa a dívida em aberto de novo.
+ */
+function reimbursementNote(amountCents: number): string {
+  return amountCents < 0
+    ? 'Se alguém te devia parte dele, esse registro sai junto. '
+    : 'Se ele quitava o que alguém te devia, essa dívida volta a ficar em aberto. '
 }

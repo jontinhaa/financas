@@ -202,7 +202,8 @@ describe('cartão de crédito', () => {
     const { user } = renderSignedIn(transactionPath(second.id), ledger)
 
     await heading('Editar lançamento')
-    expect(screen.getByText(/Parcela 2 de 3/)).toBeInTheDocument()
+    // O título aparece já no "Carregando…": espera o lançamento chegar.
+    expect(await screen.findByText(/Parcela 2 de 3/)).toBeInTheDocument()
     expect(screen.queryByLabelText('Parcelado em')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Excluir as 3 parcelas' }))
     await user.click(screen.getByRole('button', { name: 'Excluir todas' }))

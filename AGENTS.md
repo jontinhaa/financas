@@ -106,6 +106,8 @@ docs/                  produto.md + adr/
 - [x] 4. Importação OFX/CSV (Itaú, Inter), deduplicação, fila de revisão, regras que aprendem, tags (ADR 0014)
 - [x] 5. Cartão de crédito: fechamento, vencimento, parcelas nas faturas futuras, limite, pagamento como transferência (ADR 0015)
 - [ ] 6. Painel do mês: linha de ritmo, orçamento flexível, previsão, comparativo, reembolsos, receitas por origem, vigias automáticos e personagens (ADR 0009)
+  - [x] 6a. Painel, orçamento, previsão, comparativo, receitas por origem e reembolsos (ADR 0016)
+  - [ ] 6b. Vigias automáticos, agenda e personagens (ADR 0009)
 - [ ] 7. Bot do Telegram: vínculo por código, lançamento por frase, alertas, /saldo e /mes, cartões com botões Confirmar/Editar/Desfazer e fila de revisão no bot (ADR 0009)
 - [ ] 8. IA: reserva do parser, perguntas estruturadas no app e no bot (ADR 0009), adaptadores Groq/Nova, teste de payload mínimo
 - [ ] 9. Produção: instância pessoal, backup criptografado semanal, ping anti-pausa, README de portfólio

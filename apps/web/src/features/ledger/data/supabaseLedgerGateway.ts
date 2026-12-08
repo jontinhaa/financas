@@ -9,7 +9,13 @@
  * categorias: quem burla o navegador bate no banco. Por isso este arquivo,
  * que entra na carga inicial, não importa o Zod (ADR 0013).
  */
-import { ACCOUNT_KINDS, IMPORT_FORMATS, monthRange, TRANSACTION_KINDS } from '@financas/core'
+import {
+  ACCOUNT_KINDS,
+  IMPORT_FORMATS,
+  monthRange,
+  TRANSACTION_KINDS,
+  type BudgetRow,
+} from '@financas/core'
 
 import type { AppSupabaseClient } from '../../../lib/supabaseTypes.ts'
 import { fail, ok, type LedgerResult } from '../domain/errors.ts'
@@ -20,6 +26,7 @@ import type {
   Category,
   CategoryRule,
   ImportRecord,
+  Reimbursement,
   Tag,
   Transaction,
   TransactionSource,
@@ -42,6 +49,11 @@ const IMPORT_COLUMNS =
   'id, account_id, format, first_date, last_date, rows_total, rows_inserted, created_at'
 const RULE_COLUMNS = 'id, pattern, category_id, hits, updated_at'
 const TAG_COLUMNS = 'id, name'
+const BUDGET_COLUMNS = 'category_id, month, planned_cents'
+const REIMBURSEMENT_COLUMNS =
+  'id, expense_transaction_id, debtor_name, amount_cents, settled_on, settled_transaction_id, created_at'
+/** Ids por requisição em listTransactionsByIds (cada uuid ocupa 37 caracteres na URL). */
+const ID_BATCH = 100
 /** Histórico de importações mostrado na tela. */
 const IMPORT_HISTORY_LIMIT = 20
 
@@ -184,6 +196,39 @@ const toRule = (r: RuleRow): CategoryRule => ({
 })
 
 const toTag = (r: Tag): Tag => ({ id: r.id, name: r.name })
+
+interface BudgetDbRow {
+  category_id: string
+  month: string
+  planned_cents: number
+}
+
+/** O banco guarda o mês como data do dia 1 ("2026-12-01"); o core usa "2026-12". */
+const toBudget = (r: BudgetDbRow): BudgetRow => ({
+  categoryId: r.category_id,
+  month: r.month.slice(0, 7),
+  plannedCents: r.planned_cents,
+})
+
+interface ReimbursementRow {
+  id: string
+  expense_transaction_id: string
+  debtor_name: string
+  amount_cents: number
+  settled_on: string | null
+  settled_transaction_id: string | null
+  created_at: string
+}
+
+const toReimbursement = (r: ReimbursementRow): Reimbursement => ({
+  id: r.id,
+  expenseTransactionId: r.expense_transaction_id,
+  debtorName: r.debtor_name,
+  amountCents: r.amount_cents,
+  settledOn: r.settled_on,
+  settledTransactionId: r.settled_transaction_id,
+  createdAt: r.created_at,
+})
 
 interface Response<T> {
   data: T | null
@@ -666,6 +711,125 @@ export function createSupabaseLedgerGateway(supabase: AppSupabaseClient): Ledger
           p_tag_ids: [...tagIds],
         })
         return error === null ? ok(undefined) : fail(mapLedgerError(error))
+      }),
+
+    listTransactionsBetween: (first, until) =>
+      guard(() =>
+        transactionsInPages((from, to) =>
+          supabase
+            .from('transactions')
+            .select(TRANSACTION_COLUMNS)
+            .gte('occurred_on', first)
+            .lt('occurred_on', until)
+            .order('occurred_on', { ascending: false })
+            .order('created_at', { ascending: false })
+            .order('id')
+            .range(from, to),
+        ),
+      ),
+
+    listTransactionsByIds: (ids) =>
+      guard(async () => {
+        const unique = [...new Set(ids)]
+        const found: Transaction[] = []
+        // Lotes pequenos: a lista de ids vai na URL.
+        for (let start = 0; start < unique.length; start += ID_BATCH) {
+          const response = await supabase
+            .from('transactions')
+            .select(TRANSACTION_COLUMNS)
+            .in('id', unique.slice(start, start + ID_BATCH))
+          const batch = settle(response, (rows) => rows.map(toTransaction))
+          if (!batch.ok) return batch
+          found.push(...batch.value)
+        }
+        return ok(found)
+      }),
+
+    firstTransactionDate: () =>
+      guard(async () => {
+        const response = await supabase
+          .from('transactions')
+          .select('occurred_on')
+          .order('occurred_on')
+          .limit(1)
+        return settle(response, (rows) => rows[0]?.occurred_on ?? null)
+      }),
+
+    listBudgets: () =>
+      guard(async () => {
+        const rows = await fetchAllPages<BudgetDbRow>((from, to) =>
+          supabase.from('budgets').select(BUDGET_COLUMNS).order('id').range(from, to),
+        )
+        if (!rows.ok) return rows
+        return ok(rows.value.map(toBudget))
+      }),
+
+    setBudget: (categoryId, month, plannedCents) =>
+      guard(async () => {
+        const { error } = await supabase.rpc('set_budget', {
+          p_category_id: categoryId,
+          p_month: monthRange(month).first,
+          p_planned_cents: plannedCents,
+        })
+        return error === null ? ok(undefined) : fail(mapLedgerError(error))
+      }),
+
+    listReimbursements: () =>
+      guard(async () => {
+        const rows = await fetchAllPages<ReimbursementRow>((from, to) =>
+          supabase
+            .from('reimbursements')
+            .select(REIMBURSEMENT_COLUMNS)
+            .order('created_at', { ascending: false })
+            .order('id')
+            .range(from, to),
+        )
+        if (!rows.ok) return rows
+        return ok(rows.value.map(toReimbursement))
+      }),
+
+    createReimbursement: (input) =>
+      guard(async () => {
+        const response = await supabase
+          .from('reimbursements')
+          .insert({
+            expense_transaction_id: input.expenseTransactionId,
+            debtor_name: input.debtorName,
+            amount_cents: input.amountCents,
+          })
+          .select(REIMBURSEMENT_COLUMNS)
+          .single()
+        return settle(response, toReimbursement)
+      }),
+
+    settleReimbursement: (id, settlement) =>
+      guard(async () => {
+        const response = await supabase
+          .from('reimbursements')
+          .update(
+            'transactionId' in settlement
+              ? { settled_transaction_id: settlement.transactionId }
+              : { settled_transaction_id: null, settled_on: settlement.on },
+          )
+          .eq('id', id)
+          .select('id')
+        return settleChange(response)
+      }),
+
+    reopenReimbursement: (id) =>
+      guard(async () => {
+        const response = await supabase
+          .from('reimbursements')
+          .update({ settled_transaction_id: null, settled_on: null })
+          .eq('id', id)
+          .select('id')
+        return settleChange(response)
+      }),
+
+    deleteReimbursement: (id) =>
+      guard(async () => {
+        const response = await supabase.from('reimbursements').delete().eq('id', id).select('id')
+        return settleChange(response)
       }),
   }
 }
