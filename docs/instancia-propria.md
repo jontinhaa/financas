@@ -61,12 +61,26 @@ pnpm test:integration      # fluxo real contra o Supabase local
 
    ```bash
    pnpm supabase secrets set ALLOWED_ORIGINS=https://<seu-app>
-   pnpm supabase functions deploy mfa-recovery account-delete
+   MONITORS_SECRET=$(openssl rand -hex 32)
+   echo "$MONITORS_SECRET"   # copie: vai de novo no Vault, logo abaixo
+   pnpm supabase secrets set MONITORS_SECRET="$MONITORS_SECRET"
+   pnpm supabase functions deploy mfa-recovery account-delete monitors
    ```
 
    `SUPABASE_URL`, `SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY` já existem nas funções hospedadas. A chave de serviço nunca vai para o app nem para variável `VITE_`.
 
-   A `mfa-recovery` importa a normalização do código de `packages/core`, fora de `supabase/functions`. No primeiro deploy, confira que a função sobe e responde (um código errado deve dar 400 `invalid_code`). Se o bundle não levar o arquivo, copie a função para `supabase/functions/_shared/` com um teste que a compare com a do core.
+   Os vigias (ADR 0017) rodam pelo pg_cron, que lê do Vault o endereço da função e o mesmo segredo. Rode no SQL Editor do Supabase, uma vez, com o valor que o `echo` mostrou:
+
+   ```sql
+   select vault.create_secret('https://<ref-do-projeto>.supabase.co/functions/v1/monitors', 'monitors_url');
+   select vault.create_secret('<o mesmo MONITORS_SECRET>', 'monitors_secret');
+   ```
+
+   Depois, apague essa consulta do histórico do SQL Editor, para o segredo não ficar guardado lá. Nunca reaproveite o `local-only-monitors-secret` do `config.jsonc` e do `seed.sql`: ele é público, está no repositório.
+
+   Sem esses dois, os vigias ficam parados, mas nada quebra. Para conferir, chame `select private.invoke_monitors();` e veja a resposta em `select status_code, content from net._http_response order by id desc limit 1;` (o esperado é 200 com `"failed":0`). Para trocar o segredo, rode `secrets set` com o valor novo e `vault.update_secret` com o mesmo valor.
+
+   A `mfa-recovery` importa a normalização do código de `packages/core`, fora de `supabase/functions`. A `monitors` também importa o core (os vigias e o catálogo). No primeiro deploy, confira que a função sobe e responde (um código errado deve dar 400 `invalid_code`). Se o bundle não levar o arquivo, copie a função para `supabase/functions/_shared/` com um teste que a compare com a do core.
 
 ## 3. App na Vercel
 

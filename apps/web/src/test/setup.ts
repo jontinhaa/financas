@@ -1,7 +1,12 @@
 import '@testing-library/jest-dom/vitest'
 
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import { afterEach } from 'vitest'
+
+// As telas carregam sob demanda (lazy) e leem várias coisas antes de aparecer.
+// Com a suíte inteira em paralelo, o 1 s padrão do findBy/waitFor às vezes não
+// basta; 3 s é só o teto da espera, teste que passa continua rápido.
+configure({ asyncUtilTimeout: 3000 })
 
 afterEach(() => {
   cleanup()

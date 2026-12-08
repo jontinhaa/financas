@@ -11,6 +11,7 @@ import type { LedgerResult } from '../domain/errors.ts'
 import type {
   Account,
   AccountInput,
+  AlertRecord,
   AmountRow,
   Category,
   CategoryInput,
@@ -19,6 +20,7 @@ import type {
   ImportRecord,
   ImportRowInput,
   InstallmentPurchaseInput,
+  MonitorSetting,
   Reimbursement,
   ReimbursementInput,
   ReimbursementSettlement,
@@ -156,4 +158,18 @@ export interface LedgerGateway {
   /** Volta para "em aberto" (desfaz o recebido). */
   reopenReimbursement: (id: string) => Promise<LedgerResult<void>>
   deleteReimbursement: (id: string) => Promise<LedgerResult<void>>
+
+  /** Avisos dos vigias (ADR 0009), do mais novo para o mais antigo, até `limit`. */
+  listAlerts: (limit: number) => Promise<LedgerResult<AlertRecord[]>>
+  countUnreadAlerts: () => Promise<LedgerResult<number>>
+  /** Marca como lidos os que ainda não estavam; lista vazia não faz nada. */
+  markAlertsRead: (ids: readonly string[]) => Promise<LedgerResult<void>>
+  /**
+   * Dispensa o aviso: some da lista e o conteúdo é apagado na hora. A linha
+   * fica como trava, para o vigia não repetir o mesmo aviso (ADR 0017).
+   */
+  dismissAlert: (id: string) => Promise<LedgerResult<void>>
+  /** Os vigias embutidos, para ligar e desligar. Aviso só o servidor cria. */
+  listMonitors: () => Promise<LedgerResult<MonitorSetting[]>>
+  setMonitorEnabled: (id: string, enabled: boolean) => Promise<LedgerResult<void>>
 }

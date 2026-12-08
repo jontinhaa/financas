@@ -52,3 +52,26 @@ Fontes: https://lp.pierre.finance/ · https://apps.apple.com/br/app/id6749781755
   - fatia 8: perguntas estruturadas.
 - A agenda dos vigias (pg_cron ou GitHub Actions chamando uma Edge Function) é decidida num ADR próprio na fatia 6.
 - Rejeitado do Pierre: Open Finance como única entrada (ADR 0007), agente que faz compras (fora do escopo), coleta de CPF e telefone no cadastro (aqui só e-mail) e limites de mensagens.
+
+## Atualização (2026-12-08, fatia 6b)
+- **Personagens** (escolha do Jhonatan): bichos da Amazônia, um por vigia, no catálogo único `packages/core/src/monitors/catalog.ts`.
+
+  | Vigia | Personagem | Jeito |
+  |---|---|---|
+  | cobrança repetida | Coruja 🦉 | olho vivo, desconfia com educação |
+  | gasto fora do padrão | Onça 🐆 | faro fino para o que foge do normal |
+  | teto do orçamento | Jabuti 🐢 | calmo, devagar e sempre |
+  | tendência da quinzena | Arara 🦜 | tagarela, conta como a quinzena vai |
+  | fechamento do mês | Pirarucu 🐟 | o grandão que fecha o mês |
+
+  O emoji do personagem é o único da mensagem. O teste do catálogo confere as regras de voz: no máximo um emoji, sempre um número, nenhuma palavra de bronca.
+- **Coruja**: além de mesmo valor, mesma descrição e até 3 dias, ignora dois casos:
+  - **lote**: três ou mais compras iguais em poucos dias;
+  - **hábito**: a mesma compra em 2 ou mais outros dias nos 30 dias antes.
+
+  Sem isso, o café de todo dia viraria "cobrança repetida". A assinatura mensal cobrada duas vezes continua sendo pega.
+- **Onça**: um gasto maior que o dobro da média por lançamento da categoria nos 3 meses da média. Precisa de pelo menos 4 gastos de histórico e de R$ 30 de diferença.
+- **Jabuti**: o mesmo `budgetProgress` do painel. Avisa só o nível mais alto (80% ou 100%).
+- **Arara**: roda no dia 16 e compara os dias 1–15 com os mesmos dias da média. Fala das categorias 30% ou mais acima e com pelo menos R$ 50 a mais. No dia 1, quem fala é o Pirarucu.
+- **Pirarucu**: fecha o mês anterior. A "previsão do próximo" é a média de gasto dos últimos meses, dita como média; a previsão com saldo e faturas fica no painel.
+- Agenda, idempotência e retenção: ADR 0017. Por enquanto, os avisos chegam numa caixa de avisos no app; o Telegram entra na fatia 7.

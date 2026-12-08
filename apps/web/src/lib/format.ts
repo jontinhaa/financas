@@ -1,4 +1,5 @@
 import {
+  APP_TIME_ZONE,
   assertCents,
   isLocalDate,
   isYearMonth,
@@ -87,4 +88,19 @@ export function formatNumericDay(date: LocalDate): string {
 export function formatMonth(month: YearMonth): string {
   if (!isYearMonth(month)) throw new RangeError(`mês inválido: ${String(month)}`)
   return monthFormat.format(new Date(`${month}-01T00:00:00Z`))
+}
+
+const dateTimeFormat = new Intl.DateTimeFormat('pt-BR', {
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone: APP_TIME_ZONE,
+})
+
+/** Instante ISO na hora de Belém: "8 de dez., 10:15". */
+export function formatDateTime(iso: string): string {
+  const instant = new Date(iso)
+  if (Number.isNaN(instant.getTime())) throw new RangeError(`instante inválido: ${iso}`)
+  return dateTimeFormat.format(instant)
 }
