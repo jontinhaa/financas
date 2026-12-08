@@ -47,6 +47,50 @@ jobs:
       - name: Build
         run: pnpm build
 
+  # Sobe o Supabase local (Docker do runner) e testa o que só o banco de verdade prova:
+  # RLS, grants, hook de cadastro, Edge Functions e o fluxo de login de ponta a ponta.
+  banco:
+    name: Banco, RLS e integração
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Instalar dependências
+        run: pnpm install --frozen-lockfile
+
+      # Sem os serviços que os testes não usam: sobe mais rápido e gasta menos memória.
+      - name: Subir o Supabase local
+        run: pnpm supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor
+
+      - name: Lint do banco (plpgsql_check)
+        run: pnpm supabase db lint --level warning --fail-on warning
+
+      - name: Testes do banco (pgTAP)
+        run: pnpm test:db
+
+      # Os tipos do app são gerados do schema. Se a migration mudou e o arquivo não,
+      # o app compila contra um banco que não existe mais.
+      - name: Tipos gerados em dia
+        run: |
+          pnpm exec supabase gen types typescript --local --schema public > "$RUNNER_TEMP/database.types.ts"
+          diff -u apps/web/src/lib/database.types.ts "$RUNNER_TEMP/database.types.ts" || {
+            echo "::error::database.types.ts desatualizado. Rode: pnpm db:types"
+            exit 1
+          }
+
+      - name: Testes de integração (Auth, PostgREST, Edge Functions, Mailpit)
+        run: pnpm test:integration
+
   segredos:
     name: Gitleaks (histórico inteiro)
     runs-on: ubuntu-latest

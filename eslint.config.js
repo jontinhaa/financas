@@ -11,8 +11,9 @@ export default tseslint.config(
       '**/dist/**',
       '**/coverage/**',
       'koraki-marca-final/**',
-      'supabase/**', // Edge Functions em Deno ganham lint próprio na fatia 7
+      'supabase/**', // Edge Functions em Deno: deno lint + deno check (ver package.json)
       '.escritorio/**',
+      'apps/web/src/lib/database.types.ts', // gerado por supabase gen types
     ],
   },
   js.configs.recommended,
@@ -30,7 +31,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['**/*.js'],
+    files: ['**/*.{js,mjs}'],
     ...tseslint.configs.disableTypeChecked,
     languageOptions: {
       ...tseslint.configs.disableTypeChecked.languageOptions,

@@ -10,14 +10,20 @@
     "dev": "pnpm --filter @financas/web dev",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "typecheck": "tsc -p tsconfig.json && pnpm -r typecheck",
-    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tests/integration/tsconfig.json && pnpm -r typecheck && pnpm check:functions",
+    "test": "vitest run && pnpm test:functions",
     "test:watch": "vitest",
+    "test:db": "supabase test db",
+    "db:types": "supabase gen types typescript --local --schema public > apps/web/src/lib/database.types.ts",
+    "test:integration": "node scripts/with-local-supabase.mjs vitest run -c vitest.integration.config.ts",
+    "test:functions": "deno test --config supabase/functions/deno.json supabase/functions",
+    "check:functions": "deno check --config supabase/functions/deno.json supabase/functions && deno lint --config supabase/functions/deno.json supabase/functions",
     "build": "pnpm -r build",
     "supabase": "supabase"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@supabase/supabase-js": "2.120.0",
     "eslint": "10.16.0",
     "eslint-plugin-react-hooks": "7.1.1",
     "eslint-plugin-react-refresh": "0.5.8",
@@ -27,5 +33,12 @@
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",
     "vitest": "5.1.2"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "deno",
+      "version": "2.9.6",
+      "onFail": "download"
+    }
   }
 }
