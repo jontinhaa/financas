@@ -155,6 +155,32 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"reimbursements": {
+                  Row: {
+                    "amount_cents": number,"created_at": string,"debtor_name": string,"expense_transaction_id": string,"id": string,"settled_on": string | null,"settled_transaction_id": string | null,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_cents": number,"created_at"?: string,"debtor_name": string,"expense_transaction_id": string,"id"?: string,"settled_on"?: string | null,"settled_transaction_id"?: string | null,"updated_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "amount_cents"?: number,"created_at"?: string,"debtor_name"?: string,"expense_transaction_id"?: string,"id"?: string,"settled_on"?: string | null,"settled_transaction_id"?: string | null,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "reimbursements_expense_transaction_id_user_id_fkey"
+      columns: ["expense_transaction_id","user_id"]
+isOneToOne: false
+      referencedRelation: "transactions"
+      referencedColumns: ["id","user_id"]
+    },{
+      foreignKeyName: "reimbursements_settled_transaction_id_user_id_fkey"
+      columns: ["settled_transaction_id","user_id"]
+isOneToOne: false
+      referencedRelation: "transactions"
+      referencedColumns: ["id","user_id"]
+    }
+                  ]
                 },"security_events": {
                   Row: {
                     "created_at": string,"event": string,"id": string,"metadata": NonNullable<Json>,"user_id": string
@@ -307,6 +333,9 @@ isOneToOne: false
                            },
 "release_recovery_code":
 { Args: { "p_code_id": string,"p_user_id": string }; Returns: undefined
+                           },
+"set_budget":
+{ Args: { "p_category_id": string,"p_month": string,"p_planned_cents": number }; Returns: undefined
                            },
 "set_transaction_tags":
 { Args: { "p_tag_ids": (string)[],"p_transaction_id": string }; Returns: undefined

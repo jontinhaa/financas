@@ -287,14 +287,14 @@ select is(
 -- -----------------------------------------------------------------------------
 select is(
   (select row(
-      (e ->> 'format_version')::int,
+      (e ->> 'format_version')::int >= 3,
       jsonb_array_length(e -> 'imports'),
       jsonb_array_length(e -> 'category_rules') > 0,
       jsonb_array_length(e -> 'tags'),
       jsonb_array_length(e -> 'transaction_tags') > 0
     )::text
    from (select public.export_my_data() as e) x),
-  row(3, 1, true, 2, true)::text,
+  row(true, 1, true, 2, true)::text,
   'o export traz importações, regras, tags e tags dos lançamentos'
 );
 

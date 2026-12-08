@@ -14,6 +14,8 @@ export type LedgerErrorCode =
   | 'merge_mismatch'
   | 'card_payment_mismatch'
   | 'transfer_unbalanced'
+  | 'reimbursement_over_expense'
+  | 'reimbursement_over_income'
   | 'not_found'
   | 'invalid_input'
   | 'insufficient_aal'
@@ -39,6 +41,10 @@ export const LEDGER_ERROR_MESSAGES: Record<LedgerErrorCode, string> = {
     'Só uma entrada ainda na revisão, numa conta cartão, vira pagamento da fatura. Recarregue a tela.',
   transfer_unbalanced:
     'As duas pontas de uma transferência têm o mesmo valor. Para mudar, exclua e faça de novo.',
+  reimbursement_over_expense:
+    'O que vão te devolver passa do valor do gasto. Diminua um dos reembolsos e tente de novo.',
+  reimbursement_over_income:
+    'Essa entrada é menor do que o que ela quitaria. Escolha outra entrada ou marque como recebido fora do app.',
   not_found: 'Esse item não existe mais. Recarregue a tela.',
   invalid_input: 'Algum campo não passou na conferência do servidor. Revise e tente de novo.',
   insufficient_aal: 'Sua sessão perdeu a confirmação do 2FA. Saia e entre de novo.',

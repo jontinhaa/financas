@@ -52,11 +52,11 @@ Dentro da web, cada feature segue o mesmo corte:
 | `features/*/ui` | Telas e componentes | session, domain, components |
 | `app/` | Raiz de composição: rotas, guard, injeção do adaptador | tudo |
 
-Hoje são cinco features: `auth` (login e 2FA), `ledger` (contas, categorias, lançamentos, regras e tags), `import` (importar extrato), `review` (fila de revisão) e `settings`. Importação e revisão usam a mesma porta do ledger.
+Hoje são as features `auth` (login e 2FA), `ledger` (contas, categorias, lançamentos, regras e tags), `import` (importar extrato), `review` (fila de revisão), `card` (fatura), `dashboard` (painel do mês, orçamento e reembolsos), `home` e `settings`. Importação, revisão, cartão e painel usam a mesma porta do ledger.
 
 A UI só conhece as **portas** `AuthGateway` e `LedgerGateway`. Os adaptadores reais (`supabaseAuthGateway.ts` e `supabaseLedgerGateway.ts`) são injetados em `main.tsx`, sobre um único cliente do Supabase. Nos testes entram o `FakeAuthGateway` e o `FakeLedgerGateway`, em memória, com as mesmas regras do banco (nome único, árvore de categorias, conta com lançamento não sai). Assim os fluxos inteiros da interface rodam em milissegundos, sem rede.
 
-Contas, categorias e tags ficam num provider (`LedgerDataProvider`) carregado uma vez por sessão logada. Saldos e resumos do mês são calculados no core (`balancesByAccount`, `summarize`), nunca no banco nem na tela.
+Contas, categorias e tags ficam num provider (`LedgerDataProvider`) carregado uma vez por sessão logada. Saldos, resumos do mês e o painel (ritmo, orçamento, previsão, comparativo, reembolsos) são calculados no core (`balancesByAccount`, `summarize`, `packages/core/src/dashboard/`), nunca no banco nem na tela (ADR 0016).
 
 Erros esperados (senha errada, código inválido, limite de tentativas, nome repetido) voltam como valor (`Result<T>`, `LedgerResult<T>`), não como exceção. Cada código vira um texto em pt-BR em um só lugar (`domain/errors.ts` de cada feature). No ledger, `mapLedgerError` traduz o erro do Postgres (23505, 23503, 23514, `PGRST116`, `42501`, `PT429`) e erro sem código vira `network`.
 
@@ -364,11 +364,11 @@ Conta cartão exige dia de fechamento e de vencimento (diferentes); as outras n�
 
 | Camada | Ferramenta | O que prova | Comando |
 |---|---|---|---|
-| Core | Vitest | Dinheiro, datas, meses, sinal e saldo, senha, códigos, filtro de alerta, OFX e CSV (fixtures inventadas), codificação, hash de importação, regras e duplicados | `pnpm test` |
+| Core | Vitest | Dinheiro, datas, meses, sinal e saldo, senha, códigos, filtro de alerta, OFX e CSV (fixtures inventadas), codificação, hash de importação, regras e duplicados, fatura e parcelas, painel do mês (fluxos, ritmo, teto, previsão, comparativo, reembolsos) | `pnpm test` |
 | Telas | Vitest + Testing Library (jsdom) + `FakeAuthGateway` e `FakeLedgerGateway` | Cada fluxo de login, contas, categorias, lançamentos, importação, revisão, regras e tags de ponta a ponta na interface, acessibilidade dos formulários, CSP do `vercel.json` | `pnpm test` |
 | Edge Functions | `deno test`, com dependências injetadas | Regras das funções sem rede | `pnpm test` |
-| Banco | pgTAP | RLS em toda tabela, `aal2`, isolamento entre pessoas, FKs compostas, grants, append-only, hook de cadastro, árvore de categorias, saldo inicial, importação idempotente e atômica, revisão, regras, "é o mesmo" e tags | `pnpm test:db` |
-| Integração | Vitest contra o Supabase local | Cadastro com e-mail real (Mailpit), TOTP gerado no teste, recuperação, exclusão, superfície da API anônima, adaptador do ledger (erros traduzidos, paginação acima de 1000 linhas, isolamento), importação ponta a ponta (core + RPC) | `pnpm test:integration` |
+| Banco | pgTAP | RLS em toda tabela, `aal2`, isolamento entre pessoas, FKs compostas, grants, append-only, hook de cadastro, árvore de categorias, saldo inicial, importação idempotente e atômica, revisão, regras, "é o mesmo", tags, cartão e transferência, reembolsos e teto do orçamento | `pnpm test:db` |
+| Integração | Vitest contra o Supabase local | Cadastro com e-mail real (Mailpit), TOTP gerado no teste, recuperação, exclusão, superfície da API anônima, adaptador do ledger (erros traduzidos, paginação acima de 1000 linhas, isolamento), importação ponta a ponta (core + RPC), cartão e painel (teto, reembolso com erro adiado traduzido) | `pnpm test:integration` |
 
 O CI roda tudo: o job `verificar` (lint, tipos, testes rápidos, build) e o job `banco` (Supabase em Docker, lint do banco, pgTAP, tipos gerados em dia e integração).
 

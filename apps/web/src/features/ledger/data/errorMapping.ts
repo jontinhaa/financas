@@ -34,6 +34,8 @@ export function mapLedgerError(error: DataError, context: ErrorContext = {}): Le
       if (error.message === 'category_kind') return 'category_kind'
       if (error.message === 'too_many_tags') return 'too_many_tags'
       if (error.message === 'transfer_unbalanced') return 'transfer_unbalanced'
+      if (error.message === 'reimbursement_over_expense') return 'reimbursement_over_expense'
+      if (error.message === 'reimbursement_over_income') return 'reimbursement_over_income'
       return 'invalid_input'
     case '22P02': // texto inválido para o tipo (uuid, date)
       return context.malformed ?? 'invalid_input'

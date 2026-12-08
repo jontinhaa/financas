@@ -7,13 +7,17 @@
  * hash único, a fila de revisão, o aprendizado das regras e o limite de tags.
  * Do cartão (ADR 0015): dias obrigatórios só em conta cartão, parcelas de 2 a
  * 48 só em cartão, transferência com duas pernas que somam zero, e excluir uma
- * perna exclui a outra.
+ * perna exclui a outra. Do painel (ADR 0016): reembolso só de gasto comum e
+ * sem passar do valor dele, quitação só por entrada comum que cubra o valor,
+ * teto só em categoria de gasto.
  */
 import {
   MAX_CARD_INSTALLMENTS,
   MIN_CARD_INSTALLMENTS,
   monthRange,
   transactionInputSchema,
+  type BudgetRow,
+  type Cents,
   type ImportFormat,
   type LocalDate,
   type YearMonth,
@@ -36,6 +40,9 @@ import type {
   ImportRecord,
   ImportRowInput,
   InstallmentPurchaseInput,
+  Reimbursement,
+  ReimbursementInput,
+  ReimbursementSettlement,
   ReviewConfirmation,
   RuleLesson,
   Tag,
@@ -68,6 +75,8 @@ export class FakeLedgerGateway implements LedgerGateway {
   imports: ImportRecord[] = []
   rules: CategoryRule[] = []
   tags: Tag[] = []
+  budgets: BudgetRow[] = []
+  reimbursements: Reimbursement[] = []
   /** Hash de importação de cada lançamento importado (o banco guarda na linha). */
   private hashes = new Map<string, string>()
   /** A próxima chamada (qualquer uma) falha com este código. */
@@ -394,6 +403,14 @@ export class FakeLedgerGateway implements LedgerGateway {
   /** Como o trigger do banco: a perna de transferência que ficou sozinha sai junto. */
   private removeTransactions(ids: ReadonlySet<string>) {
     this.transactions = this.transactions.filter((t) => !ids.has(t.id))
+    // Como o FK do banco: o gasto leva os reembolsos; a quitação apagada reabre.
+    this.reimbursements = this.reimbursements.filter((r) => !ids.has(r.expenseTransactionId))
+    for (const r of this.reimbursements) {
+      if (r.settledTransactionId !== null && ids.has(r.settledTransactionId)) {
+        r.settledTransactionId = null
+        r.settledOn = null
+      }
+    }
     for (const id of ids) this.hashes.delete(id)
     const legs = new Map<string, string[]>()
     for (const t of this.transactions) {
@@ -639,6 +656,120 @@ export class FakeLedgerGateway implements LedgerGateway {
       if (transaction === undefined) return fail('not_found')
       if (tagIds.some((id) => !this.tags.some((t) => t.id === id))) return fail('not_found')
       transaction.tagIds = [...new Set(tagIds)]
+      return ok(undefined)
+    })
+
+  listTransactionsBetween = (first: LocalDate, until: LocalDate) =>
+    this.respond(() =>
+      ok(
+        this.sorted(this.transactions.filter((t) => t.occurredOn >= first && t.occurredOn < until)),
+      ),
+    )
+
+  listTransactionsByIds = (ids: readonly string[]) =>
+    this.respond(() => ok(this.transactions.filter((t) => ids.includes(t.id))))
+
+  firstTransactionDate = () =>
+    this.respond(() => ok(this.transactions.map((t) => t.occurredOn).sort()[0] ?? null))
+
+  listBudgets = () => this.respond(() => ok(this.budgets.map((b) => ({ ...b }))))
+
+  setBudget = (categoryId: string, month: YearMonth, plannedCents: Cents) =>
+    this.respond((): LedgerResult<void> => {
+      const category = this.categories.find((c) => c.id === categoryId)
+      if (category?.kind !== 'expense') return fail('not_found')
+      if (!Number.isSafeInteger(plannedCents) || plannedCents < 0) return fail('invalid_input')
+      const found = this.budgets.find((b) => b.categoryId === categoryId && b.month === month)
+      if (found === undefined) this.budgets.push({ categoryId, month, plannedCents })
+      else found.plannedCents = plannedCents
+      return ok(undefined)
+    })
+
+  /** Reembolso pronto para os testes, sem passar pelas conferências. */
+  addReimbursement(input: ReimbursementInput & Partial<Reimbursement>): Reimbursement {
+    const reimbursement: Reimbursement = {
+      id: crypto.randomUUID(),
+      settledOn: null,
+      settledTransactionId: null,
+      createdAt: new Date(Date.UTC(2026, 11, 1) + this.clock++ * 1000).toISOString(),
+      ...input,
+    }
+    this.reimbursements.push(reimbursement)
+    return reimbursement
+  }
+
+  private owedOn(transactionId: string, field: 'expenseTransactionId' | 'settledTransactionId') {
+    return this.reimbursements
+      .filter((r) => r[field] === transactionId)
+      .reduce((total, r) => total + r.amountCents, 0)
+  }
+
+  listReimbursements = () =>
+    this.respond(() =>
+      ok(
+        [...this.reimbursements]
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+          .map((r) => ({ ...r })),
+      ),
+    )
+
+  createReimbursement = (input: ReimbursementInput) =>
+    this.respond((): LedgerResult<Reimbursement> => {
+      const name = input.debtorName.trim()
+      if (name.length === 0 || name.length > 60 || input.amountCents <= 0) {
+        return fail('invalid_input')
+      }
+      const expense = this.transactions.find((t) => t.id === input.expenseTransactionId)
+      if (expense === undefined) return fail('not_found')
+      if (
+        expense.transferId !== null ||
+        expense.amountCents >= 0 ||
+        this.owedOn(expense.id, 'expenseTransactionId') + input.amountCents > -expense.amountCents
+      ) {
+        return fail('reimbursement_over_expense')
+      }
+      return ok({ ...this.addReimbursement({ ...input, debtorName: input.debtorName }) })
+    })
+
+  settleReimbursement = (id: string, settlement: ReimbursementSettlement) =>
+    this.respond((): LedgerResult<void> => {
+      const reimbursement = this.reimbursements.find((r) => r.id === id)
+      if (reimbursement === undefined) return fail('not_found')
+      if ('on' in settlement) {
+        reimbursement.settledTransactionId = null
+        reimbursement.settledOn = settlement.on
+        return ok(undefined)
+      }
+      const income = this.transactions.find((t) => t.id === settlement.transactionId)
+      if (income === undefined) return fail('not_found')
+      const already =
+        reimbursement.settledTransactionId === income.id ? reimbursement.amountCents : 0
+      if (
+        income.transferId !== null ||
+        income.amountCents <= 0 ||
+        this.owedOn(income.id, 'settledTransactionId') - already + reimbursement.amountCents >
+          income.amountCents
+      ) {
+        return fail('reimbursement_over_income')
+      }
+      reimbursement.settledTransactionId = income.id
+      reimbursement.settledOn = income.occurredOn
+      return ok(undefined)
+    })
+
+  reopenReimbursement = (id: string) =>
+    this.respond((): LedgerResult<void> => {
+      const reimbursement = this.reimbursements.find((r) => r.id === id)
+      if (reimbursement === undefined) return fail('not_found')
+      reimbursement.settledTransactionId = null
+      reimbursement.settledOn = null
+      return ok(undefined)
+    })
+
+  deleteReimbursement = (id: string) =>
+    this.respond((): LedgerResult<void> => {
+      if (!this.reimbursements.some((r) => r.id === id)) return fail('not_found')
+      this.reimbursements = this.reimbursements.filter((r) => r.id !== id)
       return ok(undefined)
     })
 }

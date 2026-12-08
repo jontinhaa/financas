@@ -76,7 +76,19 @@ export const PATHS = {
   rules: '/categorias/regras',
   tags: '/categorias/tags',
   cardStatement: '/contas/:id/fatura',
+  budget: '/orcamento',
+  receivables: '/a-receber',
 } as const
+
+/** Painel do mês na tela inicial ("AAAA-MM"). */
+export function homePath(month: string): string {
+  return `${PATHS.home}?mes=${encodeURIComponent(month)}`
+}
+
+/** Tetos do orçamento a partir de um mês ("AAAA-MM"). */
+export function budgetPath(month: string): string {
+  return `${PATHS.budget}?mes=${encodeURIComponent(month)}`
+}
 
 /** Lista de lançamentos de um mês ("AAAA-MM"). */
 export function transactionsPath(month: string): string {
@@ -117,6 +129,8 @@ const ALLOWED: Record<Exclude<AuthStep, 'loading' | 'error'>, readonly string[]>
     PATHS.rules,
     PATHS.tags,
     PATHS.cardStatement,
+    PATHS.budget,
+    PATHS.receivables,
   ],
 }
 

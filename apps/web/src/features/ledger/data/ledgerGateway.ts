@@ -5,7 +5,7 @@
  * supabaseLedgerGateway.ts; os testes de tela usam um falso, em memória.
  * Quem filtra por pessoa é a RLS do banco: nenhum método recebe user_id.
  */
-import type { ImportFormat, LocalDate, YearMonth } from '@financas/core'
+import type { BudgetRow, Cents, ImportFormat, LocalDate, YearMonth } from '@financas/core'
 
 import type { LedgerResult } from '../domain/errors.ts'
 import type {
@@ -19,6 +19,9 @@ import type {
   ImportRecord,
   ImportRowInput,
   InstallmentPurchaseInput,
+  Reimbursement,
+  ReimbursementInput,
+  ReimbursementSettlement,
   ReviewConfirmation,
   RuleLesson,
   Tag,
@@ -123,4 +126,34 @@ export interface LedgerGateway {
     transactionId: string,
     tagIds: readonly string[],
   ) => Promise<LedgerResult<void>>
+
+  /** Lançamentos de `first` (inclusive) até `until` (exclusive): a base do painel do mês. */
+  listTransactionsBetween: (
+    first: LocalDate,
+    until: LocalDate,
+  ) => Promise<LedgerResult<Transaction[]>>
+  /** Os lançamentos pedidos que ainda existem (a ordem não importa). */
+  listTransactionsByIds: (ids: readonly string[]) => Promise<LedgerResult<Transaction[]>>
+  /** Data do lançamento mais antigo; null = nenhum ainda. */
+  firstTransactionDate: () => Promise<LedgerResult<LocalDate | null>>
+
+  /** Todos os tetos já definidos; o core escolhe o que vale em cada mês. */
+  listBudgets: () => Promise<LedgerResult<BudgetRow[]>>
+  /** Teto da categoria de gasto a partir do mês; zero tira o teto dali em diante. */
+  setBudget: (
+    categoryId: string,
+    month: YearMonth,
+    plannedCents: Cents,
+  ) => Promise<LedgerResult<void>>
+
+  /** Em aberto e recebidos, do mais novo para o mais antigo. */
+  listReimbursements: () => Promise<LedgerResult<Reimbursement[]>>
+  createReimbursement: (input: ReimbursementInput) => Promise<LedgerResult<Reimbursement>>
+  settleReimbursement: (
+    id: string,
+    settlement: ReimbursementSettlement,
+  ) => Promise<LedgerResult<void>>
+  /** Volta para "em aberto" (desfaz o recebido). */
+  reopenReimbursement: (id: string) => Promise<LedgerResult<void>>
+  deleteReimbursement: (id: string) => Promise<LedgerResult<void>>
 }
