@@ -352,18 +352,18 @@
     <section class="band">
       <div class="wrap">
         <h1>
-          O app já guarda, importa, calcula e avisa. Faltam as partes que conversam com você fora
-          dele: Telegram, IA e produção
+          O app já guarda, importa, calcula, avisa e conversa pelo Telegram. Faltam a IA e a
+          produção
         </h1>
         <p class="lede">
-          Situação em 8 de dezembro de 2026, com a fatia 6 inteira pronta (painel do mês e vigias
-          com personagens). Tudo o que está pronto tem teste. O que falta é bot, IA e produção.
+          Situação em 8 de dezembro de 2026, com a fatia 7 pronta e commitada (bot do Telegram e
+          avisos dos vigias por lá). Tudo o que está pronto tem teste. O que falta é IA e produção.
         </p>
         <div class="figs">
-          <div class="key"><b>6 de 9</b><span>fatias prontas</span></div>
-          <div><b>12 de 17</b><span>itens do MVP prontos (+2 pela metade)</span></div>
-          <div><b>863</b><span>testes automáticos passando</span></div>
-          <div><b>17</b><span>decisões registradas em ADR</span></div>
+          <div class="key"><b>7 de 9</b><span>fatias prontas</span></div>
+          <div><b>14 de 17</b><span>itens do MVP prontos (+2 pela metade)</span></div>
+          <div><b>1052</b><span>testes automáticos passando</span></div>
+          <div><b>18</b><span>decisões registradas em ADR</span></div>
         </div>
 
         <figure>
@@ -596,7 +596,7 @@
                   Você no Telegram
                 </text>
                 <text x="115" y="228" text-anchor="middle" font-size="12" fill="#101418">
-                  próxima: fatia 7
+                  pronto: fatia 7
                 </text>
               </g>
               <g>
@@ -786,9 +786,9 @@
           <figcaption>
             Todo o miolo que guarda, protege e calcula já existe: login com 2FA, isolamento por
             conta no banco, as regras no core, o painel do mês e os vigias, que rodam sozinhos a
-            cada 15 minutos e avisam no app. Todas as peças tracejadas falam com o mundo de fora
-            (Telegram, IA, backup, hospedagem) e ficam para as fatias 7 a 9. A fatia 7 leva os
-            avisos ao Telegram.
+            cada 15 minutos e avisam no app e no Telegram. O bot do Telegram (fatia 7) já lança
+            gastos por frase, responde saldo e mês e revisa a fila. As peças tracejadas que faltam
+            falam com o mundo de fora (IA, backup, hospedagem) e ficam para as fatias 8 e 9.
           </figcaption>
         </figure>
       </div>
@@ -798,11 +798,11 @@
       <div class="wrap">
         <h2>O plano, fatia por fatia</h2>
         <p class="sub">
-          Cada fatia é uma sessão e termina com testes, pente-fino e commit. As seis primeiras estão
-          prontas; a 6b ainda espera o commit.
+          Cada fatia é uma sessão e termina com testes, pente-fino e commit. As sete primeiras estão
+          prontas e commitadas.
         </p>
-        <div class="meter" aria-label="6 de 9 fatias prontas">
-          <span style="width: 66.7%"></span>
+        <div class="meter" aria-label="7 de 9 fatias prontas">
+          <span style="width: 77.8%"></span>
         </div>
         <ol class="slices" id="slices"></ol>
       </div>
@@ -834,7 +834,11 @@
           <div>
             <h3>No código</h3>
             <ul>
-              <li>Fatia 6b (vigias, agenda e personagens) pronta e <b>sem commit</b>.</li>
+              <li>
+                2 sugestões 🔵 da fatia 7b para depois: a caixa &quot;Também no Telegram&quot; só
+                atualiza ao recarregar depois de vincular, e com o bot bloqueado o aviso volta à
+                fila a cada 15 minutos por 2 dias.
+              </li>
               <li>
                 Na produção, os vigias só rodam depois de configurar o segredo na função e no Vault
                 (<code>docs/instancia-propria.md</code>, ADR 0017).
@@ -872,18 +876,13 @@
         <div class="nextbox">
           <h3>Próximos passos, na ordem</h3>
           <ol>
-            <li>
-              Pente-fino da 6b e commit:
-              <code>feat: adiciona vigias automáticos, agenda e personagens (fatia 6b)</code>.
-            </li>
-            <li>Planejar a fatia 7 (bot do Telegram) e esperar sua aprovação antes de codar.</li>
-            <li>Rodar a passagem de turno e limpar a sessão para a fatia 7 começar leve.</li>
+            <li>Planejar a fatia 8 (IA) e esperar sua aprovação antes de codar.</li>
           </ol>
         </div>
         <p class="foot">
           Fontes: <code>AGENTS.md</code> (status das fatias), <code>docs/produto.md</code>,
           <code>docs/arquitetura.md</code>, <code>git log</code> e o resultado das verificações de
-          8/12/2026 (561 Vitest, 20 Deno, 240 pgTAP, 42 integração).
+          8/12/2026 (629 Vitest, 53 Deno, 329 pgTAP, 46 integração).
         </p>
       </div>
     </section>
@@ -931,14 +930,14 @@
             t: 'Painel do mês',
             d: 'Linha de ritmo, orçamento flexível, previsão, comparativo, reembolsos, receitas por origem, vigias e personagens',
             s: 'ok',
-            c: 'fdf408d + 6b',
+            c: 'fdf408d + e5dc486',
           },
           {
             n: 7,
             t: 'Bot do Telegram',
-            d: 'Vínculo por código, lançamento por frase, alertas, /saldo e /mes, botões Confirmar/Editar/Desfazer',
-            s: 'now',
-            c: 'próxima',
+            d: 'Vínculo por link, lançamento por frase, avisos dos vigias com silêncio e resumo, /saldo e /mes, botões Confirmar/Editar/Desfazer',
+            s: 'ok',
+            c: '7ec5f7c + commit da 7b',
           },
           {
             n: 8,
@@ -982,21 +981,21 @@
           ['Categorias + tags', '3 e 4', 'ok', ''],
           ['Regras de categoria que aprendem', '4', 'ok', ''],
           ['Fila de revisão dos lançamentos novos', '4', 'ok', ''],
-          ['Lançamento por frase no Telegram e no app', '7 e 8', 'no', ''],
+          [
+            'Lançamento por frase no Telegram e no app',
+            '7 e 8',
+            'half',
+            'Telegram pronto; no chat do app, fatia 8',
+          ],
           ['Painel do mês com linha de ritmo', '6', 'ok', ''],
           ['Orçamento flexível com alerta a 80%', '6', 'ok', ''],
           ['Previsão de saldo do fim do mês', '6', 'ok', ''],
           ['Comparativo mês a mês por categoria', '6', 'ok', ''],
           ['Reembolsos a receber', '6', 'ok', ''],
           ['Receitas por origem', '6', 'ok', ''],
-          [
-            'Vigias automáticos com personagens',
-            '6 e 7',
-            'half',
-            'avisos no app prontos; Telegram e horário de silêncio na fatia 7',
-          ],
+          ['Vigias automáticos com personagens', '6 e 7', 'ok', ''],
           ['Perguntas em linguagem natural', '8', 'no', ''],
-          ['Botões Confirmar/Editar/Desfazer no Telegram', '7', 'no', ''],
+          ['Botões Confirmar/Editar/Desfazer no Telegram', '7', 'ok', ''],
         ]
         const lab = {
           ok: '<span class="pill ok">pronto</span>',

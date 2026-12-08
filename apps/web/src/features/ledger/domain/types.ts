@@ -200,12 +200,24 @@ export interface AlertRecord {
   readAt: string | null
 }
 
+/** Onde o aviso chega: sempre no app; com 'telegram', também no chat vinculado. */
+export type MonitorChannel = 'telegram' | 'app'
+
 /** Vigia embutido, para ligar e desligar nos Ajustes. */
 export interface MonitorSetting {
   id: string
   monitorKey: MonitorKey
   enabled: boolean
+  channel: MonitorChannel
 }
 
 /** Vínculo com o bot do Telegram (ADR 0018). O link de vínculo só aparece na hora em que é gerado. */
-export type TelegramLinkStatus = { state: 'unlinked' } | { state: 'linked'; linkedAt: string }
+export type TelegramLinkStatus =
+  | { state: 'unlinked' }
+  | {
+      state: 'linked'
+      linkedAt: string
+      /** Horário de silêncio dos avisos, "HH:MM" em Belém (fatia 7b). */
+      quietStart: string
+      quietEnd: string
+    }

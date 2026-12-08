@@ -86,7 +86,9 @@ export function PrivacyPolicyPage() {
               Se você ligar o bot do Telegram: o número do chat (chat_id), para o bot responder e
               avisar só você; a última conta que você usou no bot; e, por até 2 dias, o número de
               cada mensagem recebida, para não lançar a mesma duas vezes. O gasto que você manda por
-              lá vira um lançamento comum, com a frase como descrição.
+              lá vira um lançamento comum, com a frase como descrição. Também guardamos o horário de
+              silêncio que você escolher e quando cada aviso foi mandado ao Telegram, para não
+              mandar o mesmo duas vezes.
             </li>
             <li>
               Registros técnicos do login (endereço IP, navegador e horário de cada entrada),
@@ -114,9 +116,11 @@ export function PrivacyPolicyPage() {
             <li>Supabase: banco de dados, login e funções do servidor.</li>
             <li>Vercel: hospedagem do app no navegador (não recebe seus dados financeiros).</li>
             <li>
-              Telegram, se você ligar o bot: os gastos que você mandar e as respostas do bot (como
-              saldos, resumo do mês e avisos, quando você pede ou liga) passam pelos servidores do
-              Telegram.
+              Telegram, se você ligar o bot: passam pelos servidores do Telegram os gastos que você
+              mandar, as respostas do bot (saldos e resumo do mês, quando você pede) e os avisos dos
+              vigias marcados com &quot;Também no Telegram&quot;. Esses avisos chegam sozinhos, fora
+              do horário de silêncio, e trazem valores, nomes de categoria e de conta e a descrição
+              dos lançamentos que eles citam.
             </li>
             <li>
               Quando o recurso de IA estiver ligado: Groq e Amazon recebem só o texto que você
@@ -143,9 +147,10 @@ export function PrivacyPolicyPage() {
           <ul>
             <li>
               Login com senha forte e 2FA obrigatório: sem o código do app autenticador, nenhum dado
-              abre no app. A exceção é o bot do Telegram, se você ligar: ele responde saldos e o
-              resumo do mês e lança gastos pendentes no chat vinculado, protegido pela segurança da
-              sua conta do Telegram. Desvincule em Ajustes quando quiser.
+              abre no app. A exceção é o bot do Telegram, se você ligar: no chat vinculado, ele
+              responde saldos e o resumo do mês, lança gastos pendentes e manda os avisos que você
+              marcar para o Telegram, protegido pela segurança da sua conta do Telegram. Desvincule
+              em Ajustes quando quiser.
             </li>
             <li>
               Isolamento por conta no próprio banco (Row Level Security): uma conta nunca enxerga
@@ -166,8 +171,8 @@ export function PrivacyPolicyPage() {
             são apagados na hora. Os registros técnicos do login ficam com o serviço de login até
             expirarem, e as cópias de segurança criptografadas, quando existirem, guardam dados por
             até 30 dias, até serem substituídas. As mensagens que o bot mandou (saldos, resumo,
-            gastos) ficam no seu histórico do Telegram mesmo depois de desvincular ou excluir a
-            conta: para apagá-las, apague a conversa no Telegram.
+            gastos, avisos) ficam no seu histórico do Telegram mesmo depois de desvincular ou
+            excluir a conta: para apagá-las, apague a conversa no Telegram.
           </p>
         </section>
 

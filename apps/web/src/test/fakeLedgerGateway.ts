@@ -44,6 +44,7 @@ import type {
   ImportRecord,
   ImportRowInput,
   InstallmentPurchaseInput,
+  MonitorChannel,
   MonitorSetting,
   TelegramLinkStatus,
   Reimbursement,
@@ -89,6 +90,7 @@ export class FakeLedgerGateway implements LedgerGateway {
     id: crypto.randomUUID(),
     monitorKey,
     enabled: true,
+    channel: 'telegram',
   }))
   telegram: TelegramLinkStatus = { state: 'unlinked' }
   /** Quantos links de vínculo foram gerados (cada um invalida o anterior). */
@@ -851,7 +853,22 @@ export class FakeLedgerGateway implements LedgerGateway {
       return ok(undefined)
     })
 
+  setMonitorChannel = (id: string, channel: MonitorChannel) =>
+    this.respond((): LedgerResult<void> => {
+      const monitor = this.monitors.find((m) => m.id === id)
+      if (monitor === undefined) return fail('not_found')
+      monitor.channel = channel
+      return ok(undefined)
+    })
+
   getTelegramLink = () => this.respond(() => ok({ ...this.telegram }))
+
+  setTelegramQuietHours = (start: string, end: string) =>
+    this.respond((): LedgerResult<void> => {
+      if (this.telegram.state !== 'linked') return fail('not_found')
+      this.telegram = { ...this.telegram, quietStart: start, quietEnd: end }
+      return ok(undefined)
+    })
 
   createTelegramLinkToken = () =>
     this.respond(() => {

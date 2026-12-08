@@ -89,12 +89,18 @@ pnpm test:integration      # fluxo real contra o Supabase local
       TELEGRAM_WEBHOOK_SECRET=$(openssl rand -hex 32)
       pnpm supabase secrets set TELEGRAM_BOT_TOKEN='<token do BotFather>' TELEGRAM_WEBHOOK_SECRET="$TELEGRAM_WEBHOOK_SECRET"
       pnpm supabase functions deploy telegram
+      # A monitors usa o mesmo token para mandar os avisos dos vigias (fatia 7b).
+      pnpm supabase functions deploy monitors
       ```
 
    3. Diga ao Telegram para onde mandar as mensagens, com o mesmo segredo:
 
       ```bash
-      curl -s "https://api.telegram.org/bot<token>/setWebhook"         -d url="https://<ref-do-projeto>.supabase.co/functions/v1/telegram"         -d secret_token="$TELEGRAM_WEBHOOK_SECRET"         -d allowed_updates='["message","callback_query"]'         -d drop_pending_updates=true
+      curl -s "https://api.telegram.org/bot<token>/setWebhook" \
+        -d url="https://<ref-do-projeto>.supabase.co/functions/v1/telegram" \
+        -d secret_token="$TELEGRAM_WEBHOOK_SECRET" \
+        -d allowed_updates='["message","callback_query"]' \
+        -d drop_pending_updates=true
       ```
 
       Confira com `curl -s "https://api.telegram.org/bot<token>/getWebhookInfo"`: a `url` certa e nenhum `last_error_message`. Depois, apague essas linhas do histórico do terminal (`history -d` ou feche o terminal), porque o token ficou nelas.
@@ -104,7 +110,7 @@ pnpm test:integration      # fluxo real contra o Supabase local
    Quem pode usar o bot é quem vinculou pelo app. Qualquer outra conversa é ignorada sem resposta. Para trocar o segredo do webhook, rode `secrets set` com o novo e o `setWebhook` de novo.
 
    No local, a função `telegram` sobe com um token falso e não fala com o Telegram (`supabase/config.jsonc`). Para testar no celular antes da produção, use um bot de teste:
-   - sirva a função com um arquivo de ambiente fora do git (`pnpm supabase functions serve telegram --env-file <arquivo>`), com `TELEGRAM_BOT_TOKEN` do bot de teste e `TELEGRAM_API_BASE=https://api.telegram.org`;
+   - sirva a função com um arquivo de ambiente fora do git (`pnpm supabase functions serve telegram --env-file <arquivo>`), com `TELEGRAM_BOT_TOKEN` do bot de teste e `TELEGRAM_API_BASE=https://api.telegram.org` (as funções só aceitam a API oficial ou um endereço local, porque o token vai na URL);
    - abra um túnel (`cloudflared tunnel --url http://127.0.0.1:55421`);
    - rode o `setWebhook` com a URL do túnel + `/functions/v1/telegram` e o segredo local `local-only-telegram-secret`.
 

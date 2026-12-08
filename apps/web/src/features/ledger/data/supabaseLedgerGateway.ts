@@ -55,7 +55,9 @@ const RULE_COLUMNS = 'id, pattern, category_id, hits, updated_at'
 const TAG_COLUMNS = 'id, name'
 const BUDGET_COLUMNS = 'category_id, month, planned_cents'
 const ALERT_COLUMNS = 'id, monitor_key, payload, created_at, read_at'
-const MONITOR_COLUMNS = 'id, monitor_key, enabled'
+const MONITOR_COLUMNS = 'id, monitor_key, enabled, channel'
+/** "HH:MM" (o banco devolve "HH:MM:SS"). */
+const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/
 const REIMBURSEMENT_COLUMNS =
   'id, expense_transaction_id, debtor_name, amount_cents, settled_on, settled_transaction_id, created_at'
 /** Token do link de vínculo com o Telegram: 128 bits em base64url (ADR 0018). */
@@ -249,6 +251,7 @@ interface MonitorRow {
   id: string
   monitor_key: string | null
   enabled: boolean
+  channel: string
 }
 
 const toAlert = (r: AlertRow): AlertRecord => ({
@@ -263,6 +266,7 @@ const toMonitor = (r: MonitorRow): MonitorSetting => ({
   id: r.id,
   monitorKey: oneOf(MONITOR_KEYS, r.monitor_key ?? ''),
   enabled: r.enabled,
+  channel: r.channel === 'app' ? 'app' : 'telegram',
 })
 
 interface Response<T> {
@@ -923,6 +927,17 @@ export function createSupabaseLedgerGateway(supabase: AppSupabaseClient): Ledger
         return settle(response, (rows) => rows.map(toMonitor))
       }),
 
+    setMonitorChannel: (id, channel) =>
+      guard(async () => {
+        const response = await supabase
+          .from('alert_rules')
+          .update({ channel })
+          .eq('id', id)
+          .eq('kind', 'builtin')
+          .select('id')
+        return settleChange(response)
+      }),
+
     setMonitorEnabled: (id, enabled) =>
       guard(async () => {
         const response = await supabase
@@ -938,12 +953,19 @@ export function createSupabaseLedgerGateway(supabase: AppSupabaseClient): Ledger
       guard(async () => {
         const { data, error } = await supabase
           .from('telegram_links')
-          .select('chat_id, linked_at')
+          .select('chat_id, linked_at, quiet_start, quiet_end')
           .maybeSingle()
         if (error !== null) return fail(mapLedgerError(error))
         const linkedAt = data?.chat_id == null ? null : data.linked_at
         const status: TelegramLinkStatus =
-          linkedAt === null ? { state: 'unlinked' } : { state: 'linked', linkedAt }
+          data === null || linkedAt === null
+            ? { state: 'unlinked' }
+            : {
+                state: 'linked',
+                linkedAt,
+                quietStart: data.quiet_start.slice(0, 5),
+                quietEnd: data.quiet_end.slice(0, 5),
+              }
         return ok(status)
       }),
 
@@ -959,6 +981,19 @@ export function createSupabaseLedgerGateway(supabase: AppSupabaseClient): Ledger
         // Pela função, para o desvínculo ficar no histórico de segurança.
         const { error } = await supabase.rpc('unlink_my_telegram')
         return error === null ? ok(undefined) : fail(mapLedgerError(error))
+      }),
+
+    setTelegramQuietHours: (start, end) =>
+      guard(async () => {
+        if (!CLOCK.test(start) || !CLOCK.test(end)) return fail('invalid_input')
+        // A RLS deixa só a linha da pessoa; o filtro existe porque o PostgREST não atualiza sem filtro.
+        const response = await supabase
+          .from('telegram_links')
+          .update({ quiet_start: start, quiet_end: end })
+          .not('chat_id', 'is', null)
+          .select('user_id')
+        if (response.error !== null) return fail(mapLedgerError(response.error))
+        return response.data.length > 0 ? ok(undefined) : fail('not_found')
       }),
   }
 }

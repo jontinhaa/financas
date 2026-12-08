@@ -74,4 +74,4 @@ Fontes: https://lp.pierre.finance/ · https://apps.apple.com/br/app/id6749781755
 - **Jabuti**: o mesmo `budgetProgress` do painel. Avisa só o nível mais alto (80% ou 100%).
 - **Arara**: roda no dia 16 e compara os dias 1–15 com os mesmos dias da média. Fala das categorias 30% ou mais acima e com pelo menos R$ 50 a mais. No dia 1, quem fala é o Pirarucu.
 - **Pirarucu**: fecha o mês anterior. A "previsão do próximo" é a média de gasto dos últimos meses, dita como média; a previsão com saldo e faturas fica no painel.
-- Agenda, idempotência e retenção: ADR 0017. Por enquanto, os avisos chegam numa caixa de avisos no app; o Telegram entra na fatia 7.
+- Agenda, idempotência e retenção: ADR 0017. Os avisos chegam na caixa de avisos do app e, desde a fatia 7b, também no Telegram, com horário de silêncio, resumo agrupado e canal por vigia (atualização do ADR 0017).

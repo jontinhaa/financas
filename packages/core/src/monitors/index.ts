@@ -33,4 +33,16 @@ export { runMonitors } from './runMonitors.ts'
 export { monitorSnapshotSchema, toMonitorInput } from './snapshot.ts'
 export type { MonitorSnapshot } from './snapshot.ts'
 export { monthName, PERSONAS, renderAlert } from './catalog.ts'
-export type { AlertAction, Persona, RenderContext, RenderedAlert } from './catalog.ts'
+export type {
+  AlertAction,
+  Persona,
+  RenderContext,
+  RenderedAlert,
+  RenderOptions,
+} from './catalog.ts'
+export {
+  isQuietTime,
+  renderTelegramDigest,
+  TELEGRAM_TEXT_LIMIT,
+  type DigestAlert,
+} from './delivery.ts'

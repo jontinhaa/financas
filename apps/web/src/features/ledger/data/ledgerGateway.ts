@@ -20,6 +20,7 @@ import type {
   ImportRecord,
   ImportRowInput,
   InstallmentPurchaseInput,
+  MonitorChannel,
   MonitorSetting,
   TelegramLinkStatus,
   Reimbursement,
@@ -173,6 +174,8 @@ export interface LedgerGateway {
   /** Os vigias embutidos, para ligar e desligar. Aviso só o servidor cria. */
   listMonitors: () => Promise<LedgerResult<MonitorSetting[]>>
   setMonitorEnabled: (id: string, enabled: boolean) => Promise<LedgerResult<void>>
+  /** 'telegram' = o aviso também vai ao chat vinculado; 'app' = só no app. */
+  setMonitorChannel: (id: string, channel: MonitorChannel) => Promise<LedgerResult<void>>
 
   /** Se este login está vinculado a um chat do Telegram (ADR 0018). */
   getTelegramLink: () => Promise<LedgerResult<TelegramLinkStatus>>
@@ -183,4 +186,6 @@ export interface LedgerGateway {
   createTelegramLinkToken: () => Promise<LedgerResult<string>>
   /** Desvincula o chat (e cancela um link ainda não usado). */
   unlinkTelegram: () => Promise<LedgerResult<void>>
+  /** Horário em que os avisos não vão ao Telegram ("HH:MM", Belém). Início = fim desliga. */
+  setTelegramQuietHours: (start: string, end: string) => Promise<LedgerResult<void>>
 }

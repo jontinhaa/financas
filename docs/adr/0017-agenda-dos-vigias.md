@@ -46,4 +46,24 @@ A pessoa não apaga aviso pela API: apagar a linha soltaria a trava da `dedupe_k
 - Configurar uma instância passa a ter dois passos a mais: `supabase secrets set MONITORS_SECRET=...` e dois `vault.create_secret` (`docs/instancia-propria.md`).
 - No ambiente local, o seed põe no Vault a URL interna (`http://kong:8000/...`) e um segredo de desenvolvimento, igual ao do `supabase/config.jsonc`. Com o Supabase local ligado, os vigias rodam sozinhos.
 - O runtime local só lê o `config.jsonc` e o código do `core` ao subir. Depois de mudar um dos dois, reinicie o contêiner das funções.
-- O horário de silêncio, o resumo agrupado e o canal de cada vigia entram na fatia 7, na entrega pelo Telegram. A caixa de avisos do app não precisa deles, porque a pessoa abre quando quer.
+- O horário de silêncio, o resumo agrupado e o canal de cada vigia vêm com a entrega pelo Telegram (abaixo). A caixa de avisos do app não precisa deles, porque a pessoa abre quando quer.
+
+## Atualização (fatia 7b): entrega pelo Telegram
+- A mesma rodada de 15 minutos grava os avisos e depois entrega pelo Telegram. Não há agenda nova.
+- Vai ao Telegram o aviso que cumpre tudo isto:
+  - não foi mandado, lido nem dispensado;
+  - é de vigia ligado com canal `telegram`;
+  - foi criado depois do vínculo e há no máximo 2 dias.
+  Aviso mais velho fica só no app. Essa regra mora num lugar só, `private.telegram_pending_alerts`.
+- **Uma vez só:**
+  - `claim_telegram_alerts` marca `telegram_sent_at` antes de mandar, no máximo 30 por pessoa por rodada, com `skip locked`;
+  - se o envio falha, `release_telegram_alerts` devolve os avisos para a fila;
+  - uma queda entre marcar e mandar perde aquele envio pelo Telegram, mas o aviso continua no app.
+- **Silêncio:** `telegram_links.quiet_start` e `quiet_end`, padrão 22h às 7h. A pessoa edita em Ajustes › Telegram. A conta é do core (`isQuietTime`, com o relógio de Belém) e trata a virada da meia-noite; início igual ao fim desliga o silêncio. Aviso que nasce no silêncio espera a primeira rodada depois dele.
+- **Resumo:**
+  - um aviso vai como no app, com o nome e o emoji do personagem;
+  - vários viram uma mensagem só ("3 avisos dos vigias:"), sem emoji em cada item, para manter no máximo um por mensagem (`renderTelegramDigest`);
+  - o texto nunca passa de 4096 caracteres: o que não cabe vira "…e mais N avisos".
+- **Canal por vigia:** a caixa "Também no Telegram" em Ajustes › Vigias grava `alert_rules.channel`. O padrão continua `telegram`, então, depois de vincular, os avisos vão ao chat até a pessoa desmarcar. Sem vínculo, a caixa fica desabilitada.
+- **Nomes no texto:** para o texto ficar igual ao do app, o servidor lê os nomes de categoria e conta e a descrição dos lançamentos citados. Isso fica só entre o banco, a função e o chat da própria pessoa, como diz a política.
+- **Sem o token:** sem `TELEGRAM_BOT_TOKEN`, a entrega é pulada e o resto da rodada segue. O log só traz contagens.
