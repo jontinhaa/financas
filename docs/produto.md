@@ -57,7 +57,7 @@ Documentos de origem (Claude Docs):
 ## Fora do escopo
 
 - Pagar boletos ou executar compras
-- Multiusuário (casal/família)
+- Multiusuário (casal/família): dividir os mesmos dados entre pessoas. Cada conta é isolada (ADR 0012), então várias pessoas podem usar a mesma instância, cada uma só com os próprios dados, mas ninguém compartilha nada
 
 ## Inspiração Pierre — o que fica de fora
 

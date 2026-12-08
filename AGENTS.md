@@ -2,7 +2,7 @@
 
 Regras deste projeto para qualquer agente (Claude Code, Codex, Antigravity). O `CLAUDE.md` importa este arquivo; mantenha as regras gerais aqui.
 
-Antes de qualquer tarefa, leia `docs/produto.md` (o que o app faz) e `docs/adr/` (por que cada decisão foi tomada).
+Antes de qualquer tarefa, leia `docs/produto.md` (o que o app faz), `docs/arquitetura.md` (como as peças se encaixam e o fluxo do login) e `docs/adr/` (por que cada decisão foi tomada).
 Não reabra uma decisão registrada em ADR sem avisar e explicar o motivo.
 
 ## Projeto
@@ -28,7 +28,7 @@ Não reabra uma decisão registrada em ADR sem avisar e explicar o motivo.
 corepack enable pnpm   # uma vez por máquina (sem admin: --install-directory "$(npm prefix -g)")
 pnpm install
 pnpm dev               # app web local (http://localhost:5173)
-pnpm test              # Vitest (roda em TZ=UTC)
+pnpm test              # Vitest (TZ=UTC) + deno test das Edge Functions
 pnpm test:watch
 pnpm lint              # ESLint + Prettier --check
 pnpm format            # Prettier --write
@@ -36,6 +36,9 @@ pnpm typecheck
 pnpm build
 pnpm supabase start    # banco local (Docker Desktop ligado)
 pnpm supabase stop
+pnpm test:db           # pgTAP: RLS, grants e hook de cadastro (Supabase ligado)
+pnpm test:integration  # fluxo real contra o Supabase local (Auth, Edge Functions, Mailpit)
+pnpm db:types          # regenera apps/web/src/lib/database.types.ts depois de mudar migration
 ```
 
 Segredos (mesmo comando do CI, precisa do Docker):
@@ -98,7 +101,7 @@ docs/                  produto.md + adr/
 ## Fatias (status)
 
 - [x] 1. Fundação: monorepo pnpm, Supabase CLI local, CI (lint, typecheck, testes, gitleaks)
-- [ ] 2. Dados e login: schema, Auth com 2FA (TOTP), RLS + teste de RLS no CI, tabela de regras de alerta (ADR 0009)
+- [x] 2. Dados e login: schema, Auth com 2FA (TOTP), RLS + teste de RLS no CI, tabela de regras de alerta (ADR 0009)
 - [ ] 3. PWA básico: instalável, contas, categorias, lançamento manual
 - [ ] 4. Importação OFX/CSV (Itaú, Inter), deduplicação, fila de revisão, regras que aprendem
 - [ ] 5. Cartão de crédito: fechamento, vencimento, parcelas nas faturas futuras, limite
@@ -109,9 +112,9 @@ docs/                  produto.md + adr/
 
 ## Design system
 
-- Fonte da verdade: <!-- completar na fatia 3: arquivo de tokens do Tailwind/shadcn (ex.: apps/web/src/index.css e tailwind.config) -->
+- Fonte da verdade: `apps/web/src/index.css` (tokens da identidade Igarapé no `@theme`, claro e escuro) e os componentes em `apps/web/src/components/ui/` (estilo shadcn, sobre radix-ui).
 - Use os tokens e as classes do design system; nada de cor, espaçamento, raio, sombra ou fonte fixos no código.
-- Breakpoints: <!-- completar -->
+- Breakpoints: os padrões do Tailwind v4 (`sm` 40rem, `md` 48rem, `lg` 64rem, `xl` 80rem). Telas pensadas primeiro para o celular.
 
 ## Crédito Koraki
 

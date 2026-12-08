@@ -1,0 +1,89 @@
+# Rodar uma instância própria
+
+Passo a passo para subir o app no seu próprio projeto Supabase (plano Free) com o login completo: cadastro controlado, e-mail confirmado e 2FA obrigatório.
+
+> **Ainda não suba para uso real.** Até a fatia 3, o app não tem CSP nem cabeçalhos de segurança, e a sessão fica no `localStorage`: um XSS leria o token. Use as seções 2 e 3 num projeto de teste; produção de verdade só depois da fatia 3.
+O desenho e os motivos estão em `docs/arquitetura.md` e nos ADRs 0011 e 0012.
+
+## 1. Local primeiro
+
+Precisa de Node 24, Docker Desktop ligado e o pnpm via Corepack.
+
+```bash
+corepack enable pnpm
+pnpm install
+pnpm supabase start        # banco, Auth, Edge Functions e Mailpit em Docker
+pnpm supabase status       # copie API_URL e PUBLISHABLE_KEY
+```
+
+Crie o `.env` na raiz a partir do `.env.example`, com `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY`. Depois:
+
+```bash
+pnpm dev                   # http://localhost:5173
+```
+
+No local o cadastro fica no modo `open` (o `seed.sql` muda isso). Os e-mails chegam no Mailpit: http://127.0.0.1:55424.
+Usuários de demonstração: `ana@exemplo.test` e `bruno@exemplo.test`, senha `Demo-Financas-2026`. Eles ainda não têm 2FA: o app pede o cadastro do TOTP no primeiro login.
+
+Para conferir tudo:
+
+```bash
+pnpm lint && pnpm typecheck && pnpm test && pnpm build
+pnpm test:db               # pgTAP: RLS, grants, hook
+pnpm test:integration      # fluxo real contra o Supabase local
+```
+
+## 2. Projeto no Supabase
+
+1. Crie o projeto e ligue o CLI a ele: `pnpm supabase link --project-ref <ref>`.
+2. Aplique as migrations: `pnpm supabase db push`. **Não** rode o `seed.sql` em produção: ele cria usuários fictícios e abre o cadastro.
+3. Escolha o modo de cadastro no SQL Editor do painel. O padrão já é `allowlist`; basta pôr o seu e-mail na lista:
+
+   ```sql
+   insert into private.signup_allowlist (email) values ('voce@exemplo.com');
+   -- outros modos:
+   -- update private.app_settings set signup_mode = 'closed';
+   -- update private.app_settings set signup_mode = 'open';   -- só com captcha e SMTP próprio
+   ```
+
+4. No painel, em **Authentication**:
+   - **Hooks → Before User Created**: tipo Postgres, função `private.before_user_created`.
+   - **Sign In / Providers → Email**: confirmação de e-mail ligada e "Secure password change" ligado.
+   - **Policies de senha**: mínimo 12, com minúsculas, maiúsculas e dígitos.
+   - **Multi-Factor**: TOTP ligado (enroll e verify).
+   - **URL Configuration**: Site URL = endereço do app; Redirect URLs com `https://<seu-app>/auth/confirm`.
+   - **Emails → Templates**: cole os modelos de `supabase/templates/` (confirmação, recuperação, troca de e-mail e os avisos). Os links usam `{{ .SiteURL }}/auth/confirm?token_hash=...`; o link padrão do Supabase não funciona com este app.
+
+   Em **Emails → Rate limits**, deixe o intervalo entre e-mails em 60 s (o `config.jsonc` usa 1 s só por causa dos testes locais).
+
+   Dá para fazer tudo isso com `pnpm supabase config push`, mas revise antes o bloco `auth` do `config.jsonc`: ele tem URLs locais e o intervalo de 1 s.
+
+5. Edge Functions:
+
+   ```bash
+   pnpm supabase secrets set ALLOWED_ORIGINS=https://<seu-app>
+   pnpm supabase functions deploy mfa-recovery account-delete
+   ```
+
+   `SUPABASE_URL`, `SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY` já existem nas funções hospedadas. A chave de serviço nunca vai para o app nem para variável `VITE_`.
+
+   A `mfa-recovery` importa a normalização do código de `packages/core`, fora de `supabase/functions`. No primeiro deploy, confira que a função sobe e responde (um código errado deve dar 400 `invalid_code`). Se o bundle não levar o arquivo, copie a função para `supabase/functions/_shared/` com um teste que a compare com a do core.
+
+## 3. App na Vercel
+
+- Raiz do projeto: `apps/web`. Build: `pnpm build`. Saída: `dist`.
+- Variáveis: `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY` do projeto (as duas são públicas por natureza) e `VITE_PRIVACY_CONTACT`, o e-mail de contato que aparece na política de privacidade.
+- Reescrita de todas as rotas para `index.html` (o app usa rotas no navegador). Cabeçalhos de segurança e CSP entram na fatia 3.
+
+## 4. Primeiro acesso
+
+1. Cadastre-se com o e-mail da lista e confirme pelo link.
+2. Cadastre o 2FA num app autenticador.
+3. **Guarde os 10 códigos de recuperação** fora do celular. Perder o celular e os códigos trava a conta; a única saída é remover o fator pelo painel (Authentication → Users).
+4. Depois do seu cadastro, se ninguém mais vai entrar, mude para `closed`.
+
+## Limites do plano Free
+
+- O SMTP padrão do Supabase só envia para membros do time do projeto e tem limite baixo por hora. Para mais de uma pessoa, configure SMTP próprio.
+- Limite de sessão e de inatividade no servidor são do Pro. O app desloga no cliente após 30 minutos parado.
+- Projetos Free pausam depois de uma semana sem uso; o ping semanal entra na fatia 9.
