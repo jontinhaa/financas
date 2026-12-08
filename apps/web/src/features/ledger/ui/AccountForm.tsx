@@ -46,7 +46,11 @@ export function AccountForm({
       }}
     >
       <LedgerError code={form.formError} />
-      <FormField label="Nome" error={form.errors.name} hint="Ex.: Inter, Itaú, Carteira.">
+      <FormField
+        label="Nome"
+        error={form.errors.name}
+        hint="Ex.: Inter, Itaú, Carteira. Não coloque número de cartão ou de conta."
+      >
         {(control) => (
           <Input
             {...control}
