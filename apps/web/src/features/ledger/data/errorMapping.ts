@@ -32,9 +32,16 @@ export function mapLedgerError(error: DataError, context: ErrorContext = {}): Le
       // Trigger da árvore de categorias: o código vem na mensagem.
       if (error.message === 'category_depth') return 'category_depth'
       if (error.message === 'category_kind') return 'category_kind'
+      if (error.message === 'too_many_tags') return 'too_many_tags'
       return 'invalid_input'
     case '22P02': // texto inválido para o tipo (uuid, date)
       return context.malformed ?? 'invalid_input'
+    case '22023': // parâmetro inválido nas funções de importação e revisão
+      return error.message === 'merge_mismatch' ? 'merge_mismatch' : 'invalid_input'
+    case '0A000': // fatura de cartão (fatia 5)
+      return error.message === 'import_credit_card' ? 'credit_card_import' : 'unknown'
+    case 'P0002': // conta ou lançamento que a pessoa não enxerga
+      return 'not_found'
     case '22003': // número fora da faixa
     case '23502': // campo obrigatório vazio
       return 'invalid_input'

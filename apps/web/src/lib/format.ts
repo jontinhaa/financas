@@ -51,6 +51,12 @@ const shortDayFormat = new Intl.DateTimeFormat('pt-BR', {
   month: 'short',
   timeZone: 'UTC',
 })
+const numericDayFormat = new Intl.DateTimeFormat('pt-BR', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
 const monthFormat = new Intl.DateTimeFormat('pt-BR', {
   month: 'long',
   year: 'numeric',
@@ -70,6 +76,11 @@ export function formatDay(date: LocalDate): string {
 /** "07 de dez." */
 export function formatShortDay(date: LocalDate): string {
   return shortDayFormat.format(civilDate(date))
+}
+
+/** "07/12/2026" */
+export function formatNumericDay(date: LocalDate): string {
+  return numericDayFormat.format(civilDate(date))
 }
 
 /** "dezembro de 2026" */

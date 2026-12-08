@@ -10,11 +10,14 @@ import { useOnline } from '../../../lib/useOnline.ts'
  */
 export function ConfirmAction({
   label,
+  accessibleLabel,
   question,
   confirmLabel,
   onConfirm,
 }: {
   label: string
+  /** Nome para leitor de tela quando o rótulo visível é curto; comece pelo rótulo. */
+  accessibleLabel?: string
   question: string
   confirmLabel: string
   onConfirm: () => Promise<void>
@@ -34,6 +37,7 @@ export function ConfirmAction({
         type="button"
         variant="outline"
         className="text-destructive"
+        {...(accessibleLabel === undefined ? {} : { 'aria-label': accessibleLabel })}
         onClick={() => {
           setAsking(true)
         }}
@@ -46,7 +50,7 @@ export function ConfirmAction({
   return (
     <div
       role="group"
-      aria-label={label}
+      aria-label={accessibleLabel ?? label}
       className="flex w-full flex-col gap-3 rounded-lg border border-destructive/40 bg-destructive-soft p-4"
     >
       <p className="text-sm">{question}</p>

@@ -1,10 +1,12 @@
 import type { TransactionKind } from '@financas/core'
-import { Plus } from 'lucide-react'
+import { ListChecks, Plus, Tags } from 'lucide-react'
 import { useState } from 'react'
+import { Link } from 'react-router'
 
 import { Alert } from '../../../components/ui/alert.tsx'
 import { Button } from '../../../components/ui/button.tsx'
 import { Card, CardContent, CardHeader } from '../../../components/ui/card.tsx'
+import { PATHS } from '../../auth/domain/authStep.ts'
 import { buildCategoryTree, categoryLabel } from '../domain/categoryTree.ts'
 import type { LedgerErrorCode } from '../domain/errors.ts'
 import type { Category } from '../domain/types.ts'
@@ -147,6 +149,21 @@ function Categories() {
           )
         }
       />
+
+      <nav aria-label="Mais sobre categorias" className="flex flex-wrap gap-2">
+        <Button asChild variant="outline" size="sm">
+          <Link to={PATHS.rules}>
+            <ListChecks aria-hidden />
+            Regras de categoria
+          </Link>
+        </Button>
+        <Button asChild variant="outline" size="sm">
+          <Link to={PATHS.tags}>
+            <Tags aria-hidden />
+            Tags
+          </Link>
+        </Button>
+      </nav>
 
       <KindToggle
         name="aba-categorias"

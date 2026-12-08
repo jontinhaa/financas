@@ -7,13 +7,14 @@ import {
   summarize,
   type YearMonth,
 } from '@financas/core'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { useCallback } from 'react'
+import { ChevronLeft, ChevronRight, Upload } from 'lucide-react'
+import { useCallback, useId } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 
 import { Alert } from '../../../components/ui/alert.tsx'
 import { Button } from '../../../components/ui/button.tsx'
 import { Card, CardContent } from '../../../components/ui/card.tsx'
+import { NativeSelect } from '../../../components/ui/select.tsx'
 import { formatBRL, formatDay, formatMonth } from '../../../lib/format.ts'
 import { useLoad } from '../../../lib/useLoad.ts'
 import { PATHS, transactionsPath } from '../../auth/domain/authStep.ts'
@@ -26,11 +27,13 @@ import { TransactionRow } from './TransactionRow.tsx'
 
 /** Aviso deixado pela tela do formulário ao voltar para a lista. */
 export interface TransactionsFlash {
-  flash: 'created' | 'updated' | 'deleted'
+  flash: 'created' | 'created_without_tags' | 'updated' | 'deleted'
 }
 
 const FLASH_TEXT: Record<TransactionsFlash['flash'], string> = {
   created: 'Lançamento salvo.',
+  created_without_tags:
+    'Lançamento salvo, mas as tags não entraram. Abra o lançamento e ponha de novo.',
   updated: 'Alterações salvas.',
   deleted: 'Lançamento excluído.',
 }
@@ -55,22 +58,63 @@ export function TransactionsPage() {
 
 function Transactions() {
   const gateway = useLedgerGateway()
-  const { accounts, categories } = useLedgerData()
-  const [params] = useSearchParams()
+  const { accounts, categories, tags } = useLedgerData()
+  const [params, setParams] = useSearchParams()
   const location = useLocation()
+  const tagSelectId = useId()
   const asked = params.get('mes') ?? ''
   // Mês fora da faixa (ou inventado na URL) cai no mês corrente.
   const month = isLedgerMonth(asked) ? asked : currentMonth(new Date())
+  // Tag que não existe (apagada, ou inventada na URL) vale como "todas".
+  const askedTag = params.get('tag') ?? ''
+  const tagId = tags.some((t) => t.id === askedTag) ? askedTag : ''
 
   const load = useCallback(() => gateway.listMonthTransactions(month), [gateway, month])
   const { result, reload } = useLoad(month, load)
   const flash: unknown = location.state
+  const shown =
+    result?.ok === true ? result.value.filter((t) => tagId === '' || t.tagIds.includes(tagId)) : []
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Lançamentos" />
+      <PageHeader
+        title="Lançamentos"
+        action={
+          <Button asChild variant="outline" size="sm">
+            <Link to={PATHS.importStatement}>
+              <Upload aria-hidden />
+              Importar extrato
+            </Link>
+          </Button>
+        }
+      />
 
       {isFlash(flash) && <Alert>{FLASH_TEXT[flash.flash]}</Alert>}
+
+      {tags.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={tagSelectId} className="text-sm font-medium">
+            Tag
+          </label>
+          <NativeSelect
+            id={tagSelectId}
+            value={tagId}
+            onChange={(e) => {
+              const next = new URLSearchParams(params)
+              if (e.target.value === '') next.delete('tag')
+              else next.set('tag', e.target.value)
+              setParams(next, { replace: true })
+            }}
+          >
+            <option value="">Todas as tags</option>
+            {tags.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+      )}
 
       <nav aria-label="Mês" className="flex items-center justify-between gap-2">
         <MonthLink month={month} delta={-1} />
@@ -93,18 +137,22 @@ function Transactions() {
         </div>
       ) : (
         <>
-          <MonthSummary amounts={result.value.map((t) => t.amountCents)} />
-          {result.value.length === 0 ? (
+          <MonthSummary amounts={shown.map((t) => t.amountCents)} />
+          {shown.length === 0 ? (
             <Card>
               <CardContent className="flex flex-col items-start gap-3 pt-6">
-                <p className="text-sm">Nenhum lançamento em {formatMonth(month)}.</p>
+                <p className="text-sm">
+                  {tagId === ''
+                    ? `Nenhum lançamento em ${formatMonth(month)}.`
+                    : `Nenhum lançamento com essa tag em ${formatMonth(month)}.`}
+                </p>
                 <Button asChild variant="outline">
                   <Link to={PATHS.newTransaction}>Lançar agora</Link>
                 </Button>
               </CardContent>
             </Card>
           ) : (
-            groupByDay(result.value).map((group) => (
+            groupByDay(shown).map((group) => (
               <section key={group.date} aria-labelledby={`dia-${group.date}`}>
                 <h3
                   id={`dia-${group.date}`}
@@ -120,6 +168,7 @@ function Transactions() {
                           transaction={t}
                           accounts={accounts}
                           categories={categories}
+                          tags={tags}
                         />
                       </li>
                     ))}

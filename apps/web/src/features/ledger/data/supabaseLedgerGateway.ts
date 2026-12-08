@@ -9,7 +9,7 @@
  * categorias: quem burla o navegador bate no banco. Por isso este arquivo,
  * que entra na carga inicial, não importa o Zod (ADR 0013).
  */
-import { ACCOUNT_KINDS, monthRange, TRANSACTION_KINDS } from '@financas/core'
+import { ACCOUNT_KINDS, IMPORT_FORMATS, monthRange, TRANSACTION_KINDS } from '@financas/core'
 
 import type { AppSupabaseClient } from '../../../lib/supabaseTypes.ts'
 import { fail, ok, type LedgerResult } from '../domain/errors.ts'
@@ -17,6 +17,9 @@ import type {
   Account,
   AmountRow,
   Category,
+  CategoryRule,
+  ImportRecord,
+  Tag,
   Transaction,
   TransactionSource,
 } from '../domain/types.ts'
@@ -32,7 +35,13 @@ const PAGE_SIZE = 1000
 const ACCOUNT_COLUMNS = 'id, name, kind, opening_balance_cents, archived_at'
 const CATEGORY_COLUMNS = 'id, name, kind, parent_id, archived_at'
 const TRANSACTION_COLUMNS =
-  'id, account_id, category_id, amount_cents, occurred_on, description, source, status, created_at'
+  'id, account_id, category_id, amount_cents, occurred_on, description, source, status, created_at, import_id, bank_description, transaction_tags(tag_id)'
+const IMPORT_COLUMNS =
+  'id, account_id, format, first_date, last_date, rows_total, rows_inserted, created_at'
+const RULE_COLUMNS = 'id, pattern, category_id, hits, updated_at'
+const TAG_COLUMNS = 'id, name'
+/** Histórico de importações mostrado na tela. */
+const IMPORT_HISTORY_LIMIT = 20
 
 const SOURCES: readonly TransactionSource[] = ['manual', 'import', 'telegram', 'app_chat']
 const STATUSES = ['pending_review', 'confirmed'] as const
@@ -68,6 +77,26 @@ interface TransactionRow {
   source: string
   status: string
   created_at: string
+  import_id: string | null
+  bank_description: string | null
+  transaction_tags: { tag_id: string }[]
+}
+interface ImportRow {
+  id: string
+  account_id: string
+  format: string
+  first_date: string
+  last_date: string
+  rows_total: number
+  rows_inserted: number
+  created_at: string
+}
+interface RuleRow {
+  id: string
+  pattern: string
+  category_id: string
+  hits: number
+  updated_at: string
 }
 
 const toAccount = (r: AccountRow): Account => ({
@@ -96,7 +125,31 @@ const toTransaction = (r: TransactionRow): Transaction => ({
   source: oneOf(SOURCES, r.source),
   status: oneOf(STATUSES, r.status),
   createdAt: r.created_at,
+  importId: r.import_id,
+  bankDescription: r.bank_description,
+  tagIds: r.transaction_tags.map((t) => t.tag_id),
 })
+
+const toImport = (r: ImportRow): ImportRecord => ({
+  id: r.id,
+  accountId: r.account_id,
+  format: oneOf(IMPORT_FORMATS, r.format),
+  firstDate: r.first_date,
+  lastDate: r.last_date,
+  rowsTotal: r.rows_total,
+  rowsInserted: r.rows_inserted,
+  createdAt: r.created_at,
+})
+
+const toRule = (r: RuleRow): CategoryRule => ({
+  id: r.id,
+  pattern: r.pattern,
+  categoryId: r.category_id,
+  hits: r.hits,
+  updatedAt: r.updated_at,
+})
+
+const toTag = (r: Tag): Tag => ({ id: r.id, name: r.name })
 
 interface Response<T> {
   data: T | null
@@ -345,5 +398,196 @@ export function createSupabaseLedgerGateway(supabase: AppSupabaseClient): Ledger
         const response = await supabase.from('transactions').delete().eq('id', id).select('id')
         return settleChange(response)
       }),
+
+    importTransactions: (accountId, format, rows) =>
+      guard(async () => {
+        const { data, error } = await supabase.rpc('import_transactions', {
+          p_account_id: accountId,
+          p_format: format,
+          p_rows: rows.map((r) => ({
+            occurred_on: r.occurredOn,
+            amount_cents: r.amountCents,
+            description: r.description,
+            import_hash: r.importHash,
+            category_id: r.categoryId,
+          })),
+        })
+        if (error !== null) return fail(mapLedgerError(error))
+        const row = (data as ImportResultRow[] | null)?.[0]
+        if (row === undefined) return fail('unknown')
+        return ok({
+          importId: row.new_import_id,
+          inserted: row.inserted_count,
+          existing: row.existing_count,
+        })
+      }),
+
+    listImports: () =>
+      guard(async () => {
+        const response = await supabase
+          .from('imports')
+          .select(IMPORT_COLUMNS)
+          .order('created_at', { ascending: false })
+          .limit(IMPORT_HISTORY_LIMIT)
+        return settle(response, (rows) => rows.map(toImport))
+      }),
+
+    deleteImport: (id) =>
+      guard(async () => {
+        const response = await supabase.from('imports').delete().eq('id', id).select('id')
+        return settleChange(response)
+      }),
+
+    listPendingReview: () =>
+      guard(async () =>
+        transactionsInPages((from, to) =>
+          supabase
+            .from('transactions')
+            .select(TRANSACTION_COLUMNS)
+            .eq('status', 'pending_review')
+            .order('occurred_on', { ascending: false })
+            .order('created_at', { ascending: false })
+            .order('id')
+            .range(from, to),
+        ),
+      ),
+
+    countPendingReview: () =>
+      guard(async () => {
+        const { count, error } = await supabase
+          .from('transactions')
+          .select('id', { count: 'exact', head: true })
+          .eq('status', 'pending_review')
+        if (error !== null) return fail(mapLedgerError(error))
+        return ok(count ?? 0)
+      }),
+
+    listManualTransactions: (accountIds, from, to) =>
+      guard(async () => {
+        if (accountIds.length === 0) return ok([])
+        return transactionsInPages((start, end) =>
+          supabase
+            .from('transactions')
+            .select(TRANSACTION_COLUMNS)
+            .neq('source', 'import')
+            .in('account_id', [...accountIds])
+            .gte('occurred_on', from)
+            .lte('occurred_on', to)
+            .order('occurred_on', { ascending: false })
+            .order('id')
+            .range(start, end),
+        )
+      }),
+
+    confirmReview: (items) =>
+      guard(async () => {
+        // O banco aceita até 5.000 por chamada; a fila pode ter mais. Lote a
+        // lote: se um falhar, os anteriores já ficaram confirmados e somem da
+        // fila no recarregamento.
+        let confirmed = 0
+        for (let start = 0; start < items.length; start += PAGE_SIZE) {
+          const { data, error } = await supabase.rpc('confirm_review', {
+            p_items: items.slice(start, start + PAGE_SIZE).map((i) => ({
+              id: i.id,
+              category_id: i.categoryId,
+              pattern: i.pattern,
+            })),
+          })
+          if (error !== null) return fail(mapLedgerError(error))
+          confirmed += data
+        }
+        return ok(confirmed)
+      }),
+
+    mergeDuplicate: (importedId, manualId, categoryId) =>
+      guard(async () => {
+        const { data, error } = await supabase.rpc('merge_manual_duplicate', {
+          p_imported_id: importedId,
+          p_manual_id: manualId,
+          ...(categoryId === null ? {} : { p_category_id: categoryId }),
+        })
+        return error === null ? ok(data) : fail(mapLedgerError(error))
+      }),
+
+    listRules: () =>
+      guard(async () => {
+        const response = await supabase.from('category_rules').select(RULE_COLUMNS).order('pattern')
+        return settle(response, (rows) => rows.map(toRule))
+      }),
+
+    learnRules: (lessons) =>
+      guard(async () => {
+        if (lessons.length === 0) return ok(undefined)
+        const { error } = await supabase.rpc('learn_category_rules', {
+          p_rules: lessons.map((l) => ({ pattern: l.pattern, category_id: l.categoryId })),
+        })
+        return error === null ? ok(undefined) : fail(mapLedgerError(error))
+      }),
+
+    updateRule: (id, categoryId) =>
+      guard(async () => {
+        const response = await supabase
+          .from('category_rules')
+          .update({ category_id: categoryId })
+          .eq('id', id)
+          .select('id')
+        return settleChange(response)
+      }),
+
+    deleteRule: (id) =>
+      guard(async () => {
+        const response = await supabase.from('category_rules').delete().eq('id', id).select('id')
+        return settleChange(response)
+      }),
+
+    listTags: () =>
+      guard(async () => {
+        const response = await supabase.from('tags').select(TAG_COLUMNS).order('name')
+        return settle(response, (rows) => rows.map(toTag))
+      }),
+
+    createTag: (name) =>
+      guard(async () => {
+        const response = await supabase
+          .from('tags')
+          .insert({ name: name.trim() })
+          .select(TAG_COLUMNS)
+          .single()
+        return settle(response, toTag, { duplicate: 'duplicate_tag' })
+      }),
+
+    deleteTag: (id) =>
+      guard(async () => {
+        const response = await supabase.from('tags').delete().eq('id', id).select('id')
+        return settleChange(response)
+      }),
+
+    setTransactionTags: (transactionId, tagIds) =>
+      guard(async () => {
+        const { error } = await supabase.rpc('set_transaction_tags', {
+          p_transaction_id: transactionId,
+          p_tag_ids: [...tagIds],
+        })
+        return error === null ? ok(undefined) : fail(mapLedgerError(error))
+      }),
+  }
+}
+
+interface ImportResultRow {
+  new_import_id: string | null
+  inserted_count: number
+  existing_count: number
+}
+
+/** Lançamentos lidos em páginas (teto do PostgREST) e convertidos. */
+async function transactionsInPages(
+  page: (from: number, to: number) => PromiseLike<Response<TransactionRow[]>>,
+): Promise<LedgerResult<Transaction[]>> {
+  const rows = await fetchAllPages(page)
+  if (!rows.ok) return rows
+  try {
+    return ok(rows.value.map(toTransaction))
+  } catch {
+    return fail('unknown')
   }
 }

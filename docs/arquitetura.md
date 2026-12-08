@@ -52,11 +52,11 @@ Dentro da web, cada feature segue o mesmo corte:
 | `features/*/ui` | Telas e componentes | session, domain, components |
 | `app/` | Raiz de composição: rotas, guard, injeção do adaptador | tudo |
 
-Hoje são três features com esse corte: `auth` (login e 2FA), `ledger` (contas, categorias e lançamentos) e `settings`.
+Hoje são cinco features: `auth` (login e 2FA), `ledger` (contas, categorias, lançamentos, regras e tags), `import` (importar extrato), `review` (fila de revisão) e `settings`. Importação e revisão usam a mesma porta do ledger.
 
 A UI só conhece as **portas** `AuthGateway` e `LedgerGateway`. Os adaptadores reais (`supabaseAuthGateway.ts` e `supabaseLedgerGateway.ts`) são injetados em `main.tsx`, sobre um único cliente do Supabase. Nos testes entram o `FakeAuthGateway` e o `FakeLedgerGateway`, em memória, com as mesmas regras do banco (nome único, árvore de categorias, conta com lançamento não sai). Assim os fluxos inteiros da interface rodam em milissegundos, sem rede.
 
-Contas e categorias ficam num provider (`LedgerDataProvider`) carregado uma vez por sessão logada. Saldos e resumos do mês são calculados no core (`balancesByAccount`, `summarize`), nunca no banco nem na tela.
+Contas, categorias e tags ficam num provider (`LedgerDataProvider`) carregado uma vez por sessão logada. Saldos e resumos do mês são calculados no core (`balancesByAccount`, `summarize`), nunca no banco nem na tela.
 
 Erros esperados (senha errada, código inválido, limite de tentativas, nome repetido) voltam como valor (`Result<T>`, `LedgerResult<T>`), não como exceção. Cada código vira um texto em pt-BR em um só lugar (`domain/errors.ts` de cada feature). No ledger, `mapLedgerError` traduz o erro do Postgres (23505, 23503, 23514, `PGRST116`, `42501`, `PT429`) e erro sem código vira `network`.
 
@@ -190,11 +190,38 @@ sequenceDiagram
 Cada código vale uma vez. Os 10 códigos são gerados no banco, mostrados uma única vez e guardados só como hash bcrypt numa tabela sem grant nenhum para a API. Um lote recém-gerado só vale depois que a pessoa confirma que guardou; se ela recarregar a página antes, o app gera outro.
 A remoção do fator pela API admin não dispara o e-mail "2FA removido" do Auth. O aviso que chega é o "2FA ativado", quando a pessoa (ou um invasor) cadastra o fator novo.
 
+### Importar extrato
+
+O arquivo é lido no aparelho; o servidor recebe só as linhas (ADR 0014).
+
+```mermaid
+sequenceDiagram
+  actor P as Pessoa
+  participant W as App (navegador)
+  participant C as core
+  participant DB as Postgres (RPC, RLS, aal2)
+  P->>W: escolhe a conta e o arquivo OFX/CSV
+  W->>C: prepareImport(bytes)
+  C-->>W: formato, linhas, linhas puladas, período, totais
+  W->>DB: listRules()
+  W->>C: suggestCategory + importHashes (com ordinal)
+  W-->>P: prévia
+  P->>W: Importar
+  W->>DB: import_transactions(conta, formato, linhas)
+  Note over DB: insere com on conflict do nothing,<br/>cria imports só se entrou algo
+  DB-->>W: novos e já existentes
+  P->>W: Revisar: escolhe a categoria e confirma
+  W->>DB: confirm_review(id, categoria, ruleKeyOf(descrição))
+  Note over DB: confirma o pendente e aprende a regra
+```
+
+Na revisão, o core também aponta possíveis duplicados de lançamentos feitos à mão (mesma conta e valor, até 3 dias). "É o mesmo" fica com o importado (`merge_manual_duplicate`).
+
 ### Excluir a conta
 
 `account-delete` exige `aal2` **e** um TOTP feito há no máximo 10 minutos (lido do `amr` do JWT). Se passou disso, a tela pede o código de novo. A pessoa também digita o próprio e-mail. A função chama `auth.admin.deleteUser`, e o `on delete cascade` apaga todos os dados.
 
-Antes, a pessoa pode baixar tudo em JSON (`export_my_data()`, que roda com as permissões dela, então a RLS vale).
+Antes, a pessoa pode baixar tudo em JSON (`export_my_data()`, que roda com as permissões dela, então a RLS vale). Desde a fatia 4 (`format_version` 2), o export inclui importações, regras de categoria, tags e as tags de cada lançamento.
 
 ## 5. Modelo de dados
 
@@ -212,6 +239,11 @@ erDiagram
   CATEGORIES ||--o{ TRANSACTIONS : "(id, user_id)"
   CATEGORIES ||--o{ BUDGETS : "(id, user_id)"
   CATEGORIES ||--o{ CATEGORIES : "pai (id, user_id)"
+  ACCOUNTS ||--o{ IMPORTS : "(id, user_id)"
+  IMPORTS ||--o{ TRANSACTIONS : "(id, user_id), cascade"
+  CATEGORIES ||--o{ CATEGORY_RULES : "(id, user_id)"
+  TRANSACTIONS ||--o{ TRANSACTION_TAGS : "(id, user_id)"
+  TAGS ||--o{ TRANSACTION_TAGS : "(id, user_id)"
 
   TRANSACTIONS {
     uuid id
@@ -223,6 +255,20 @@ erDiagram
     text source "manual, import, telegram, app_chat"
     text status "pending_review, confirmed"
     text import_hash "único por pessoa"
+    uuid import_id "importação de origem"
+  }
+  IMPORTS {
+    text format "ofx, csv_inter, csv_itau, csv"
+    date first_date
+    date last_date
+    int rows_inserted
+  }
+  CATEGORY_RULES {
+    text pattern "chave normalizada, única por pessoa"
+    int hits
+  }
+  TAGS {
+    text name "único por pessoa"
   }
   ACCOUNTS {
     text name "único entre as ativas"
@@ -276,16 +322,18 @@ A árvore de categorias tem um nível só, e a filha tem o mesmo tipo da mãe. O
 | XSS lendo o token | Script injetado | Nada de `dangerouslySetInnerHTML` (o QR do TOTP vira `<img>`); CSP `script-src 'self'` sem inline, travada por teste (ADR 0013) |
 | Dado financeiro no aparelho | Celular perdido ou compartilhado | Service worker sem cache da API; sair limpa o cache em tempo de execução e o token |
 | Clickjacking | App dentro de um iframe de outro site | `frame-ancestors 'none'` e `X-Frame-Options: DENY` |
+| **I**nformation disclosure | Extrato com agência e conta parado no servidor | O arquivo é lido no aparelho; só data, valor, descrição e hash sobem (ADR 0014) |
+| **T**ampering | Importar na conta de outra pessoa ou duplicar ao reimportar | RPC `security invoker` (RLS e `aal2` valem), FK composta e hash único por pessoa |
 
 ## 7. Testes
 
 | Camada | Ferramenta | O que prova | Comando |
 |---|---|---|---|
-| Core | Vitest | Dinheiro, datas, meses, sinal e saldo, senha, códigos, filtro de alerta | `pnpm test` |
-| Telas | Vitest + Testing Library (jsdom) + `FakeAuthGateway` e `FakeLedgerGateway` | Cada fluxo de login, contas, categorias e lançamentos de ponta a ponta na interface, acessibilidade dos formulários, CSP do `vercel.json` | `pnpm test` |
+| Core | Vitest | Dinheiro, datas, meses, sinal e saldo, senha, códigos, filtro de alerta, OFX e CSV (fixtures inventadas), codificação, hash de importação, regras e duplicados | `pnpm test` |
+| Telas | Vitest + Testing Library (jsdom) + `FakeAuthGateway` e `FakeLedgerGateway` | Cada fluxo de login, contas, categorias, lançamentos, importação, revisão, regras e tags de ponta a ponta na interface, acessibilidade dos formulários, CSP do `vercel.json` | `pnpm test` |
 | Edge Functions | `deno test`, com dependências injetadas | Regras das funções sem rede | `pnpm test` |
-| Banco | pgTAP | RLS em toda tabela, `aal2`, isolamento entre pessoas, FKs compostas, grants, append-only, hook de cadastro, árvore de categorias, saldo inicial | `pnpm test:db` |
-| Integração | Vitest contra o Supabase local | Cadastro com e-mail real (Mailpit), TOTP gerado no teste, recuperação, exclusão, superfície da API anônima, adaptador do ledger (erros traduzidos, paginação acima de 1000 linhas, isolamento) | `pnpm test:integration` |
+| Banco | pgTAP | RLS em toda tabela, `aal2`, isolamento entre pessoas, FKs compostas, grants, append-only, hook de cadastro, árvore de categorias, saldo inicial, importação idempotente e atômica, revisão, regras, "é o mesmo" e tags | `pnpm test:db` |
+| Integração | Vitest contra o Supabase local | Cadastro com e-mail real (Mailpit), TOTP gerado no teste, recuperação, exclusão, superfície da API anônima, adaptador do ledger (erros traduzidos, paginação acima de 1000 linhas, isolamento), importação ponta a ponta (core + RPC) | `pnpm test:integration` |
 
 O CI roda tudo: o job `verificar` (lint, tipos, testes rápidos, build) e o job `banco` (Supabase em Docker, lint do banco, pgTAP, tipos gerados em dia e integração).
 

@@ -143,6 +143,30 @@ export const routes: RouteObject[] = [
               Component: (await import('../features/ledger/ui/CategoriesPage.tsx')).CategoriesPage,
             }),
           },
+          {
+            path: PATHS.rules,
+            lazy: async () => ({
+              Component: (await import('../features/ledger/ui/RulesPage.tsx')).RulesPage,
+            }),
+          },
+          {
+            path: PATHS.tags,
+            lazy: async () => ({
+              Component: (await import('../features/ledger/ui/TagsPage.tsx')).TagsPage,
+            }),
+          },
+          {
+            path: PATHS.importStatement,
+            lazy: async () => ({
+              Component: (await import('../features/import/ui/ImportPage.tsx')).ImportPage,
+            }),
+          },
+          {
+            path: PATHS.review,
+            lazy: async () => ({
+              Component: (await import('../features/review/ui/ReviewPage.tsx')).ReviewPage,
+            }),
+          },
         ],
       },
       { path: '*', element: null },

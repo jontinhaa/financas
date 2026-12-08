@@ -3,9 +3,16 @@
  *
  * Imita as regras do banco que a interface precisa tratar: nome único entre as
  * contas ativas, conta com lançamentos não é excluída, árvore de categorias de
- * um nível do mesmo tipo e a validação de entrada do core.
+ * um nível do mesmo tipo, a validação de entrada do core e, da importação, o
+ * hash único, a fila de revisão, o aprendizado das regras e o limite de tags.
  */
-import { monthRange, transactionInputSchema, type YearMonth } from '@financas/core'
+import {
+  monthRange,
+  transactionInputSchema,
+  type ImportFormat,
+  type LocalDate,
+  type YearMonth,
+} from '@financas/core'
 
 import type { LedgerGateway } from '../features/ledger/data/ledgerGateway.ts'
 import {
@@ -19,6 +26,13 @@ import type {
   AccountInput,
   Category,
   CategoryInput,
+  CategoryRule,
+  ImportOutcome,
+  ImportRecord,
+  ImportRowInput,
+  ReviewConfirmation,
+  RuleLesson,
+  Tag,
   Transaction,
   TransactionInput,
 } from '../features/ledger/domain/types.ts'
@@ -44,6 +58,11 @@ export class FakeLedgerGateway implements LedgerGateway {
     archivedAt: null,
   }))
   transactions: Transaction[] = []
+  imports: ImportRecord[] = []
+  rules: CategoryRule[] = []
+  tags: Tag[] = []
+  /** Hash de importação de cada lançamento importado (o banco guarda na linha). */
+  private hashes = new Map<string, string>()
   /** A próxima chamada (qualquer uma) falha com este código. */
   failNext: LedgerErrorCode | null = null
   private clock = 0
@@ -71,14 +90,23 @@ export class FakeLedgerGateway implements LedgerGateway {
   }
 
   addTransaction(
-    input: Omit<TransactionInput, 'categoryId'> & { categoryId?: string | null },
+    input: Omit<TransactionInput, 'categoryId'> &
+      Partial<
+        Pick<
+          Transaction,
+          'categoryId' | 'source' | 'status' | 'importId' | 'bankDescription' | 'tagIds'
+        >
+      >,
   ): Transaction {
     const transaction: Transaction = {
       id: crypto.randomUUID(),
       categoryId: null,
-      ...input,
       source: 'manual',
       status: 'confirmed',
+      importId: null,
+      bankDescription: null,
+      tagIds: [],
+      ...input,
       createdAt: new Date(Date.UTC(2026, 11, 1) + this.clock++ * 1000).toISOString(),
     }
     this.transactions.push(transaction)
@@ -230,7 +258,7 @@ export class FakeLedgerGateway implements LedgerGateway {
   createTransaction = (input: TransactionInput) =>
     this.respond((): LedgerResult<Transaction> => {
       const error = this.checkInput(input)
-      return error === null ? ok(this.addTransaction(input)) : fail(error)
+      return error === null ? ok({ ...this.addTransaction(input) }) : fail(error)
     })
 
   updateTransaction = (id: string, input: TransactionInput) =>
@@ -247,6 +275,209 @@ export class FakeLedgerGateway implements LedgerGateway {
     this.respond((): LedgerResult<void> => {
       if (!this.transactions.some((t) => t.id === id)) return fail('not_found')
       this.transactions = this.transactions.filter((t) => t.id !== id)
+      return ok(undefined)
+    })
+
+  /** Tag pronta para os testes. */
+  addTag(name: string): Tag {
+    const tag = { id: crypto.randomUUID(), name }
+    this.tags.push(tag)
+    return tag
+  }
+
+  private removeTransactions(ids: ReadonlySet<string>) {
+    this.transactions = this.transactions.filter((t) => !ids.has(t.id))
+    for (const id of ids) this.hashes.delete(id)
+  }
+
+  importTransactions = (accountId: string, format: ImportFormat, rows: readonly ImportRowInput[]) =>
+    this.respond((): LedgerResult<ImportOutcome> => {
+      const account = this.accounts.find((a) => a.id === accountId && a.archivedAt === null)
+      if (account === undefined) return fail('not_found')
+      if (account.kind === 'credit_card') return fail('credit_card_import')
+      const known = new Set(this.hashes.values())
+      const importId = crypto.randomUUID()
+      const fresh = rows.filter((r) => {
+        if (known.has(r.importHash)) return false
+        known.add(r.importHash)
+        return true
+      })
+      for (const r of fresh) {
+        const t = this.addTransaction({
+          accountId,
+          categoryId: r.categoryId,
+          amountCents: r.amountCents,
+          occurredOn: r.occurredOn,
+          description: r.description,
+          source: 'import',
+          status: 'pending_review',
+          importId,
+          bankDescription: r.description,
+        })
+        this.hashes.set(t.id, r.importHash)
+      }
+      if (fresh.length > 0) {
+        const dates = fresh.map((r) => r.occurredOn).sort()
+        this.imports.unshift({
+          id: importId,
+          accountId,
+          format,
+          firstDate: dates[0] ?? '',
+          lastDate: dates.at(-1) ?? '',
+          rowsTotal: rows.length,
+          rowsInserted: fresh.length,
+          createdAt: new Date().toISOString(),
+        })
+      }
+      return ok({
+        importId: fresh.length > 0 ? importId : null,
+        inserted: fresh.length,
+        existing: rows.length - fresh.length,
+      })
+    })
+
+  listImports = () => this.respond(() => ok(this.imports.slice(0, 20)))
+
+  deleteImport = (id: string) =>
+    this.respond((): LedgerResult<void> => {
+      if (!this.imports.some((i) => i.id === id)) return fail('not_found')
+      this.imports = this.imports.filter((i) => i.id !== id)
+      this.removeTransactions(
+        new Set(this.transactions.filter((t) => t.importId === id).map((t) => t.id)),
+      )
+      return ok(undefined)
+    })
+
+  listPendingReview = () =>
+    this.respond(() =>
+      ok(this.sorted(this.transactions.filter((t) => t.status === 'pending_review'))),
+    )
+
+  countPendingReview = () =>
+    this.respond(() => ok(this.transactions.filter((t) => t.status === 'pending_review').length))
+
+  listManualTransactions = (accountIds: readonly string[], from: LocalDate, to: LocalDate) =>
+    this.respond(() =>
+      ok(
+        this.sorted(
+          this.transactions.filter(
+            (t) =>
+              t.source !== 'import' &&
+              accountIds.includes(t.accountId) &&
+              t.occurredOn >= from &&
+              t.occurredOn <= to,
+          ),
+        ),
+      ),
+    )
+
+  private learn(lessons: readonly RuleLesson[]) {
+    for (const { pattern, categoryId } of lessons) {
+      const rule = this.rules.find((r) => r.pattern === pattern)
+      const updatedAt = new Date(Date.UTC(2026, 11, 1) + this.clock++ * 1000).toISOString()
+      if (rule === undefined) {
+        this.rules.push({ id: crypto.randomUUID(), pattern, categoryId, hits: 1, updatedAt })
+      } else {
+        rule.hits = rule.categoryId === categoryId ? rule.hits + 1 : 1
+        rule.categoryId = categoryId
+        rule.updatedAt = updatedAt
+      }
+    }
+  }
+
+  confirmReview = (items: readonly ReviewConfirmation[]) =>
+    this.respond((): LedgerResult<number> => {
+      const lessons: RuleLesson[] = []
+      let confirmed = 0
+      for (const item of items) {
+        const t = this.transactions.find((x) => x.id === item.id)
+        if (t?.status !== 'pending_review') continue
+        t.categoryId = item.categoryId
+        t.status = 'confirmed'
+        confirmed += 1
+        if (item.pattern !== null && item.categoryId !== null) {
+          lessons.push({ pattern: item.pattern, categoryId: item.categoryId })
+        }
+      }
+      this.learn(lessons)
+      return ok(confirmed)
+    })
+
+  mergeDuplicate = (importedId: string, manualId: string, categoryId: string | null) =>
+    this.respond((): LedgerResult<boolean> => {
+      const imported = this.transactions.find((t) => t.id === importedId)
+      const manual = this.transactions.find((t) => t.id === manualId)
+      if (
+        imported === undefined ||
+        manual === undefined ||
+        imported.source !== 'import' ||
+        imported.status !== 'pending_review' ||
+        manual.source === 'import' ||
+        imported.accountId !== manual.accountId ||
+        imported.amountCents !== manual.amountCents
+      ) {
+        return fail('merge_mismatch')
+      }
+      const category = categoryId ?? manual.categoryId
+      if (category !== null) {
+        imported.categoryId = category
+        imported.status = 'confirmed'
+      }
+      imported.tagIds = [...new Set([...imported.tagIds, ...manual.tagIds])]
+      this.removeTransactions(new Set([manualId]))
+      return ok(category !== null)
+    })
+
+  listRules = () =>
+    this.respond(() => ok([...this.rules].sort((a, b) => a.pattern.localeCompare(b.pattern))))
+
+  learnRules = (lessons: readonly RuleLesson[]) =>
+    this.respond((): LedgerResult<void> => {
+      this.learn(lessons)
+      return ok(undefined)
+    })
+
+  updateRule = (id: string, categoryId: string) =>
+    this.respond((): LedgerResult<void> => {
+      const rule = this.rules.find((r) => r.id === id)
+      if (rule === undefined) return fail('not_found')
+      rule.categoryId = categoryId
+      return ok(undefined)
+    })
+
+  deleteRule = (id: string) =>
+    this.respond((): LedgerResult<void> => {
+      if (!this.rules.some((r) => r.id === id)) return fail('not_found')
+      this.rules = this.rules.filter((r) => r.id !== id)
+      return ok(undefined)
+    })
+
+  listTags = () =>
+    this.respond(() => ok([...this.tags].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))))
+
+  createTag = (name: string) =>
+    this.respond((): LedgerResult<Tag> => {
+      const clean = name.trim()
+      if (clean === '' || clean.length > 30) return fail('invalid_input')
+      if (this.tags.some((t) => sameName(t.name, clean))) return fail('duplicate_tag')
+      return ok({ ...this.addTag(clean) })
+    })
+
+  deleteTag = (id: string) =>
+    this.respond((): LedgerResult<void> => {
+      if (!this.tags.some((t) => t.id === id)) return fail('not_found')
+      this.tags = this.tags.filter((t) => t.id !== id)
+      for (const t of this.transactions) t.tagIds = t.tagIds.filter((tagId) => tagId !== id)
+      return ok(undefined)
+    })
+
+  setTransactionTags = (transactionId: string, tagIds: readonly string[]) =>
+    this.respond((): LedgerResult<void> => {
+      if (tagIds.length > 10) return fail('too_many_tags')
+      const transaction = this.transactions.find((t) => t.id === transactionId)
+      if (transaction === undefined) return fail('not_found')
+      if (tagIds.some((id) => !this.tags.some((t) => t.id === id))) return fail('not_found')
+      transaction.tagIds = [...new Set(tagIds)]
       return ok(undefined)
     })
 }

@@ -6,7 +6,8 @@
   "sideEffects": false,
   "description": "Regras de negócio puras: dinheiro, datas, parsers, fatura, orçamento e previsão.",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./import/fixtures": "./src/import/fixtures.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

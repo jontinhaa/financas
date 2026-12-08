@@ -5,6 +5,7 @@
 import type {
   ACCOUNT_KINDS,
   Cents,
+  ImportFormat,
   LocalDate,
   TransactionInput,
   TransactionKind,
@@ -55,6 +56,11 @@ export interface Transaction {
   source: TransactionSource
   status: 'pending_review' | 'confirmed'
   createdAt: string
+  /** Importação de onde veio; null = não veio de extrato. */
+  importId: string | null
+  /** Descrição como veio no extrato (não muda ao editar); null = não importado. */
+  bankDescription: string | null
+  tagIds: string[]
 }
 
 /** Só o necessário para somar o saldo de cada conta. */
@@ -64,3 +70,56 @@ export interface AmountRow {
 }
 
 export type { TransactionInput }
+
+/** Uma importação que trouxe lançamentos novos (histórico e "Desfazer"). */
+export interface ImportRecord {
+  id: string
+  accountId: string
+  format: ImportFormat
+  firstDate: LocalDate
+  lastDate: LocalDate
+  rowsTotal: number
+  rowsInserted: number
+  createdAt: string
+}
+
+/** Linha pronta para gravar: o core já leu, calculou o hash e sugeriu a categoria. */
+export interface ImportRowInput {
+  occurredOn: LocalDate
+  amountCents: Cents
+  description: string
+  importHash: string
+  categoryId: string | null
+}
+
+export interface ImportOutcome {
+  /** null quando nada era novo (nenhum registro de importação é criado). */
+  importId: string | null
+  inserted: number
+  existing: number
+}
+
+/** Confirmação de um item da fila de revisão; pattern é a chave da regra (core). */
+export interface ReviewConfirmation {
+  id: string
+  categoryId: string | null
+  pattern: string | null
+}
+
+export interface RuleLesson {
+  pattern: string
+  categoryId: string
+}
+
+export interface CategoryRule {
+  id: string
+  pattern: string
+  categoryId: string
+  hits: number
+  updatedAt: string
+}
+
+export interface Tag {
+  id: string
+  name: string
+}

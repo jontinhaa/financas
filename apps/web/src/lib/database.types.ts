@@ -73,6 +73,26 @@ isOneToOne: false
       referencedColumns: ["id","user_id"]
     }
                   ]
+                },"category_rules": {
+                  Row: {
+                    "category_id": string,"created_at": string,"hits": number,"id": string,"pattern": string,"source": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "category_id": string,"created_at"?: string,"hits"?: number,"id"?: string,"pattern": string,"source"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "category_id"?: string,"created_at"?: string,"hits"?: number,"id"?: string,"pattern"?: string,"source"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "category_rules_category_id_user_id_fkey"
+      columns: ["category_id","user_id"]
+isOneToOne: false
+      referencedRelation: "categories"
+      referencedColumns: ["id","user_id"]
+    }
+                  ]
                 },"consents": {
                   Row: {
                     "created_at": string,"granted": boolean,"id": string,"kind": string,"policy_version": string,"user_id": string
@@ -86,6 +106,26 @@ isOneToOne: false
                   }
                   Relationships: [
                     
+                  ]
+                },"imports": {
+                  Row: {
+                    "account_id": string,"created_at": string,"first_date": string,"format": string,"id": string,"last_date": string,"rows_inserted": number,"rows_total": number,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "account_id": string,"created_at"?: string,"first_date": string,"format": string,"id"?: string,"last_date": string,"rows_inserted": number,"rows_total": number,"user_id"?: string
+                  }
+                  Update: {
+                    "account_id"?: string,"created_at"?: string,"first_date"?: string,"format"?: string,"id"?: string,"last_date"?: string,"rows_inserted"?: number,"rows_total"?: number,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "imports_account_id_user_id_fkey"
+      columns: ["account_id","user_id"]
+isOneToOne: false
+      referencedRelation: "accounts"
+      referencedColumns: ["id","user_id"]
+    }
                   ]
                 },"mfa_recovery_codes": {
                   Row: {
@@ -129,6 +169,20 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"tags": {
+                  Row: {
+                    "created_at": string,"id": string,"name": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"name": string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"name"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"telegram_links": {
                   Row: {
                     "chat_id": number | null,"code_expires_at": string | null,"code_hash": string | null,"created_at": string,"linked_at": string | null,"updated_at": string,"user_id": string
@@ -143,16 +197,42 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
-                },"transactions": {
+                },"transaction_tags": {
                   Row: {
-                    "account_id": string,"amount_cents": number,"category_id": string | null,"created_at": string,"description": string,"id": string,"import_hash": string | null,"occurred_on": string,"source": string,"status": string,"updated_at": string,"user_id": string
+                    "created_at": string,"tag_id": string,"transaction_id": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "account_id": string,"amount_cents": number,"category_id"?: string | null,"created_at"?: string,"description": string,"id"?: string,"import_hash"?: string | null,"occurred_on": string,"source"?: string,"status"?: string,"updated_at"?: string,"user_id"?: string
+                    "created_at"?: string,"tag_id": string,"transaction_id": string,"user_id"?: string
                   }
                   Update: {
-                    "account_id"?: string,"amount_cents"?: number,"category_id"?: string | null,"created_at"?: string,"description"?: string,"id"?: string,"import_hash"?: string | null,"occurred_on"?: string,"source"?: string,"status"?: string,"updated_at"?: string,"user_id"?: string
+                    "created_at"?: string,"tag_id"?: string,"transaction_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "transaction_tags_tag_id_user_id_fkey"
+      columns: ["tag_id","user_id"]
+isOneToOne: false
+      referencedRelation: "tags"
+      referencedColumns: ["id","user_id"]
+    },{
+      foreignKeyName: "transaction_tags_transaction_id_user_id_fkey"
+      columns: ["transaction_id","user_id"]
+isOneToOne: false
+      referencedRelation: "transactions"
+      referencedColumns: ["id","user_id"]
+    }
+                  ]
+                },"transactions": {
+                  Row: {
+                    "account_id": string,"amount_cents": number,"bank_description": string | null,"category_id": string | null,"created_at": string,"description": string,"id": string,"import_hash": string | null,"import_id": string | null,"occurred_on": string,"source": string,"status": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "account_id": string,"amount_cents": number,"bank_description"?: string | null,"category_id"?: string | null,"created_at"?: string,"description": string,"id"?: string,"import_hash"?: string | null,"import_id"?: string | null,"occurred_on": string,"source"?: string,"status"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "account_id"?: string,"amount_cents"?: number,"bank_description"?: string | null,"category_id"?: string | null,"created_at"?: string,"description"?: string,"id"?: string,"import_hash"?: string | null,"import_id"?: string | null,"occurred_on"?: string,"source"?: string,"status"?: string,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -167,6 +247,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "categories"
       referencedColumns: ["id","user_id"]
+    },{
+      foreignKeyName: "transactions_import_fkey"
+      columns: ["import_id","user_id"]
+isOneToOne: false
+      referencedRelation: "imports"
+      referencedColumns: ["id","user_id"]
     }
                   ]
                 }
@@ -177,6 +263,9 @@ isOneToOne: false
           Functions: {
             "confirm_recovery_codes":
 { Args: Record<PropertyKey, never>; Returns: number
+                           },
+"confirm_review":
+{ Args: { "p_items": Json }; Returns: number
                            },
 "consume_recovery_code":
 { Args: { "p_code": string,"p_user_id": string }; Returns: string
@@ -190,6 +279,17 @@ isOneToOne: false
 "export_my_data":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"import_transactions":
+{ Args: { "p_account_id": string,"p_format": string,"p_rows": Json }; Returns: {
+              "existing_count": number,"inserted_count": number,"new_import_id": string
+            }[]
+                           },
+"learn_category_rules":
+{ Args: { "p_rules": Json }; Returns: undefined
+                           },
+"merge_manual_duplicate":
+{ Args: { "p_category_id"?: string,"p_imported_id": string,"p_manual_id": string }; Returns: boolean
+                           },
 "recovery_codes_remaining":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
@@ -198,6 +298,9 @@ isOneToOne: false
                            },
 "release_recovery_code":
 { Args: { "p_code_id": string,"p_user_id": string }; Returns: undefined
+                           },
+"set_transaction_tags":
+{ Args: { "p_tag_ids": (string)[],"p_transaction_id": string }; Returns: undefined
                            }
           }
           Enums: {

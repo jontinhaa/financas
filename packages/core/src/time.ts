@@ -46,3 +46,11 @@ export function isLocalDate(value: string): value is LocalDate {
   const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate()
   return day <= lastDay
 }
+
+/** Soma (ou subtrai) dias a uma data civil, sem fuso no meio: "2026-12-30" + 3 = "2027-01-02". */
+export function addDays(date: LocalDate, days: number): LocalDate {
+  if (!isLocalDate(date)) throw new RangeError(`data inválida: ${String(date)}`)
+  if (!Number.isSafeInteger(days)) throw new RangeError(`dias inválidos: ${String(days)}`)
+  const [y = 0, m = 1, d = 1] = date.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10)
+}

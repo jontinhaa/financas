@@ -17,6 +17,9 @@ export const MIN_TRANSACTION_DATE = '2000-01-01'
 export const DESCRIPTION_MAX_LENGTH = 200
 export const ACCOUNT_NAME_MAX_LENGTH = 60
 export const CATEGORY_NAME_MAX_LENGTH = 40
+/** Tags: nome curto e no máximo 10 por lançamento (iguais ao banco). */
+export const TAG_NAME_MAX_LENGTH = 30
+export const MAX_TAGS_PER_TRANSACTION = 10
 
 /**
  * Valor com sinal a partir do tipo e do valor digitado (sempre positivo):

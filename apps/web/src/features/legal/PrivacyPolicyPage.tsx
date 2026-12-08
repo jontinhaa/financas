@@ -51,8 +51,12 @@ export function PrivacyPolicyPage() {
               hash.
             </li>
             <li>
-              Contas, categorias, lançamentos, orçamentos e regras de alerta que você cria ou
-              importa.
+              Contas, categorias, lançamentos, tags, orçamentos, regras de categoria e regras de
+              alerta que você cria ou importa. O arquivo do extrato é lido no seu aparelho: só os
+              lançamentos dele (data, valor e descrição) vão para o servidor. O arquivo em si, com
+              agência e número da conta, não sai do aparelho. A descrição pode trazer o nome de quem
+              te mandou ou recebeu um Pix: ela fica só na sua conta, para você reconhecer o
+              lançamento, e nunca vai para a IA.
             </li>
             <li>
               Um histórico de segurança (ex.: códigos gerados, dados exportados), para você

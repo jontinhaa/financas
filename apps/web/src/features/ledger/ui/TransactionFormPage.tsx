@@ -21,7 +21,9 @@ import { useLoad } from '../../../lib/useLoad.ts'
 import { useOnline } from '../../../lib/useOnline.ts'
 import { PATHS, transactionsPath } from '../../auth/domain/authStep.ts'
 import { buildCategoryTree, categoryLabel, selectableCategories } from '../domain/categoryTree.ts'
+import type { LedgerGateway } from '../data/ledgerGateway.ts'
 import type { LedgerErrorCode, LedgerResult } from '../domain/errors.ts'
+import { followUpOfEdit } from '../domain/reviewOnEdit.ts'
 import { transactionFormSchema } from '../domain/schemas.ts'
 import type { Transaction, TransactionInput } from '../domain/types.ts'
 import { useLedgerData, useLedgerGateway } from '../session/useLedger.ts'
@@ -29,6 +31,7 @@ import { ConfirmAction } from './ConfirmAction.tsx'
 import { KindToggle } from './KindToggle.tsx'
 import { LedgerError } from './LedgerError.tsx'
 import { LedgerGate } from './LedgerGate.tsx'
+import { TagPicker } from './TagPicker.tsx'
 import type { TransactionsFlash } from './TransactionsPage.tsx'
 
 export function NewTransactionPage() {
@@ -91,12 +94,18 @@ function NewTransaction() {
         <CardContent className="pt-6">
           <TransactionForm
             submitLabel="Lançar"
-            onSubmit={async (input) => {
+            onSubmit={async (input, tagIds) => {
               const result = await gateway.createTransaction(input)
-              if (result.ok) {
-                const state: TransactionsFlash = { flash: 'created' }
-                void navigate(transactionsPath(monthOf(input.occurredOn)), { state })
+              if (!result.ok) return result
+              // O lançamento já existe: se só as tags falharem, não dá para
+              // devolver erro (reenviar duplicaria). Avisa na lista.
+              let flash: TransactionsFlash['flash'] = 'created'
+              if (tagIds.length > 0) {
+                const tagged = await gateway.setTransactionTags(result.value.id, tagIds)
+                if (!tagged.ok) flash = 'created_without_tags'
               }
+              const state: TransactionsFlash = { flash }
+              void navigate(transactionsPath(monthOf(input.occurredOn)), { state })
               return result
             }}
           />
@@ -146,12 +155,16 @@ function EditTransaction() {
           <TransactionForm
             initial={transaction}
             submitLabel="Salvar"
-            onSubmit={async (input) => {
+            onSubmit={async (input, tagIds) => {
               const saved = await gateway.updateTransaction(transaction.id, input)
-              if (saved.ok) {
-                const state: TransactionsFlash = { flash: 'updated' }
-                void navigate(transactionsPath(monthOf(input.occurredOn)), { state })
+              if (!saved.ok) return saved
+              if (!sameIds(tagIds, transaction.tagIds)) {
+                const tagged = await gateway.setTransactionTags(transaction.id, tagIds)
+                if (!tagged.ok) return tagged
               }
+              await reviewOnEdit(gateway, transaction, input)
+              const state: TransactionsFlash = { flash: 'updated' }
+              void navigate(transactionsPath(monthOf(input.occurredOn)), { state })
               return saved
             }}
           />
@@ -179,6 +192,19 @@ function EditTransaction() {
   )
 }
 
+const sameIds = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((id) => b.includes(id))
+
+/**
+ * Editar um importado também revisa (pendente) ou corrige a regra (já
+ * revisado). Se isso falhar, a edição já valeu: só não aprende desta vez.
+ */
+async function reviewOnEdit(gateway: LedgerGateway, before: Transaction, after: TransactionInput) {
+  const followUp = followUpOfEdit(before, after)
+  if (followUp.kind === 'confirm') await gateway.confirmReview([followUp.confirmation])
+  if (followUp.kind === 'learn') await gateway.learnRules([followUp.lesson])
+}
+
 function TransactionForm({
   initial,
   submitLabel,
@@ -186,14 +212,15 @@ function TransactionForm({
 }: {
   initial?: Transaction
   submitLabel: string
-  onSubmit: (input: TransactionInput) => Promise<LedgerResult<unknown>>
+  onSubmit: (input: TransactionInput, tagIds: string[]) => Promise<LedgerResult<unknown>>
 }) {
   const { accounts, categories } = useLedgerData()
   const online = useOnline()
   const formRef = useRef<HTMLFormElement>(null)
+  const [tagIds, setTagIds] = useState<string[]>(initial?.tagIds ?? [])
   const form = useSubmitForm<typeof transactionFormSchema, LedgerErrorCode>(
     transactionFormSchema,
-    onSubmit,
+    (input) => onSubmit(input, tagIds),
     formRef,
   )
   const [kind, setKind] = useState<TransactionKind>(
@@ -298,6 +325,7 @@ function TransactionForm({
           </NativeSelect>
         )}
       </FormField>
+      <TagPicker value={tagIds} onChange={setTagIds} disabled={form.pending} />
       <div>
         <Button type="submit" disabled={form.pending || !online}>
           {form.pending ? 'Salvando…' : submitLabel}
