@@ -4,27 +4,62 @@
  *
  * Para cada pessoa com algum vigia ligado: lê o retrato (monitor_snapshot),
  * roda os vigias do core e grava os avisos (save_alerts, que ignora a chave
- * repetida). A falha de uma pessoa não derruba as outras. O log só conta:
- * nunca id, valor, descrição ou texto de aviso.
+ * repetida). Depois, entrega pelo Telegram os avisos com esse canal (fatia
+ * 7b): fora do horário de silêncio, num resumo só, e devolvendo para a fila
+ * se o envio falhar. A falha de uma pessoa não derruba as outras. O log só
+ * conta: nunca id, valor, descrição ou texto de aviso.
  */
 import {
+  alertPayloadSchema,
+  isQuietTime,
   localClock,
   monitorWindow,
+  renderTelegramDigest,
   runMonitors,
   toMonitorInput,
   type AlertDraft,
+  type DigestAlert,
+  type LocalClock,
 } from '../../../packages/core/src/monitors/index.ts'
 import { errorResponse, jsonResponse } from '../_shared/http.ts'
 import { sameSecret, usableSecret } from '../_shared/secret.ts'
+import { money } from '../telegram/format.ts'
 
 /** Avisos por chamada ao save_alerts (o banco recusa lote acima de 200). */
 export const SAVE_BATCH = 100
+
+export interface DeliveryTarget {
+  userId: string
+  chatId: number
+  /** "HH:MM", em Belém. */
+  quietStart: string
+  quietEnd: string
+}
+
+/** Avisos reivindicados para o Telegram, com os nomes que o texto cita. */
+export interface ClaimedAlerts {
+  alerts: { id: string; payload: unknown }[]
+  categories: Record<string, string>
+  accounts: Record<string, string>
+  transactions: Record<string, string>
+}
 
 export interface MonitorStore {
   listUsers(): Promise<string[]>
   loadSnapshot(userId: string, window: { from: string; until: string }): Promise<unknown>
   /** Devolve quantos avisos eram novos. */
   saveAlerts(userId: string, drafts: readonly AlertDraft[]): Promise<number>
+  /** Pessoas com chat vinculado e aviso para receber pelo Telegram. */
+  deliveryTargets(): Promise<DeliveryTarget[]>
+  /** Marca como enviados (no máximo 30) e devolve os avisos. */
+  claimTelegramAlerts(userId: string): Promise<ClaimedAlerts>
+  /** O envio falhou: os avisos voltam para a fila. */
+  releaseTelegramAlerts(userId: string, ids: readonly string[]): Promise<void>
+}
+
+/** Manda uma mensagem de texto para um chat. Nunca lança: falha vira false. */
+export interface TelegramNotifier {
+  send(chatId: number, text: string): Promise<boolean>
 }
 
 export interface MonitorsDeps {
@@ -34,6 +69,81 @@ export interface MonitorsDeps {
   openStore(): MonitorStore
   now(): Date
   log(message: string): void
+  /** Sem TELEGRAM_BOT_TOKEN, null: a entrega é pulada e o resto da rodada segue. */
+  notifier: TelegramNotifier | null
+}
+
+interface DeliveryCount {
+  sent: number
+  quiet: number
+  failed: number
+}
+
+/** O texto do aviso usa os nomes reivindicados junto; o que sumiu ganha um nome neutro. */
+function digestOf(claimed: ClaimedAlerts): { ids: string[]; text: string } {
+  const alerts: DigestAlert[] = []
+  const ids: string[] = []
+  for (const alert of claimed.alerts) {
+    const parsed = alertPayloadSchema.safeParse(alert.payload)
+    // Payload fora do formato não vai ao Telegram; o aviso continua no app.
+    if (!parsed.success) continue
+    alerts.push({ payload: parsed.data })
+    ids.push(alert.id)
+  }
+  const text = renderTelegramDigest(alerts, {
+    money,
+    categoryName: (id) => claimed.categories[id] ?? 'uma categoria',
+    accountName: (id) => claimed.accounts[id],
+    transactionLabel: (id) => claimed.transactions[id],
+  })
+  return { ids, text }
+}
+
+/**
+ * Manda o resumo dos avisos já reivindicados. Se qualquer coisa falhar depois
+ * do claim (texto, envio), os avisos voltam para a fila: aviso marcado como
+ * enviado sem ter saído se perderia. Devolve quantos foram, ou null se falhou.
+ */
+async function sendClaimed(
+  store: MonitorStore,
+  notifier: TelegramNotifier,
+  target: DeliveryTarget,
+  claimed: ClaimedAlerts,
+): Promise<number | null> {
+  let ids = claimed.alerts.map((alert) => alert.id)
+  try {
+    const digest = digestOf(claimed)
+    ids = digest.ids
+    if (digest.text === '') return 0
+    if (await notifier.send(target.chatId, digest.text)) return ids.length
+  } catch {
+    // Segue para a devolução abaixo.
+  }
+  await store.releaseTelegramAlerts(target.userId, ids)
+  return null
+}
+
+async function deliver(
+  store: MonitorStore,
+  notifier: TelegramNotifier,
+  clock: LocalClock,
+): Promise<DeliveryCount> {
+  const count: DeliveryCount = { sent: 0, quiet: 0, failed: 0 }
+  for (const target of await store.deliveryTargets()) {
+    try {
+      if (isQuietTime(clock.time, target.quietStart, target.quietEnd)) {
+        count.quiet += 1
+        continue
+      }
+      const claimed = await store.claimTelegramAlerts(target.userId)
+      const sent = await sendClaimed(store, notifier, target, claimed)
+      if (sent === null) count.failed += 1
+      else count.sent += sent
+    } catch {
+      count.failed += 1
+    }
+  }
+  return count
 }
 
 export function createMonitorsHandler(deps: MonitorsDeps) {
@@ -74,7 +184,25 @@ export function createMonitorsHandler(deps: MonitorsDeps) {
       deps.log(
         `monitors: ${String(users.length)} pessoas, ${String(created)} avisos novos, ${String(failed)} falhas`,
       )
-      return jsonResponse(200, { ok: true, users: users.length, created, failed }, noCors)
+
+      let delivery: DeliveryCount = { sent: 0, quiet: 0, failed: 0 }
+      if (deps.notifier === null) {
+        deps.log('monitors: TELEGRAM_BOT_TOKEN ausente, entrega pelo Telegram pulada')
+      } else {
+        try {
+          delivery = await deliver(store, deps.notifier, clock)
+        } catch {
+          delivery = { ...delivery, failed: delivery.failed + 1 }
+        }
+        deps.log(
+          `monitors: telegram ${String(delivery.sent)} avisos enviados, ${String(delivery.quiet)} em silêncio, ${String(delivery.failed)} falhas`,
+        )
+      }
+      return jsonResponse(
+        200,
+        { ok: true, users: users.length, created, failed, telegram: delivery },
+        noCors,
+      )
     } catch {
       deps.log('monitors: falha interna')
       return errorResponse('internal', noCors)

@@ -35,14 +35,14 @@ export type Database = {
                   ]
                 },"alerts": {
                   Row: {
-                    "created_at": string,"dedupe_key": string,"dismissed_at": string | null,"id": string,"monitor_key": string,"payload": NonNullable<Json>,"persona": string,"read_at": string | null,"rule_id": string,"user_id": string
+                    "created_at": string,"dedupe_key": string,"dismissed_at": string | null,"id": string,"monitor_key": string,"payload": NonNullable<Json>,"persona": string,"read_at": string | null,"rule_id": string,"telegram_sent_at": string | null,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"dedupe_key": string,"dismissed_at"?: string | null,"id"?: string,"monitor_key": string,"payload": NonNullable<Json>,"persona": string,"read_at"?: string | null,"rule_id": string,"user_id": string
+                    "created_at"?: string,"dedupe_key": string,"dismissed_at"?: string | null,"id"?: string,"monitor_key": string,"payload": NonNullable<Json>,"persona": string,"read_at"?: string | null,"rule_id": string,"telegram_sent_at"?: string | null,"user_id": string
                   }
                   Update: {
-                    "created_at"?: string,"dedupe_key"?: string,"dismissed_at"?: string | null,"id"?: string,"monitor_key"?: string,"payload"?: NonNullable<Json>,"persona"?: string,"read_at"?: string | null,"rule_id"?: string,"user_id"?: string
+                    "created_at"?: string,"dedupe_key"?: string,"dismissed_at"?: string | null,"id"?: string,"monitor_key"?: string,"payload"?: NonNullable<Json>,"persona"?: string,"read_at"?: string | null,"rule_id"?: string,"telegram_sent_at"?: string | null,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -231,14 +231,14 @@ isOneToOne: false
                   ]
                 },"telegram_links": {
                   Row: {
-                    "chat_id": number | null,"code_expires_at": string | null,"code_hash": string | null,"created_at": string,"last_account_id": string | null,"linked_at": string | null,"updated_at": string,"user_id": string
+                    "chat_id": number | null,"code_expires_at": string | null,"code_hash": string | null,"created_at": string,"last_account_id": string | null,"linked_at": string | null,"quiet_end": string,"quiet_start": string,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "chat_id"?: number | null,"code_expires_at"?: string | null,"code_hash"?: string | null,"created_at"?: string,"last_account_id"?: string | null,"linked_at"?: string | null,"updated_at"?: string,"user_id": string
+                    "chat_id"?: number | null,"code_expires_at"?: string | null,"code_hash"?: string | null,"created_at"?: string,"last_account_id"?: string | null,"linked_at"?: string | null,"quiet_end"?: string,"quiet_start"?: string,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "chat_id"?: number | null,"code_expires_at"?: string | null,"code_hash"?: string | null,"created_at"?: string,"last_account_id"?: string | null,"linked_at"?: string | null,"updated_at"?: string,"user_id"?: string
+                    "chat_id"?: number | null,"code_expires_at"?: string | null,"code_hash"?: string | null,"created_at"?: string,"last_account_id"?: string | null,"linked_at"?: string | null,"quiet_end"?: string,"quiet_start"?: string,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -334,6 +334,9 @@ isOneToOne: false
 "bot_undo_entry":
 { Args: { "p_transaction_id": string,"p_user_id": string }; Returns: string
                            },
+"claim_telegram_alerts":
+{ Args: { "p_user_id": string }; Returns: Json
+                           },
 "confirm_recovery_codes":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
@@ -387,6 +390,9 @@ isOneToOne: false
 "release_recovery_code":
 { Args: { "p_code_id": string,"p_user_id": string }; Returns: undefined
                            },
+"release_telegram_alerts":
+{ Args: { "p_ids": (string)[],"p_user_id": string }; Returns: number
+                           },
 "save_alerts":
 { Args: { "p_alerts": Json,"p_user_id": string }; Returns: number
                            },
@@ -398,6 +404,9 @@ isOneToOne: false
                            },
 "telegram_claim_update":
 { Args: { "p_update_id": number }; Returns: boolean
+                           },
+"telegram_delivery_targets":
+{ Args: Record<PropertyKey, never>; Returns: Json
                            },
 "telegram_link_chat":
 { Args: { "p_chat_id": number,"p_token": string }; Returns: string

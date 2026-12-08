@@ -2,7 +2,7 @@
  * Vínculo com o Telegram nos Ajustes (ADR 0018): gerar o link de uso único,
  * abrir no Telegram e desvincular com confirmação.
  */
-import { screen, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { PATHS } from '../features/auth/domain/authStep.ts'
@@ -10,6 +10,12 @@ import { FakeLedgerGateway } from '../test/fakeLedgerGateway.ts'
 import { renderSignedIn } from '../test/renderApp.tsx'
 
 const LOAD = { timeout: 3000 }
+const LINKED = {
+  state: 'linked' as const,
+  linkedAt: '2026-12-08T18:00:00Z',
+  quietStart: '22:00',
+  quietEnd: '07:00',
+}
 
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -44,7 +50,7 @@ describe('Telegram nos Ajustes', () => {
     })
 
     // A pessoa vinculou no Telegram e volta para a tela.
-    ledger.telegram = { state: 'linked', linkedAt: '2026-12-08T18:00:00Z' }
+    ledger.telegram = LINKED
     await user.click(section.getByRole('button', { name: 'Já vinculei' }))
     expect(await section.findByText(/Vinculado desde/, {}, LOAD)).toBeInTheDocument()
 
@@ -60,7 +66,7 @@ describe('Telegram nos Ajustes', () => {
   it('desvincula só depois de confirmar', async () => {
     vi.stubEnv('VITE_TELEGRAM_BOT_USERNAME', 'financas_teste_bot')
     const ledger = new FakeLedgerGateway()
-    ledger.telegram = { state: 'linked', linkedAt: '2026-12-08T18:00:00Z' }
+    ledger.telegram = LINKED
     const { user } = renderSignedIn(PATHS.settings, ledger)
 
     const section = within(await screen.findByRole('region', { name: 'Telegram' }, LOAD))
@@ -97,5 +103,51 @@ describe('Telegram nos Ajustes', () => {
       await section.findByText('O bot do Telegram não está configurado nesta instância.', {}, LOAD),
     ).toBeInTheDocument()
     expect(section.queryByRole('button', { name: 'Vincular o Telegram' })).toBeNull()
+  })
+
+  it('com o Telegram vinculado, ajusta o horário de silêncio', async () => {
+    vi.stubEnv('VITE_TELEGRAM_BOT_USERNAME', 'financas_teste_bot')
+    const ledger = new FakeLedgerGateway()
+    ledger.telegram = LINKED
+    const { user } = renderSignedIn(PATHS.settings, ledger)
+
+    const section = within(await screen.findByRole('region', { name: 'Telegram' }, LOAD))
+    const start = await section.findByLabelText('Das', {}, LOAD)
+    expect(start).toHaveValue('22:00')
+    expect(section.getByLabelText('Até')).toHaveValue('07:00')
+    const save = section.getByRole('button', { name: 'Salvar horário' })
+    expect(save).toBeDisabled()
+
+    fireEvent.change(start, { target: { value: '23:30' } })
+    await user.click(save)
+    expect(await section.findByText('Horário salvo.', {}, LOAD)).toBeInTheDocument()
+    expect(ledger.telegram).toMatchObject({ quietStart: '23:30', quietEnd: '07:00' })
+  })
+})
+
+describe('Vigias no Telegram', () => {
+  it('sem vínculo, a caixa do Telegram fica desabilitada, com a dica', async () => {
+    const ledger = new FakeLedgerGateway()
+    renderSignedIn(PATHS.settings, ledger)
+    const section = within(await screen.findByRole('region', { name: 'Vigias' }, LOAD))
+    const boxes = await section.findAllByRole('checkbox', { name: 'Também no Telegram' }, LOAD)
+    expect(boxes).toHaveLength(5)
+    for (const box of boxes) expect(box).toBeDisabled()
+    expect(section.getByText(/vincule o bot na seção Telegram/)).toBeInTheDocument()
+  })
+
+  it('vinculado, cada vigia escolhe se também avisa no Telegram', async () => {
+    const ledger = new FakeLedgerGateway()
+    ledger.telegram = LINKED
+    const { user } = renderSignedIn(PATHS.settings, ledger)
+    const section = within(await screen.findByRole('region', { name: 'Vigias' }, LOAD))
+    const [coruja] = await section.findAllByRole('checkbox', { name: 'Também no Telegram' }, LOAD)
+    if (coruja === undefined) throw new Error('sem a caixa da Coruja')
+    expect(coruja).toBeChecked()
+    await user.click(coruja)
+    await vi.waitFor(() => {
+      expect(ledger.monitors.find((m) => m.monitorKey === 'duplicate_charge')?.channel).toBe('app')
+    })
+    expect(section.queryByText(/vincule o bot na seção Telegram/)).toBeNull()
   })
 })

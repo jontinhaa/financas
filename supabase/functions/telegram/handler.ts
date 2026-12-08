@@ -21,6 +21,7 @@ import { sumCents } from '../../../packages/core/src/money.ts'
 import { toLocalDate, type LocalDate } from '../../../packages/core/src/time.ts'
 import { errorResponse, jsonResponse, readJson } from '../_shared/http.ts'
 import { sameSecret, usableSecret } from '../_shared/secret.ts'
+import type { TelegramApi } from '../_shared/telegramApi.ts'
 import { decodeCallback, type Callback } from './callback.ts'
 import {
   balancesText,
@@ -47,10 +48,7 @@ import { updateSchema, type TelegramCallbackQuery, type TelegramMessage } from '
 /** Corpo máximo aceito (o texto de uma mensagem vai até 4096 caracteres). */
 export const MAX_UPDATE_BYTES = 65_536
 
-export interface TelegramApi {
-  /** Chama um método da Bot API. Nunca lança: falha vira false e log. */
-  call(method: string, params: Record<string, unknown>): Promise<boolean>
-}
+export type { TelegramApi } from '../_shared/telegramApi.ts'
 
 export interface TelegramDeps {
   /** TELEGRAM_WEBHOOK_SECRET; sem ele, nada roda. */

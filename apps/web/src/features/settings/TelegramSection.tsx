@@ -7,6 +7,7 @@ import { useLoad } from '../../lib/useLoad.ts'
 import { CopyButton } from '../auth/ui/CopyButton.tsx'
 import { LEDGER_ERROR_MESSAGES, type LedgerErrorCode } from '../ledger/domain/errors.ts'
 import { useLedgerGateway } from '../ledger/session/useLedger.ts'
+import { QuietHoursForm } from './QuietHoursForm.tsx'
 import { SettingsSection } from './SettingsSection.tsx'
 
 /**
@@ -61,6 +62,11 @@ export function TelegramSection({
             Vinculado desde {formatDateTime(result.value.linkedAt)}. Manda /ajuda no bot para ver o
             que ele faz.
           </p>
+          <QuietHoursForm
+            start={result.value.quietStart}
+            end={result.value.quietEnd}
+            onSaved={reload}
+          />
           {confirmUnlink ? (
             <div className="flex flex-col gap-3">
               <p className="text-sm">

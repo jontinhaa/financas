@@ -109,7 +109,28 @@ export interface RenderedAlert {
   action: AlertAction
 }
 
-export function renderAlert(payload: AlertPayload, ctx: RenderContext): RenderedAlert {
+export interface RenderOptions {
+  /**
+   * false = sem o emoji do personagem no fim do texto. O resumo do Telegram
+   * junta vários avisos numa mensagem e continua com no máximo um emoji.
+   */
+  emoji?: boolean
+}
+
+export function renderAlert(
+  payload: AlertPayload,
+  ctx: RenderContext,
+  options: RenderOptions = {},
+): RenderedAlert {
+  const rendered = renderWithEmoji(payload, ctx)
+  const suffix = ` ${rendered.persona.emoji}`
+  if (options.emoji === false && rendered.body.endsWith(suffix)) {
+    return { ...rendered, body: rendered.body.slice(0, -suffix.length) }
+  }
+  return rendered
+}
+
+function renderWithEmoji(payload: AlertPayload, ctx: RenderContext): RenderedAlert {
   const { money, categoryName } = ctx
   const delta = (d: CategoryDelta) => sumCents([d.currentCents, -d.averageCents])
 
