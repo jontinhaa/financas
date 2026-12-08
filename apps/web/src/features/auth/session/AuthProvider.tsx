@@ -88,8 +88,10 @@ export function AuthProvider({ gateway, children }: { gateway: AuthGateway; chil
         // servidor continua com 0 códigos e o app gera outro lote na volta.
         const result = await gateway.confirmRecoveryCodes()
         if (!result.ok) return result
-        setPendingRecoveryCodes(null)
+        // Primeiro a sessão (que tira a pessoa desta tela), depois os códigos:
+        // na ordem inversa, a tela ficaria um instante sem lote e geraria outro.
         await refresh()
+        setPendingRecoveryCodes(null)
         return ok(undefined)
       },
       startPasswordRecovery: () => {

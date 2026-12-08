@@ -57,6 +57,10 @@ export class FakeAuthGateway implements AuthGateway {
   failNextRegenerate = false
   /** A próxima exclusão de conta pede confirmação do TOTP de novo. */
   requireReauthOnDelete = false
+  /** Atraso do loadSession, como a rede real: abre espaço para corridas entre telas. */
+  loadDelayMs = 0
+  /** Quantos lotes de códigos de recuperação foram gerados. */
+  regenerateCalls = 0
   consents: { version: string; granted: boolean }[] = []
   private listeners = new Set<(change: AuthChange) => void>()
 
@@ -84,7 +88,12 @@ export class FakeAuthGateway implements AuthGateway {
     for (const listener of this.listeners) listener(change)
   }
 
-  loadSession = (): Promise<SessionData> => {
+  loadSession = async (): Promise<SessionData> => {
+    if (this.loadDelayMs > 0) await new Promise((r) => setTimeout(r, this.loadDelayMs))
+    return this.readSession()
+  }
+
+  private readSession = (): Promise<SessionData> => {
     const user = this.user()
     if (this.current === null || user === undefined) {
       return Promise.resolve({
@@ -240,6 +249,7 @@ export class FakeAuthGateway implements AuthGateway {
       this.failNextRegenerate = false
       return Promise.resolve(fail('rate_limited'))
     }
+    this.regenerateCalls += 1
     user.recoveryCodes = [...CODES]
     user.codesConfirmed = false
     return Promise.resolve(ok([...CODES]))
