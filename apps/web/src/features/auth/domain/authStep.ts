@@ -66,7 +66,22 @@ export const PATHS = {
   acceptPolicy: '/aceitar-politica',
   home: '/',
   settings: '/configuracoes',
+  transactions: '/lancamentos',
+  newTransaction: '/lancamentos/novo',
+  transaction: '/lancamentos/:id',
+  accounts: '/contas',
+  categories: '/categorias',
 } as const
+
+/** Lista de lançamentos de um mês ("AAAA-MM"). */
+export function transactionsPath(month: string): string {
+  return `${PATHS.transactions}?mes=${encodeURIComponent(month)}`
+}
+
+/** Caminho da tela de edição de um lançamento. */
+export function transactionPath(id: string): string {
+  return PATHS.transaction.replace(':id', encodeURIComponent(id))
+}
 
 /** Abertas em qualquer passo: o link do e-mail e a política de privacidade. */
 const ALWAYS_OPEN: readonly string[] = [PATHS.confirm, PATHS.privacy]
@@ -78,7 +93,30 @@ const ALLOWED: Record<Exclude<AuthStep, 'loading' | 'error'>, readonly string[]>
   reset_password: [PATHS.resetPassword],
   save_recovery_codes: [PATHS.recoveryCodes],
   accept_policy: [PATHS.acceptPolicy],
-  ready: [PATHS.home, PATHS.settings],
+  ready: [
+    PATHS.home,
+    PATHS.settings,
+    PATHS.transactions,
+    PATHS.newTransaction,
+    PATHS.transaction,
+    PATHS.accounts,
+    PATHS.categories,
+  ],
+}
+
+/** Casa um caminho com um padrão em que `:nome` vale qualquer segmento não vazio. */
+export function matchesPath(pattern: string, pathname: string): boolean {
+  const want = pattern.split('/')
+  const got = pathname.split('/')
+  if (want.length !== got.length) return false
+  return want.every((segment, i) => {
+    const actual = got[i] ?? ''
+    return segment.startsWith(':') ? actual !== '' : segment === actual
+  })
+}
+
+function isAllowed(allowed: readonly string[], pathname: string): boolean {
+  return allowed.some((pattern) => matchesPath(pattern, pathname))
 }
 
 export function isAlwaysOpen(pathname: string): boolean {
@@ -88,11 +126,24 @@ export function isAlwaysOpen(pathname: string): boolean {
 /**
  * Para onde levar a pessoa, ou null se ela pode ficar onde está.
  * A primeira rota da lista de cada passo é o destino padrão.
+ * `recoveryCodesReturnTo`: quem gerou códigos novos a partir de outra tela
+ * (Ajustes) volta para ela ao sair da tela dos códigos, e não para o Início.
  */
-export function redirectFor(step: AuthStep, pathname: string): string | null {
+export function redirectFor(
+  step: AuthStep,
+  pathname: string,
+  recoveryCodesReturnTo: string | null = null,
+): string | null {
   // Carregando ou com erro: a pessoa fica onde está (o StepGate mostra o aviso).
   if (step === 'loading' || step === 'error' || ALWAYS_OPEN.includes(pathname)) return null
   const allowed = ALLOWED[step]
-  if (allowed.includes(pathname)) return null
+  if (isAllowed(allowed, pathname)) return null
+  if (
+    pathname === PATHS.recoveryCodes &&
+    recoveryCodesReturnTo !== null &&
+    isAllowed(allowed, recoveryCodesReturnTo)
+  ) {
+    return recoveryCodesReturnTo
+  }
   return allowed[0] ?? PATHS.signIn
 }

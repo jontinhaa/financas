@@ -7,11 +7,10 @@
  */
 import { z } from 'zod'
 
+import { ACCOUNT_KINDS } from '../ledger/kinds.ts'
 import { isCents } from '../money.ts'
 
 const centsSchema = z.number().refine(isCents, 'precisa ser um inteiro em centavos')
-
-export const ACCOUNT_KINDS = ['checking', 'savings', 'credit_card', 'cash', 'wallet'] as const
 
 export const alertRuleFilterSchema = z
   .strictObject({

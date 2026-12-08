@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { deriveAuthStep, PATHS, redirectFor, type AuthSnapshot } from './authStep.ts'
+import {
+  deriveAuthStep,
+  matchesPath,
+  PATHS,
+  redirectFor,
+  transactionPath,
+  transactionsPath,
+  type AuthSnapshot,
+} from './authStep.ts'
 
 const ready: AuthSnapshot = {
   status: 'signed_in',
@@ -93,5 +101,47 @@ describe('redirectFor', () => {
     expect(redirectFor('signed_out', PATHS.confirm)).toBeNull()
     expect(redirectFor('ready', PATHS.privacy)).toBeNull()
     expect(redirectFor('enroll_mfa', PATHS.privacy)).toBeNull()
+  })
+})
+
+describe('telas do app (passo ready)', () => {
+  it('abre as telas novas, inclusive a edição de um lançamento', () => {
+    expect(redirectFor('ready', PATHS.transactions)).toBeNull()
+    expect(redirectFor('ready', PATHS.newTransaction)).toBeNull()
+    expect(redirectFor('ready', transactionPath('abc'))).toBeNull()
+    expect(redirectFor('ready', PATHS.accounts)).toBeNull()
+    expect(redirectFor('ready', PATHS.categories)).toBeNull()
+  })
+
+  it('o padrão com :id casa um segmento só, não vazio', () => {
+    expect(matchesPath(PATHS.transaction, '/lancamentos/123')).toBe(true)
+    expect(matchesPath(PATHS.transaction, '/lancamentos/')).toBe(false)
+    expect(matchesPath(PATHS.transaction, '/lancamentos/1/2')).toBe(false)
+    expect(redirectFor('ready', '/lancamentos/1/2')).toBe(PATHS.home)
+  })
+
+  it('quem não terminou o login não vê as telas novas', () => {
+    expect(redirectFor('challenge_mfa', transactionPath('abc'))).toBe(PATHS.challenge)
+    expect(redirectFor('signed_out', PATHS.accounts)).toBe(PATHS.signIn)
+  })
+
+  it('monta os caminhos com o parâmetro escapado', () => {
+    expect(transactionPath('a/b')).toBe('/lancamentos/a%2Fb')
+    expect(transactionsPath('2026-12')).toBe('/lancamentos?mes=2026-12')
+  })
+})
+
+describe('volta depois dos códigos de recuperação', () => {
+  it('quem gerou nos Ajustes volta para elas', () => {
+    expect(redirectFor('ready', PATHS.recoveryCodes, PATHS.settings)).toBe(PATHS.settings)
+  })
+
+  it('sem destino, ou com destino fora do passo, vai para o Início', () => {
+    expect(redirectFor('ready', PATHS.recoveryCodes)).toBe(PATHS.home)
+    expect(redirectFor('ready', PATHS.recoveryCodes, PATHS.signIn)).toBe(PATHS.home)
+  })
+
+  it('o destino só vale saindo da tela dos códigos', () => {
+    expect(redirectFor('ready', PATHS.signIn, PATHS.settings)).toBe(PATHS.home)
   })
 })

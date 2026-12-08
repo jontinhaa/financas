@@ -1,47 +1,100 @@
 import type { RouteObject } from 'react-router'
 
 import { PATHS } from '../features/auth/domain/authStep.ts'
-import { AcceptPolicyPage } from '../features/auth/ui/AcceptPolicyPage.tsx'
-import { ChallengeMfaPage } from '../features/auth/ui/ChallengeMfaPage.tsx'
-import { CheckEmailPage } from '../features/auth/ui/CheckEmailPage.tsx'
-import { ConfirmPage } from '../features/auth/ui/ConfirmPage.tsx'
-import { EnrollMfaPage } from '../features/auth/ui/EnrollMfaPage.tsx'
-import { ForgotPasswordPage } from '../features/auth/ui/ForgotPasswordPage.tsx'
-import { RecoveryCodesPage } from '../features/auth/ui/RecoveryCodesPage.tsx'
-import { ResetPasswordPage } from '../features/auth/ui/ResetPasswordPage.tsx'
-import { SignInPage } from '../features/auth/ui/SignInPage.tsx'
-import { SignUpPage } from '../features/auth/ui/SignUpPage.tsx'
-import { UseRecoveryCodePage } from '../features/auth/ui/UseRecoveryCodePage.tsx'
 import { AppShell } from './AppShell.tsx'
+import { FullPageLoading } from './FullPageLoading.tsx'
+import { RouteError } from './RouteError.tsx'
 import { StepGate } from './StepGate.tsx'
 
 /**
- * Telas logadas e a política carregam sob demanda (lazy): quem só vai entrar
- * não baixa o código delas.
+ * Toda tela carrega sob demanda (lazy): quem já está logado não baixa o
+ * código do login, e quem vai entrar não baixa o das telas logadas. Isso
+ * também tira o Zod (só usado nos formulários) da carga inicial (ADR 0013).
  * Todas as rotas ficam sob o StepGate, que decide o que cada passo da
  * autenticação pode ver. Rota desconhecida cai no "*" e o guard redireciona.
+ * Enquanto a primeira tela chega, vale o HydrateFallback; se uma tela quebrar,
+ * o RouteError (em vez da tela branca).
  */
 export const routes: RouteObject[] = [
   {
     element: <StepGate />,
+    HydrateFallback: FullPageLoading,
+    errorElement: <RouteError />,
     children: [
-      { path: PATHS.signIn, element: <SignInPage /> },
-      { path: PATHS.signUp, element: <SignUpPage /> },
-      { path: PATHS.checkEmail, element: <CheckEmailPage /> },
-      { path: PATHS.forgotPassword, element: <ForgotPasswordPage /> },
-      { path: PATHS.confirm, element: <ConfirmPage /> },
+      {
+        path: PATHS.signIn,
+        lazy: async () => ({
+          Component: (await import('../features/auth/ui/SignInPage.tsx')).SignInPage,
+        }),
+      },
+      {
+        path: PATHS.signUp,
+        lazy: async () => ({
+          Component: (await import('../features/auth/ui/SignUpPage.tsx')).SignUpPage,
+        }),
+      },
+      {
+        path: PATHS.checkEmail,
+        lazy: async () => ({
+          Component: (await import('../features/auth/ui/CheckEmailPage.tsx')).CheckEmailPage,
+        }),
+      },
+      {
+        path: PATHS.forgotPassword,
+        lazy: async () => ({
+          Component: (await import('../features/auth/ui/ForgotPasswordPage.tsx'))
+            .ForgotPasswordPage,
+        }),
+      },
+      {
+        path: PATHS.confirm,
+        lazy: async () => ({
+          Component: (await import('../features/auth/ui/ConfirmPage.tsx')).ConfirmPage,
+        }),
+      },
       {
         path: PATHS.privacy,
         lazy: async () => ({
           Component: (await import('../features/legal/PrivacyPolicyPage.tsx')).PrivacyPolicyPage,
         }),
       },
-      { path: PATHS.challenge, element: <ChallengeMfaPage /> },
-      { path: PATHS.useRecoveryCode, element: <UseRecoveryCodePage /> },
-      { path: PATHS.enroll, element: <EnrollMfaPage /> },
-      { path: PATHS.recoveryCodes, element: <RecoveryCodesPage /> },
-      { path: PATHS.resetPassword, element: <ResetPasswordPage /> },
-      { path: PATHS.acceptPolicy, element: <AcceptPolicyPage /> },
+      {
+        path: PATHS.challenge,
+        lazy: async () => ({
+          Component: (await import('../features/auth/ui/ChallengeMfaPage.tsx')).ChallengeMfaPage,
+        }),
+      },
+      {
+        path: PATHS.useRecoveryCode,
+        lazy: async () => ({
+          Component: (await import('../features/auth/ui/UseRecoveryCodePage.tsx'))
+            .UseRecoveryCodePage,
+        }),
+      },
+      {
+        path: PATHS.enroll,
+        lazy: async () => ({
+          Component: (await import('../features/auth/ui/EnrollMfaPage.tsx')).EnrollMfaPage,
+        }),
+      },
+      {
+        path: PATHS.recoveryCodes,
+        lazy: async () => ({
+          Component: (await import('../features/auth/ui/RecoveryCodesPage.tsx')).RecoveryCodesPage,
+        }),
+      },
+      {
+        path: PATHS.resetPassword,
+        lazy: async () => ({
+          Component: (await import('../features/auth/ui/ResetPasswordPage.tsx')).ResetPasswordPage,
+        }),
+      },
+      {
+        path: PATHS.acceptPolicy,
+        lazy: async () => ({
+          Component: (await import('../features/auth/ui/AcceptPolicyPage.tsx')).AcceptPolicyPage,
+        }),
+      },
       {
         element: <AppShell />,
         children: [
@@ -55,6 +108,39 @@ export const routes: RouteObject[] = [
             path: PATHS.settings,
             lazy: async () => ({
               Component: (await import('../features/settings/SettingsPage.tsx')).SettingsPage,
+            }),
+          },
+          {
+            path: PATHS.transactions,
+            lazy: async () => ({
+              Component: (await import('../features/ledger/ui/TransactionsPage.tsx'))
+                .TransactionsPage,
+            }),
+          },
+          {
+            path: PATHS.newTransaction,
+            lazy: async () => ({
+              Component: (await import('../features/ledger/ui/TransactionFormPage.tsx'))
+                .NewTransactionPage,
+            }),
+          },
+          {
+            path: PATHS.transaction,
+            lazy: async () => ({
+              Component: (await import('../features/ledger/ui/TransactionFormPage.tsx'))
+                .EditTransactionPage,
+            }),
+          },
+          {
+            path: PATHS.accounts,
+            lazy: async () => ({
+              Component: (await import('../features/ledger/ui/AccountsPage.tsx')).AccountsPage,
+            }),
+          },
+          {
+            path: PATHS.categories,
+            lazy: async () => ({
+              Component: (await import('../features/ledger/ui/CategoriesPage.tsx')).CategoriesPage,
             }),
           },
         ],

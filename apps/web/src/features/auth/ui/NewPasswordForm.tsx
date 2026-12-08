@@ -9,7 +9,7 @@ import { newPasswordSchema } from '../domain/schemas.ts'
 import { FormError } from './FormError.tsx'
 import { formValues, useAuthForm } from './useAuthForm.ts'
 
-/** Senha nova + confirmação, usado na recuperação e em Configurações. */
+/** Senha nova + confirmação, usado na recuperação e em Ajustes. */
 export function NewPasswordForm({
   submitLabel,
   onSubmit,

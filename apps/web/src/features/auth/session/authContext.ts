@@ -12,9 +12,12 @@ export interface AuthContextValue {
   session: SessionData | null
   step: AuthStep
   pendingRecoveryCodes: readonly string[] | null
+  /** Tela para onde voltar depois de guardar os códigos (null = Início). */
+  recoveryCodesReturnTo: string | null
   notice: SignOutNotice | null
   refresh: () => Promise<void>
-  showRecoveryCodes: (codes: readonly string[]) => void
+  /** Mostra um lote novo. `returnTo`: tela para onde voltar depois do "Guardei". */
+  showRecoveryCodes: (codes: readonly string[], returnTo?: string) => void
   /** Confirma no servidor que a pessoa guardou o lote e segue o fluxo. */
   finishRecoveryCodes: () => Promise<Result<void>>
   startPasswordRecovery: () => void

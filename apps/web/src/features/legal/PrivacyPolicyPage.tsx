@@ -140,9 +140,9 @@ export function PrivacyPolicyPage() {
         <section className="flex flex-col gap-2">
           <h2>Seus direitos (art. 18 da LGPD)</h2>
           <ul>
-            <li>Acesso e portabilidade: em Configurações, “Exportar dados” baixa tudo em JSON.</li>
+            <li>Acesso e portabilidade: em Ajustes, “Exportar dados” baixa tudo em JSON.</li>
             <li>Correção: edite os dados direto no app.</li>
-            <li>Exclusão: em Configurações, “Excluir conta” apaga tudo.</li>
+            <li>Exclusão: em Ajustes, “Excluir conta” apaga tudo.</li>
             <li>Informação, revogação e qualquer outro pedido: use o contato acima.</li>
           </ul>
         </section>

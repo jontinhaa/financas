@@ -7,14 +7,14 @@ export type Database = {
           Tables: {
             "accounts": {
                   Row: {
-                    "archived_at": string | null,"created_at": string,"id": string,"kind": string,"name": string,"updated_at": string,"user_id": string
+                    "archived_at": string | null,"created_at": string,"id": string,"kind": string,"name": string,"opening_balance_cents": number,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "archived_at"?: string | null,"created_at"?: string,"id"?: string,"kind": string,"name": string,"updated_at"?: string,"user_id"?: string
+                    "archived_at"?: string | null,"created_at"?: string,"id"?: string,"kind": string,"name": string,"opening_balance_cents"?: number,"updated_at"?: string,"user_id"?: string
                   }
                   Update: {
-                    "archived_at"?: string | null,"created_at"?: string,"id"?: string,"kind"?: string,"name"?: string,"updated_at"?: string,"user_id"?: string
+                    "archived_at"?: string | null,"created_at"?: string,"id"?: string,"kind"?: string,"name"?: string,"opening_balance_cents"?: number,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     

@@ -71,7 +71,7 @@ describe('entrar', () => {
     await user.type(screen.getByLabelText('Código do app autenticador'), VALID_TOTP)
     await user.click(screen.getByRole('button', { name: 'Confirmar' }))
 
-    await screen.findByRole('heading', { name: 'Tudo pronto por aqui' })
+    await heading('Início')
     expect(router.state.location.pathname).toBe(PATHS.home)
   })
 })
@@ -106,7 +106,7 @@ describe('primeiro acesso', () => {
     await user.click(screen.getByLabelText('Li e aceito a política de privacidade.'))
     await user.click(screen.getByRole('button', { name: 'Continuar' }))
 
-    await screen.findByRole('heading', { name: 'Tudo pronto por aqui' })
+    await heading('Início')
     expect(gateway.consents).toEqual([{ version: PRIVACY_POLICY_VERSION, granted: true }])
   })
 
@@ -145,7 +145,7 @@ describe('primeiro acesso', () => {
     const { user } = renderApp(PATHS.home, gateway)
 
     await heading('Guarde seus códigos de recuperação')
-    expect(await screen.findByRole('alert')).toHaveTextContent('Muitas tentativas')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Dá para gerar de novo às')
     expect(screen.getByRole('button', { name: 'Sair' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Tentar de novo' }))
     expect(await screen.findAllByText(/^ABCD-EFGH-JK\d\d$/)).toHaveLength(10)
@@ -160,7 +160,7 @@ describe('primeiro acesso', () => {
 
     await heading('Sem resposta do servidor')
     await user.click(screen.getByRole('button', { name: 'Tentar de novo' }))
-    await screen.findByRole('heading', { name: 'Tudo pronto por aqui' })
+    await heading('Início')
   })
 
   it('política nova: pede o aceite de novo', async () => {
@@ -175,7 +175,7 @@ describe('primeiro acesso', () => {
     await user.click(screen.getByLabelText('Li e aceito a política de privacidade.'))
     await user.click(button)
 
-    await screen.findByRole('heading', { name: 'Tudo pronto por aqui' })
+    await heading('Início')
   })
 })
 
@@ -255,7 +255,7 @@ describe('links de e-mail', () => {
     await user.type(screen.getByLabelText('Repita a senha nova'), 'Outra-Senha-2026')
     await user.click(screen.getByRole('button', { name: 'Salvar senha nova' }))
 
-    await screen.findByRole('heading', { name: 'Tudo pronto por aqui' })
+    await heading('Início')
     expect(gateway.users.get('ana@exemplo.test')?.password).toBe('Outra-Senha-2026')
   })
 })
@@ -293,7 +293,7 @@ describe('configurações', () => {
     gateway.requireReauthOnDelete = true
     const { user } = renderApp(PATHS.settings, gateway)
 
-    await heading('Configurações')
+    await heading('Ajustes')
     await user.type(
       screen.getByLabelText('Digite o e-mail da conta para confirmar'),
       'ana@exemplo.test',
@@ -308,13 +308,29 @@ describe('configurações', () => {
     expect(gateway.users.has('ana@exemplo.test')).toBe(false)
   })
 
+  it('gerar códigos novos aqui volta para os Ajustes depois do "Guardei"', async () => {
+    const gateway = new FakeAuthGateway()
+    gateway.addUser()
+    gateway.current = { email: 'ana@exemplo.test', level: 'aal2' }
+    const { user, router } = renderApp(PATHS.settings, gateway)
+
+    await heading('Ajustes')
+    await user.click(screen.getByRole('button', { name: 'Gerar novos códigos' }))
+    await heading('Guarde seus códigos de recuperação')
+    await user.click(screen.getByLabelText('Guardei os códigos num lugar seguro.'))
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+
+    await heading('Ajustes')
+    expect(router.state.location.pathname).toBe(PATHS.settings)
+  })
+
   it('sair de todos os aparelhos volta para Entrar com aviso', async () => {
     const gateway = new FakeAuthGateway()
     gateway.addUser()
     gateway.current = { email: 'ana@exemplo.test', level: 'aal2' }
     const { user } = renderApp(PATHS.settings, gateway)
 
-    await heading('Configurações')
+    await heading('Ajustes')
     await user.click(screen.getByRole('button', { name: 'Sair de todos os aparelhos' }))
 
     await heading('Entrar')

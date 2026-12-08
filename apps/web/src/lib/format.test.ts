@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { formatBRL } from './format.ts'
+
+import {
+  centsToInput,
+  formatBRL,
+  formatDay,
+  formatMonth,
+  formatShortDay,
+  formatSignedBRL,
+} from './format.ts'
 
 // Intl usa espaço não separável entre "R$" e o número
 const normalize = (text: string): string => text.replace(/\s/g, ' ')
@@ -10,12 +18,51 @@ describe('formatBRL', () => {
     [1, 'R$ 0,01'],
     [3250, 'R$ 32,50'],
     [123456, 'R$ 1.234,56'],
-    [-1000, '-R$ 10,00'],
+    [-1000, '−R$ 10,00'],
+    [-1, '−R$ 0,01'],
   ])('%i centavos → %s', (cents, expected) => {
     expect(normalize(formatBRL(cents))).toBe(expected)
   })
 
   it('recusa valor que não é centavo inteiro', () => {
     expect(() => formatBRL(10.5)).toThrow(TypeError)
+  })
+})
+
+describe('formatSignedBRL', () => {
+  it.each([
+    [3250, '+R$ 32,50'],
+    [-3250, '\u2212R$ 32,50'],
+    [0, 'R$ 0,00'],
+  ])('%i centavos → %s', (cents, expected) => {
+    expect(normalize(formatSignedBRL(cents))).toBe(expected)
+  })
+})
+
+describe('centsToInput', () => {
+  it.each([
+    [123456, '1234,56'],
+    [5, '0,05'],
+    [-500, '-5,00'],
+    [0, '0,00'],
+    [100_000_000_000, '1000000000,00'],
+  ])('%i → %s', (cents, expected) => {
+    expect(centsToInput(cents)).toBe(expected)
+  })
+})
+
+describe('datas civis', () => {
+  it('formata o dia sem deslocar pelo fuso', () => {
+    expect(formatDay('2026-12-07')).toBe('segunda-feira, 7 de dezembro')
+    expect(normalize(formatShortDay('2026-12-07'))).toBe('07 de dez.')
+  })
+
+  it('formata o mês', () => {
+    expect(formatMonth('2026-12')).toBe('dezembro de 2026')
+  })
+
+  it('recusa data e mês inválidos', () => {
+    expect(() => formatDay('2026-02-30')).toThrow(RangeError)
+    expect(() => formatMonth('2026-13')).toThrow(RangeError)
   })
 })

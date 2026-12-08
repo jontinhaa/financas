@@ -33,6 +33,7 @@ flowchart LR
 - **PostgREST**: expõe só o schema `public`. Cada requisição roda como o papel `authenticated`, com o JWT da pessoa; quem filtra é a RLS do Postgres.
 - **Edge Functions** (`supabase/functions`): só o que exige a chave de serviço ou a API admin do Auth. Hoje são duas: `mfa-recovery` (usar código de recuperação) e `account-delete` (excluir a conta).
 - **Core** (`packages/core`): regras de negócio sem banco nem UI. A web e as funções importam o mesmo código.
+- **Service worker**: guarda só a casca do app (HTML, JS, CSS, ícones e fonte). Nenhuma chamada ao Supabase passa por cache (ADR 0013).
 
 ### Camadas e dependências permitidas
 
@@ -51,9 +52,15 @@ Dentro da web, cada feature segue o mesmo corte:
 | `features/*/ui` | Telas e componentes | session, domain, components |
 | `app/` | Raiz de composição: rotas, guard, injeção do adaptador | tudo |
 
-A UI só conhece a **porta** `AuthGateway`. O adaptador real (`supabaseAuthGateway.ts`) é injetado em `main.tsx`. Nos testes entra o `FakeAuthGateway`, em memória. Assim os fluxos inteiros da interface rodam em milissegundos, sem rede.
+Hoje são três features com esse corte: `auth` (login e 2FA), `ledger` (contas, categorias e lançamentos) e `settings`.
 
-Erros esperados (senha errada, código inválido, limite de tentativas) voltam como valor (`Result<T>`), não como exceção. Cada código vira um texto em pt-BR em um só lugar (`domain/errors.ts`).
+A UI só conhece as **portas** `AuthGateway` e `LedgerGateway`. Os adaptadores reais (`supabaseAuthGateway.ts` e `supabaseLedgerGateway.ts`) são injetados em `main.tsx`, sobre um único cliente do Supabase. Nos testes entram o `FakeAuthGateway` e o `FakeLedgerGateway`, em memória, com as mesmas regras do banco (nome único, árvore de categorias, conta com lançamento não sai). Assim os fluxos inteiros da interface rodam em milissegundos, sem rede.
+
+Contas e categorias ficam num provider (`LedgerDataProvider`) carregado uma vez por sessão logada. Saldos e resumos do mês são calculados no core (`balancesByAccount`, `summarize`), nunca no banco nem na tela.
+
+Erros esperados (senha errada, código inválido, limite de tentativas, nome repetido) voltam como valor (`Result<T>`, `LedgerResult<T>`), não como exceção. Cada código vira um texto em pt-BR em um só lugar (`domain/errors.ts` de cada feature). No ledger, `mapLedgerError` traduz o erro do Postgres (23505, 23503, 23514, `PGRST116`, `42501`, `PT429`) e erro sem código vira `network`.
+
+O formulário valida com Zod; o adaptador não revalida, porque o banco confere de novo com `check`, FK composta e RLS. Listagens que somam valores leem em páginas de 1000 linhas (`fetchAllPages`), o teto do PostgREST.
 
 ## 2. Defesa em camadas
 
@@ -73,6 +80,8 @@ O cliente nunca é confiável. Cada camada abaixo funciona sozinha, mesmo que a 
 | 10 | Tabelas só de inclusão | Apagar rastro: `consents` e `security_events` não têm UPDATE nem DELETE | grants |
 | 11 | Rate limit próprio (janela fixa, erro `PT429` → HTTP 429) | Força bruta em código de recuperação, geração de códigos e código do Telegram | `private.rate_limit_hit` |
 | 12 | Sem GraphQL | Introspecção do schema | `api.schemas` |
+| 13 | Trigger da árvore de categorias | Neta, mistura de gasto com receita, mãe que vira filha | `private.check_category_tree` |
+| 14 | CSP e cabeçalhos | Script de fora, iframe, envio de formulário para outro site | `apps/web/vercel.json` |
 
 O teste `00_estrutura.test.sql` varre o catálogo: **uma tabela nova em `public` sem RLS ou sem a política `aal2` quebra o CI**.
 
@@ -215,6 +224,16 @@ erDiagram
     text status "pending_review, confirmed"
     text import_hash "único por pessoa"
   }
+  ACCOUNTS {
+    text name "único entre as ativas"
+    text kind "checking, savings, credit_card, cash, wallet"
+    bigint opening_balance_cents "saldo inicial"
+    timestamptz archived_at
+  }
+  CATEGORIES {
+    text kind "expense, income"
+    uuid parent_id "um nível, mesmo tipo"
+  }
   BUDGETS {
     date month "sempre dia 1"
     bigint planned_cents
@@ -234,6 +253,8 @@ Padrão de toda tabela em `public`:
 - índice que começa por `user_id`, porque toda consulta passa pelo filtro da RLS (em `accounts` e `alert_rules` ele é parcial, o que basta para o volume de uma pessoa).
 
 Dinheiro é `bigint` em centavos (regra 1 do AGENTS.md). Datas de lançamento são `date` no fuso de Belém (regra 2).
+O valor do lançamento tem sinal: gasto negativo, receita positiva. Saldo da conta = `opening_balance_cents` + soma dos lançamentos.
+A árvore de categorias tem um nível só, e a filha tem o mesmo tipo da mãe. O trigger `private.check_category_tree` (security invoker) recusa o resto com `check_violation`. Conta com lançamentos não é excluída (FK), só arquivada.
 
 ## 6. Modelo de ameaças (STRIDE resumido)
 
@@ -252,22 +273,25 @@ Dinheiro é `bigint` em centavos (regra 1 do AGENTS.md). Datas de lançamento s�
 | **E**levation of privilege | Sessão aal1 roubada antes do TOTP | Política restrictive `aal2` |
 | **E**levation of privilege | Função `security definer` sequestrada | `search_path = ''` e `EXECUTE` revogado por padrão |
 | Sessão esquecida aberta | PC compartilhado | Logout após 30 min parado (no cliente; o limite no servidor é do plano Pro) e "sair de todos os aparelhos" |
-| XSS lendo o token | Script injetado | Nada de `dangerouslySetInnerHTML` (o QR do TOTP vira `<img>`); CSP e cabeçalhos na fatia 3 |
+| XSS lendo o token | Script injetado | Nada de `dangerouslySetInnerHTML` (o QR do TOTP vira `<img>`); CSP `script-src 'self'` sem inline, travada por teste (ADR 0013) |
+| Dado financeiro no aparelho | Celular perdido ou compartilhado | Service worker sem cache da API; sair limpa o cache em tempo de execução e o token |
+| Clickjacking | App dentro de um iframe de outro site | `frame-ancestors 'none'` e `X-Frame-Options: DENY` |
 
 ## 7. Testes
 
 | Camada | Ferramenta | O que prova | Comando |
 |---|---|---|---|
-| Core | Vitest | Dinheiro, datas, senha, códigos, filtro de alerta | `pnpm test` |
-| Telas | Vitest + Testing Library (jsdom) + `FakeAuthGateway` | Cada fluxo de login de ponta a ponta na interface, acessibilidade dos formulários | `pnpm test` |
+| Core | Vitest | Dinheiro, datas, meses, sinal e saldo, senha, códigos, filtro de alerta | `pnpm test` |
+| Telas | Vitest + Testing Library (jsdom) + `FakeAuthGateway` e `FakeLedgerGateway` | Cada fluxo de login, contas, categorias e lançamentos de ponta a ponta na interface, acessibilidade dos formulários, CSP do `vercel.json` | `pnpm test` |
 | Edge Functions | `deno test`, com dependências injetadas | Regras das funções sem rede | `pnpm test` |
-| Banco | pgTAP | RLS em toda tabela, `aal2`, isolamento entre pessoas, FKs compostas, grants, append-only, hook de cadastro | `pnpm test:db` |
-| Integração | Vitest contra o Supabase local | Cadastro com e-mail real (Mailpit), TOTP gerado no teste, recuperação, exclusão, superfície da API anônima | `pnpm test:integration` |
+| Banco | pgTAP | RLS em toda tabela, `aal2`, isolamento entre pessoas, FKs compostas, grants, append-only, hook de cadastro, árvore de categorias, saldo inicial | `pnpm test:db` |
+| Integração | Vitest contra o Supabase local | Cadastro com e-mail real (Mailpit), TOTP gerado no teste, recuperação, exclusão, superfície da API anônima, adaptador do ledger (erros traduzidos, paginação acima de 1000 linhas, isolamento) | `pnpm test:integration` |
 
 O CI roda tudo: o job `verificar` (lint, tipos, testes rápidos, build) e o job `banco` (Supabase em Docker, lint do banco, pgTAP, tipos gerados em dia e integração).
 
 ## 8. Notas de operação
 
-- **Bundle:** a carga inicial fica perto de 210 KB gzip, um pouco acima da meta de 200 KB. React, supabase-js e o resto ficam em chunks separados, e home, configurações e privacidade carregam sob demanda. Revisar na fatia 3, com o service worker.
+- **Bundle:** a carga inicial fica perto de 197 KB gzip (meta de 200 KB). Toda tela carrega sob demanda; React, supabase-js, Zod e o resto ficam em pedaços separados, e o Zod só desce com os formulários (ADR 0013).
+- **Versão nova:** o service worker não troca a versão sozinho. O app mostra "Saiu uma versão nova do app." e a pessoa escolhe a hora de atualizar.
 - **Plano Free:** o limite de duração e de inatividade da sessão no servidor é do plano Pro. Por isso o logout por inatividade é no cliente, e o refresh token rotaciona.
 - **Instância própria:** o passo a passo está em `docs/instancia-propria.md` (modo de cadastro, hook no painel, templates de e-mail e `ALLOWED_ORIGINS`).

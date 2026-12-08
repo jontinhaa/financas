@@ -1,0 +1,39 @@
+/**
+ * Erros esperados de contas, categorias e lançamentos. A camada de dados
+ * traduz o erro do banco para um destes; a interface só mostra o texto.
+ */
+export type LedgerErrorCode =
+  | 'duplicate_account'
+  | 'duplicate_category'
+  | 'account_has_transactions'
+  | 'category_depth'
+  | 'category_kind'
+  | 'not_found'
+  | 'invalid_input'
+  | 'insufficient_aal'
+  | 'session_expired'
+  | 'rate_limited'
+  | 'network'
+  | 'unknown'
+
+/** Textos em pt-BR, curtos e com o próximo passo (tom do AGENTS.md). */
+export const LEDGER_ERROR_MESSAGES: Record<LedgerErrorCode, string> = {
+  duplicate_account: 'Já existe uma conta ativa com esse nome. Escolha outro.',
+  duplicate_category: 'Já existe uma categoria desse tipo com esse nome. Escolha outro.',
+  account_has_transactions:
+    'Essa conta tem lançamentos, então não dá para excluir. Arquive: ela some das listas e o histórico fica.',
+  category_depth: 'Subcategoria fica só um nível abaixo. Escolha uma categoria principal como mãe.',
+  category_kind: 'Mãe e subcategoria precisam ser do mesmo tipo (gasto ou receita).',
+  not_found: 'Esse item não existe mais. Recarregue a tela.',
+  invalid_input: 'Algum campo não passou na conferência do servidor. Revise e tente de novo.',
+  insufficient_aal: 'Sua sessão perdeu a confirmação do 2FA. Saia e entre de novo.',
+  session_expired: 'Sua sessão expirou. Saia e entre de novo.',
+  rate_limited: 'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.',
+  network: 'Sem conexão com o servidor. Confira a internet e tente de novo.',
+  unknown: 'Algo deu errado do nosso lado. Tente de novo em instantes.',
+}
+
+export type LedgerResult<T> = { ok: true; value: T } | { ok: false; error: LedgerErrorCode }
+
+export const ok = <T>(value: T): LedgerResult<T> => ({ ok: true, value })
+export const fail = <T>(error: LedgerErrorCode): LedgerResult<T> => ({ ok: false, error })

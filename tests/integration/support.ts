@@ -5,6 +5,8 @@
  */
 import { createClient } from '@supabase/supabase-js'
 
+import type { Database } from '../../apps/web/src/lib/database.types.ts'
+
 function required(name: string): string {
   const value = process.env[name]
   if (value === undefined || value === '') {
@@ -22,8 +24,9 @@ export const env = {
 
 export const PASSWORD = 'Teste-Integracao-2026' // gitleaks:allow
 
+/** Cliente com o schema gerado: o mesmo tipo que o app usa. */
 export function newClient() {
-  return createClient(env.url, env.publishableKey, {
+  return createClient<Database>(env.url, env.publishableKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   })
 }

@@ -2,6 +2,9 @@ import { createClient } from '@supabase/supabase-js'
 
 import type { Database } from './database.types.ts'
 import { readEnv } from './env.ts'
+import type { AppSupabaseClient } from './supabaseTypes.ts'
+
+export type { AppSupabaseClient }
 
 /**
  * Cliente único do Supabase no navegador.
@@ -9,7 +12,7 @@ import { readEnv } from './env.ts'
  * - detectSessionInUrl desligado: os links de e-mail usam token_hash e são
  *   tratados explicitamente na rota /auth/confirm (verifyOtp).
  */
-export function createSupabase() {
+export function createSupabase(): AppSupabaseClient {
   const env = readEnv()
   return createClient<Database>(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_PUBLISHABLE_KEY, {
     auth: {
@@ -20,5 +23,3 @@ export function createSupabase() {
     },
   })
 }
-
-export type AppSupabaseClient = ReturnType<typeof createSupabase>
