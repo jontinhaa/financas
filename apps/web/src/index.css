@@ -1,0 +1,104 @@
+/*
+ * Design system do Finanças — identidade "Igarapé" (ver AGENTS.md > Design system).
+ *
+ * Fonte da verdade dos tokens: este arquivo. Componentes usam só as classes
+ * geradas daqui (bg-background, text-primary, rounded-lg...), nunca cor ou
+ * raio fixos. Modo escuro segue o sistema (prefers-color-scheme).
+ * Verde e vermelho são reservados para entrada e saída de dinheiro (income/expense).
+ */
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+
+:root {
+  --background: #f6f4ee;
+  --foreground: #17201e;
+  --card: #ffffff;
+  --card-foreground: #17201e;
+  --muted: #ece9e0;
+  --muted-foreground: #5b6461;
+  --border: #dad6cb;
+  --input: #bdb8aa;
+  --ring: #0f4d44;
+  --primary: #0f4d44;
+  --primary-foreground: #f6f4ee;
+  --secondary: #e4ede9;
+  --secondary-foreground: #0f4d44;
+  --warning: #8f560c;
+  --warning-soft: #fbefdc;
+  --destructive: #b3402e;
+  --destructive-foreground: #ffffff;
+  --destructive-soft: #f8e4df;
+  --income: #1f7a4d;
+  --expense: #b3402e;
+  --radius: 0.625rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0f1614;
+    --foreground: #eceae3;
+    --card: #16201d;
+    --card-foreground: #eceae3;
+    --muted: #1c2825;
+    --muted-foreground: #9aa5a1;
+    --border: #2a3632;
+    --input: #44534e;
+    --ring: #7db5a2;
+    --primary: #7db5a2;
+    --primary-foreground: #0f1614;
+    --secondary: #1d2c28;
+    --secondary-foreground: #b6d6ca;
+    --warning: #f0a23b;
+    --warning-soft: #2b2112;
+    --destructive: #e07a66;
+    --destructive-foreground: #0f1614;
+    --destructive-soft: #2e1a16;
+    --income: #6cc59a;
+    --expense: #e07a66;
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-income: var(--income);
+  --color-expense: var(--expense);
+
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    color-scheme: light dark;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+}

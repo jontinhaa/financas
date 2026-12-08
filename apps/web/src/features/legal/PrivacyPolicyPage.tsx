@@ -1,0 +1,166 @@
+import { Link } from 'react-router'
+
+import { readPrivacyContact } from '../../lib/env.ts'
+import { PATHS } from '../auth/domain/authStep.ts'
+import { PRIVACY_POLICY_VERSION } from './policy.ts'
+
+/**
+ * Política de privacidade (LGPD). Texto-modelo para uma instância pessoal do
+ * Finanças: quem publicar uma instância aberta a outras pessoas deve revisá-lo
+ * com quem entende de LGPD. Mudou algo relevante? Troque PRIVACY_POLICY_VERSION.
+ */
+export function PrivacyPolicyPage() {
+  const contact = readPrivacyContact()
+  return (
+    <div className="mx-auto max-w-2xl px-4 py-10">
+      <p className="mb-6 text-lg font-semibold tracking-tight text-primary">Finanças</p>
+      <article className="flex flex-col gap-6 text-sm leading-relaxed [&_h2]:text-base [&_h2]:font-semibold [&_ul]:list-disc [&_ul]:pl-5">
+        <header>
+          <h1 className="text-2xl font-semibold tracking-tight">Política de privacidade</h1>
+          <p className="text-muted-foreground">Versão {PRIVACY_POLICY_VERSION}</p>
+        </header>
+
+        <section className="flex flex-col gap-2">
+          <h2>Quem cuida dos seus dados</h2>
+          <p>
+            O Finanças é um app de código aberto. Cada instância tem um responsável (controlador, na
+            LGPD): a pessoa que publicou o app e criou a sua conta. É com ela que você fala sobre os
+            seus dados.
+          </p>
+          <p>
+            Contato:{' '}
+            {contact !== null ? (
+              <a className="text-primary underline underline-offset-4" href={`mailto:${contact}`}>
+                {contact}
+              </a>
+            ) : (
+              'o e-mail de quem administra esta instância (peça a quem te convidou).'
+            )}
+          </p>
+        </section>
+
+        <section className="flex flex-col gap-2">
+          <h2>O que guardamos e por quê</h2>
+          <ul>
+            <li>
+              E-mail e senha, para você entrar. A senha é guardada só como hash (bcrypt), nunca em
+              texto.
+            </li>
+            <li>
+              O segredo do app autenticador (2FA) e os códigos de recuperação, guardados só como
+              hash.
+            </li>
+            <li>
+              Contas, categorias, lançamentos, orçamentos e regras de alerta que você cria ou
+              importa.
+            </li>
+            <li>
+              Um histórico de segurança (ex.: códigos gerados, dados exportados), para você
+              acompanhar a conta.
+            </li>
+            <li>A data e a versão em que você aceitou esta política.</li>
+            <li>
+              Se você ligar o bot do Telegram: o número do chat (chat_id), para mandar os alertas só
+              para você.
+            </li>
+            <li>
+              Registros técnicos do login (endereço IP, navegador e horário de cada entrada),
+              guardados pelo serviço de login para proteger a conta.
+            </li>
+          </ul>
+          <p>
+            Não pedimos CPF, telefone, endereço nem dados de cartão. Não usamos cookies de
+            rastreamento nem analytics.
+          </p>
+        </section>
+
+        <section className="flex flex-col gap-2">
+          <h2>Base legal</h2>
+          <p>
+            Execução do serviço que você pediu (art. 7º, V, da LGPD) para a conta e os dados
+            financeiros, e legítimo interesse (art. 7º, IX) para o histórico de segurança, que
+            protege a sua própria conta.
+          </p>
+        </section>
+
+        <section className="flex flex-col gap-2">
+          <h2>Quem mais trata os dados (operadores)</h2>
+          <ul>
+            <li>Supabase: banco de dados, login e funções do servidor.</li>
+            <li>Vercel: hospedagem do app no navegador (não recebe seus dados financeiros).</li>
+            <li>
+              Telegram, se você ligar o bot: as mensagens de alerta e os gastos que você mandar por
+              lá passam pelos servidores do Telegram.
+            </li>
+            <li>
+              Quando o recurso de IA estiver ligado: Groq e Amazon recebem só o texto que você
+              digitar para lançar um gasto ou fazer uma pergunta. Nunca valores, saldos ou extratos
+              guardados no banco.
+            </li>
+          </ul>
+        </section>
+
+        <section className="flex flex-col gap-2">
+          <h2>Dados fora do Brasil</h2>
+          <p>
+            Esses serviços podem guardar ou processar dados em outros países, como os Estados
+            Unidos. O banco pode ficar em São Paulo, se quem administra a instância escolher essa
+            região. A transferência segue o art. 33 da LGPD, com base nas cláusulas de proteção de
+            dados de cada fornecedor.
+          </p>
+        </section>
+
+        <section className="flex flex-col gap-2">
+          <h2>Como protegemos</h2>
+          <ul>
+            <li>
+              Login com senha forte e 2FA obrigatório: sem o código do app autenticador, nenhum dado
+              abre.
+            </li>
+            <li>
+              Isolamento por conta no próprio banco (Row Level Security): uma conta nunca enxerga
+              outra.
+            </li>
+            <li>
+              Conexão sempre criptografada (HTTPS) e saída automática após 30 minutos sem uso.
+            </li>
+          </ul>
+        </section>
+
+        <section className="flex flex-col gap-2">
+          <h2>Por quanto tempo</h2>
+          <p>
+            Enquanto a conta existir. Ao excluir a conta, a conta e todos os dados do app são
+            apagados na hora. Os registros técnicos do login ficam com o serviço de login até
+            expirarem, e as cópias de segurança criptografadas, quando existirem, guardam dados por
+            até 30 dias, até serem substituídas.
+          </p>
+        </section>
+
+        <section className="flex flex-col gap-2">
+          <h2>Seus direitos (art. 18 da LGPD)</h2>
+          <ul>
+            <li>Acesso e portabilidade: em Configurações, “Exportar dados” baixa tudo em JSON.</li>
+            <li>Correção: edite os dados direto no app.</li>
+            <li>Exclusão: em Configurações, “Excluir conta” apaga tudo.</li>
+            <li>Informação, revogação e qualquer outro pedido: use o contato acima.</li>
+          </ul>
+        </section>
+
+        <section className="flex flex-col gap-2">
+          <h2>Mudanças nesta política</h2>
+          <p>
+            Se algo relevante mudar, a versão muda e o app pede o seu aceite de novo na próxima
+            entrada.
+          </p>
+        </section>
+
+        <p>
+          <Link className="text-primary underline underline-offset-4" to={PATHS.home}>
+            Voltar para o app
+          </Link>
+        </p>
+      </article>
+    </div>
+  )
+}

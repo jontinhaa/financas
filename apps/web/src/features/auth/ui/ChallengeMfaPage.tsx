@@ -1,0 +1,60 @@
+import { useRef } from 'react'
+import { Link } from 'react-router'
+
+import { Button } from '../../../components/ui/button.tsx'
+import { PATHS } from '../domain/authStep.ts'
+import { totpCodeSchema } from '../domain/schemas.ts'
+import { useAuth } from '../session/useAuth.ts'
+import { AuthLayout } from './AuthLayout.tsx'
+import { FormError } from './FormError.tsx'
+import { SignOutButton } from './SignOutButton.tsx'
+import { TotpCodeField } from './TotpCodeField.tsx'
+import { formValues, useAuthForm } from './useAuthForm.ts'
+
+export function ChallengeMfaPage() {
+  const { gateway, refresh } = useAuth()
+  const formRef = useRef<HTMLFormElement>(null)
+  const form = useAuthForm(
+    totpCodeSchema,
+    async ({ code }) => {
+      const result = await gateway.verifyTotp(code)
+      if (result.ok) await refresh()
+      return result
+    },
+    formRef,
+  )
+
+  return (
+    <AuthLayout
+      title="Código do 2FA"
+      description="Abra o app autenticador e digite o código do Finanças."
+      footer={
+        <>
+          <Link
+            className="text-primary underline-offset-4 hover:underline"
+            to={PATHS.useRecoveryCode}
+          >
+            Perdi o acesso ao app autenticador
+          </Link>
+          <SignOutButton />
+        </>
+      }
+    >
+      <form
+        ref={formRef}
+        noValidate
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void form.submit(formValues(e.currentTarget))
+        }}
+      >
+        <FormError code={form.formError} />
+        <TotpCodeField error={form.errors.code} />
+        <Button type="submit" disabled={form.pending}>
+          {form.pending ? 'Conferindo…' : 'Confirmar'}
+        </Button>
+      </form>
+    </AuthLayout>
+  )
+}
