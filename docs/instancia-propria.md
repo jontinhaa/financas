@@ -80,12 +80,42 @@ pnpm test:integration      # fluxo real contra o Supabase local
 
    Sem esses dois, os vigias ficam parados, mas nada quebra. Para conferir, chame `select private.invoke_monitors();` e veja a resposta em `select status_code, content from net._http_response order by id desc limit 1;` (o esperado é 200 com `"failed":0`). Para trocar o segredo, rode `secrets set` com o valor novo e `vault.update_secret` com o mesmo valor.
 
-   A `mfa-recovery` importa a normalização do código de `packages/core`, fora de `supabase/functions`. A `monitors` também importa o core (os vigias e o catálogo). No primeiro deploy, confira que a função sobe e responde (um código errado deve dar 400 `invalid_code`). Se o bundle não levar o arquivo, copie a função para `supabase/functions/_shared/` com um teste que a compare com a do core.
+6. Bot do Telegram (opcional, ADR 0018):
+
+   1. No Telegram, fale com o @BotFather, mande `/newbot` e escolha o nome de usuário (termina em `bot`). Ele devolve o token do bot: trate como senha.
+   2. Configure a função e publique:
+
+      ```bash
+      TELEGRAM_WEBHOOK_SECRET=$(openssl rand -hex 32)
+      pnpm supabase secrets set TELEGRAM_BOT_TOKEN='<token do BotFather>' TELEGRAM_WEBHOOK_SECRET="$TELEGRAM_WEBHOOK_SECRET"
+      pnpm supabase functions deploy telegram
+      ```
+
+   3. Diga ao Telegram para onde mandar as mensagens, com o mesmo segredo:
+
+      ```bash
+      curl -s "https://api.telegram.org/bot<token>/setWebhook"         -d url="https://<ref-do-projeto>.supabase.co/functions/v1/telegram"         -d secret_token="$TELEGRAM_WEBHOOK_SECRET"         -d allowed_updates='["message","callback_query"]'         -d drop_pending_updates=true
+      ```
+
+      Confira com `curl -s "https://api.telegram.org/bot<token>/getWebhookInfo"`: a `url` certa e nenhum `last_error_message`. Depois, apague essas linhas do histórico do terminal (`history -d` ou feche o terminal), porque o token ficou nelas.
+   4. Na Vercel, ponha `VITE_TELEGRAM_BOT_USERNAME` com o nome do bot, sem `@`. Sem ela, Ajustes › Telegram diz que o bot não está configurado.
+   5. No app, em Ajustes › Telegram, toque em "Vincular o Telegram", abra o link e toque em Iniciar.
+
+   Quem pode usar o bot é quem vinculou pelo app. Qualquer outra conversa é ignorada sem resposta. Para trocar o segredo do webhook, rode `secrets set` com o novo e o `setWebhook` de novo.
+
+   No local, a função `telegram` sobe com um token falso e não fala com o Telegram (`supabase/config.jsonc`). Para testar no celular antes da produção, use um bot de teste:
+   - sirva a função com um arquivo de ambiente fora do git (`pnpm supabase functions serve telegram --env-file <arquivo>`), com `TELEGRAM_BOT_TOKEN` do bot de teste e `TELEGRAM_API_BASE=https://api.telegram.org`;
+   - abra um túnel (`cloudflared tunnel --url http://127.0.0.1:55421`);
+   - rode o `setWebhook` com a URL do túnel + `/functions/v1/telegram` e o segredo local `local-only-telegram-secret`.
+
+   Nunca ponha um token de verdade no `config.jsonc`: ele vai para o git.
+
+   A `mfa-recovery` importa a normalização do código de `packages/core`, fora de `supabase/functions`. A `monitors` e a `telegram` também importam o core (vigias, catálogo, parser de frase e resumo do mês). No primeiro deploy, confira que a função sobe e responde (um código errado deve dar 400 `invalid_code`). Se o bundle não levar o arquivo, copie a função para `supabase/functions/_shared/` com um teste que a compare com a do core.
 
 ## 3. App na Vercel
 
 - Raiz do projeto: `apps/web`. Build: `pnpm build`. Saída: `dist`.
-- Variáveis: `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY` do projeto (as duas são públicas por natureza) e `VITE_PRIVACY_CONTACT`, o e-mail de contato que aparece na política de privacidade.
+- Variáveis: `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY` do projeto (as duas são públicas por natureza), `VITE_PRIVACY_CONTACT`, o e-mail de contato que aparece na política de privacidade, e `VITE_TELEGRAM_BOT_USERNAME`, se você ligar o bot.
 - O `apps/web/vercel.json` já traz a reescrita de todas as rotas para `index.html` (o app usa rotas no navegador), a CSP e os cabeçalhos de segurança. Não precisa configurar nada no painel.
 - A CSP do repositório deixa o app falar com qualquer `https://*.supabase.co`. Na sua instância, troque o curinga pelo endereço exato do projeto (`https://<ref>.supabase.co`, o mesmo de `VITE_SUPABASE_URL`) no `connect-src` do `vercel.json`. Assim, se um dia um script estranho rodar no app, ele não consegue mandar o token da sessão para um projeto Supabase de outra pessoa. O teste `securityHeaders.test.ts` aceita os dois formatos.
 - Domínio próprio no Supabase (por exemplo `https://api.seudominio.com`) entra no mesmo lugar; sem isso, o login não carrega.

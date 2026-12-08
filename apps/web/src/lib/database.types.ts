@@ -231,17 +231,23 @@ isOneToOne: false
                   ]
                 },"telegram_links": {
                   Row: {
-                    "chat_id": number | null,"code_expires_at": string | null,"code_hash": string | null,"created_at": string,"linked_at": string | null,"updated_at": string,"user_id": string
+                    "chat_id": number | null,"code_expires_at": string | null,"code_hash": string | null,"created_at": string,"last_account_id": string | null,"linked_at": string | null,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "chat_id"?: number | null,"code_expires_at"?: string | null,"code_hash"?: string | null,"created_at"?: string,"linked_at"?: string | null,"updated_at"?: string,"user_id": string
+                    "chat_id"?: number | null,"code_expires_at"?: string | null,"code_hash"?: string | null,"created_at"?: string,"last_account_id"?: string | null,"linked_at"?: string | null,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "chat_id"?: number | null,"code_expires_at"?: string | null,"code_hash"?: string | null,"created_at"?: string,"linked_at"?: string | null,"updated_at"?: string,"user_id"?: string
+                    "chat_id"?: number | null,"code_expires_at"?: string | null,"code_hash"?: string | null,"created_at"?: string,"last_account_id"?: string | null,"linked_at"?: string | null,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
-                    
+                    {
+      foreignKeyName: "telegram_links_last_account_id_user_id_fkey"
+      columns: ["last_account_id","user_id"]
+isOneToOne: false
+      referencedRelation: "accounts"
+      referencedColumns: ["id","user_id"]
+    }
                   ]
                 },"transaction_tags": {
                   Row: {
@@ -307,7 +313,28 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "confirm_recovery_codes":
+            "bot_balance_rows":
+{ Args: { "p_user_id": string }; Returns: Json
+                           },
+"bot_confirm_entry":
+{ Args: { "p_category_id"?: string,"p_pattern"?: string,"p_transaction_id": string,"p_user_id": string }; Returns: string
+                           },
+"bot_context":
+{ Args: { "p_user_id": string }; Returns: Json
+                           },
+"bot_create_entry":
+{ Args: { "p_account_id": string,"p_amount_cents": number,"p_category_id": string,"p_description": string,"p_occurred_on": string,"p_user_id": string }; Returns: string
+                           },
+"bot_entry":
+{ Args: { "p_transaction_id": string,"p_user_id": string }; Returns: Json
+                           },
+"bot_review_next":
+{ Args: { "p_after_id"?: string,"p_user_id": string }; Returns: Json
+                           },
+"bot_undo_entry":
+{ Args: { "p_transaction_id": string,"p_user_id": string }; Returns: string
+                           },
+"confirm_recovery_codes":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
 "confirm_review":
@@ -368,6 +395,21 @@ isOneToOne: false
                            },
 "set_transaction_tags":
 { Args: { "p_tag_ids": (string)[],"p_transaction_id": string }; Returns: undefined
+                           },
+"telegram_claim_update":
+{ Args: { "p_update_id": number }; Returns: boolean
+                           },
+"telegram_link_chat":
+{ Args: { "p_chat_id": number,"p_token": string }; Returns: string
+                           },
+"telegram_unlink_chat":
+{ Args: { "p_chat_id": number }; Returns: boolean
+                           },
+"telegram_user_for_chat":
+{ Args: { "p_chat_id": number }; Returns: string
+                           },
+"unlink_my_telegram":
+{ Args: Record<PropertyKey, never>; Returns: boolean
                            }
           }
           Enums: {

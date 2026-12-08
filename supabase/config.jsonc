@@ -477,8 +477,8 @@
 
   // Edge Functions: todas usam o mesmo deno.json (versões fixas de supabase-js e zod).
   // verify_jwt fica ligado: o gateway já recusa token inválido, e a função confere de novo.
-  // A exceção é a monitors: quem chama é o pg_cron, não uma pessoa, e ela exige o
-  // header x-monitors-secret (ADR 0017).
+  // As exceções são a monitors (quem chama é o pg_cron, com o header
+  // x-monitors-secret, ADR 0017) e a telegram (quem chama é o Telegram, ADR 0018).
   "functions": {
     "mfa-recovery": {
       "verify_jwt": true,
@@ -489,6 +489,11 @@
       "import_map": "./functions/deno.json"
     },
     "monitors": {
+      "verify_jwt": false,
+      "import_map": "./functions/deno.json"
+    },
+    // Quem chama é o Telegram, com o header X-Telegram-Bot-Api-Secret-Token (ADR 0018).
+    "telegram": {
       "verify_jwt": false,
       "import_map": "./functions/deno.json"
     }
@@ -507,10 +512,14 @@
 
     // Só valores locais e não secretos. Em produção: supabase secrets set ALLOWED_ORIGINS=...
     // MONITORS_SECRET local é o mesmo do seed.sql (Vault); o de produção é outro
-    // (docs/instancia-propria.md).
+    // (docs/instancia-propria.md). O bot local não fala com o Telegram de verdade:
+    // o token é falso e a API aponta para uma porta que não responde.
     "secrets": {
       "ALLOWED_ORIGINS": "http://localhost:5173,http://127.0.0.1:5173",
-      "MONITORS_SECRET": "local-only-monitors-secret"
+      "MONITORS_SECRET": "local-only-monitors-secret",
+      "TELEGRAM_WEBHOOK_SECRET": "local-only-telegram-secret",
+      "TELEGRAM_BOT_TOKEN": "local-only-fake-token",
+      "TELEGRAM_API_BASE": "http://127.0.0.1:9"
     }
   },
 

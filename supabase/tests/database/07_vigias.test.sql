@@ -157,9 +157,9 @@ select throws_ok(
   'A não reescreve o aviso'
 );
 select is(
-  (select (public.export_my_data() ->> 'format_version')::int),
-  5,
-  'a exportação passa à versão 5'
+  (select (public.export_my_data() ->> 'format_version')::int >= 5),
+  true,
+  'a exportação está na versão 5 ou depois (com os avisos)'
 );
 select is(
   (select jsonb_array_length(public.export_my_data() -> 'alerts')),

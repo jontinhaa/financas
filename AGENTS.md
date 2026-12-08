@@ -108,7 +108,9 @@ docs/                  produto.md + adr/
 - [x] 6. Painel do mês: linha de ritmo, orçamento flexível, previsão, comparativo, reembolsos, receitas por origem, vigias automáticos e personagens (ADR 0009)
   - [x] 6a. Painel, orçamento, previsão, comparativo, receitas por origem e reembolsos (ADR 0016)
   - [x] 6b. Vigias automáticos, agenda e personagens (ADR 0009 e 0017)
-- [ ] 7. Bot do Telegram: vínculo por código, lançamento por frase, alertas, /saldo e /mes, cartões com botões Confirmar/Editar/Desfazer e fila de revisão no bot (ADR 0009)
+- [ ] 7. Bot do Telegram: vínculo por link, lançamento por frase, alertas, /saldo e /mes, cartões com botões Confirmar/Editar/Desfazer e fila de revisão no bot (ADR 0009 e 0018)
+  - [x] 7a. Vínculo, lançamento por frase com botões, /saldo, /mes e /revisar (ADR 0018)
+  - [ ] 7b. Avisos dos vigias pelo Telegram: horário de silêncio, resumo agrupado e canal por vigia
 - [ ] 8. IA: reserva do parser, perguntas estruturadas no app e no bot (ADR 0009), adaptadores Groq/Nova, teste de payload mínimo
 - [ ] 9. Produção: instância pessoal, backup criptografado semanal, ping anti-pausa, README de portfólio
 

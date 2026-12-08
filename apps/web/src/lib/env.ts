@@ -34,6 +34,22 @@ export function readPrivacyContact(
   return typeof value === 'string' && EMAIL.test(value.trim()) ? value.trim() : null
 }
 
+// Nome de usuário de bot no Telegram: 5 a 32 letras, números ou _, sem o @.
+const BOT_USERNAME = /^[A-Za-z0-9_]{5,32}$/
+
+/**
+ * Nome do bot do Telegram desta instância (ADR 0018), para montar o link de
+ * vínculo. Opcional: sem ele, a tela de Ajustes diz que o bot não está ligado.
+ */
+export function readTelegramBotUsername(
+  source: Record<string, unknown> = import.meta.env,
+): string | null {
+  const raw = source.VITE_TELEGRAM_BOT_USERNAME
+  if (typeof raw !== 'string') return null
+  const value = raw.trim().replace(/^@/, '')
+  return BOT_USERNAME.test(value) ? value : null
+}
+
 /**
  * Chave que nunca pode ir para o navegador: a secreta nova (sb_secret_...) ou
  * a service_role antiga (JWT com role service_role). As duas ignoram a RLS.

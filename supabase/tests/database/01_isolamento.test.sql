@@ -75,8 +75,8 @@ select is((select count(*)::int from public.alert_rules where kind = 'builtin'),
 update public.alert_rules set enabled = false where monitor_key = 'trends';
 select is((select enabled from public.alert_rules where monitor_key = 'trends'), false, 'A desliga um vigia');
 
--- Telegram: o código sai uma vez em texto; o hash nunca é legível.
-select matches(public.create_telegram_link_code(), '^[0-9]{6}$', 'código do Telegram tem 6 dígitos');
+-- Telegram: o token do link sai uma vez em texto; o hash nunca é legível (ADR 0018).
+select matches(public.create_telegram_link_code(), '^[A-Za-z0-9_-]{22}$', 'token do Telegram tem 128 bits em base64url');
 select throws_ok($$select code_hash from public.telegram_links$$, '42501', null, 'A não lê o hash do código');
 select is((select count(*)::int from public.telegram_links where code_expires_at > now()), 1, 'A vê que há código pendente');
 

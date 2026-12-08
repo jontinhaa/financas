@@ -15,9 +15,7 @@ import {
   type AlertDraft,
 } from '../../../packages/core/src/monitors/index.ts'
 import { errorResponse, jsonResponse } from '../_shared/http.ts'
-
-/** Segredo curto demais é tratado como ausente (falha fechada). */
-export const MIN_SECRET_LENGTH = 16
+import { sameSecret, usableSecret } from '../_shared/secret.ts'
 
 /** Avisos por chamada ao save_alerts (o banco recusa lote acima de 200). */
 export const SAVE_BATCH = 100
@@ -38,21 +36,6 @@ export interface MonitorsDeps {
   log(message: string): void
 }
 
-const encoder = new TextEncoder()
-
-/** Compara em tempo constante (pelo hash, que tem sempre o mesmo tamanho). */
-async function sameSecret(given: string, expected: string): Promise<boolean> {
-  const [a, b] = await Promise.all([
-    crypto.subtle.digest('SHA-256', encoder.encode(given)),
-    crypto.subtle.digest('SHA-256', encoder.encode(expected)),
-  ])
-  const x = new Uint8Array(a)
-  const y = new Uint8Array(b)
-  let diff = 0
-  for (let i = 0; i < x.length; i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0)
-  return diff === 0
-}
-
 export function createMonitorsHandler(deps: MonitorsDeps) {
   // Servidor para servidor: sem CORS.
   const noCors = new Headers()
@@ -61,7 +44,7 @@ export function createMonitorsHandler(deps: MonitorsDeps) {
     if (req.method !== 'POST') return errorResponse('method_not_allowed', noCors)
 
     const expected = deps.secret
-    if (expected === undefined || expected.length < MIN_SECRET_LENGTH) {
+    if (!usableSecret(expected)) {
       deps.log('monitors: MONITORS_SECRET ausente')
       return errorResponse('internal', noCors)
     }
