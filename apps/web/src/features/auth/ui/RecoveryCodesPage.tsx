@@ -31,10 +31,12 @@ export function RecoveryCodesPage() {
 
   // Chegou aqui sem códigos na mão (2FA recém-ativado, ou a página recarregou
   // antes do "Guardei"): gera um lote agora. O anterior, se havia, nunca valeu.
+  // Depois do "Continuar", os códigos somem antes de a sessão recarregar e a tela
+  // sair: gerar ali apagaria o lote recém-confirmado e prenderia a pessoa aqui.
   useEffect(() => {
-    if (pendingRecoveryCodes !== null || generating.current || error !== null) return
+    if (pendingRecoveryCodes !== null || generating.current || error !== null || finishing) return
     generate()
-  }, [generate, pendingRecoveryCodes, error])
+  }, [generate, pendingRecoveryCodes, error, finishing])
 
   const codes = pendingRecoveryCodes ?? []
   const asText = codes.join('\n')

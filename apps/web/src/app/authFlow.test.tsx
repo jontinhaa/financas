@@ -110,6 +110,23 @@ describe('primeiro acesso', () => {
     expect(gateway.consents).toEqual([{ version: PRIVACY_POLICY_VERSION, granted: true }])
   })
 
+  it('"Continuar" nos códigos não gera outro lote enquanto a sessão recarrega', async () => {
+    const gateway = new FakeAuthGateway()
+    gateway.addUser({ codesConfirmed: false, consentVersion: null })
+    gateway.current = { email: 'ana@exemplo.test', level: 'aal2' }
+    const { user } = renderApp(PATHS.home, gateway)
+
+    await heading('Guarde seus códigos de recuperação')
+    expect(await screen.findAllByText(/^ABCD-EFGH-JK\d\d$/)).toHaveLength(10)
+    gateway.loadDelayMs = 50
+    await user.click(screen.getByLabelText('Guardei os códigos num lugar seguro.'))
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+
+    await heading('Política de privacidade')
+    expect(gateway.regenerateCalls).toBe(1)
+    expect(gateway.users.get('ana@exemplo.test')?.codesConfirmed).toBe(true)
+  })
+
   it('recarregou antes de guardar os códigos: gera outro lote, não pula o passo', async () => {
     const gateway = new FakeAuthGateway()
     gateway.addUser({ codesConfirmed: false })
