@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { readEnv, readPrivacyContact } from './env.ts'
+import { readEnv, readPrivacyContact, readTelegramBotUsername } from './env.ts'
 
 describe('variáveis do app', () => {
   it('sem URL ou chave do Supabase, avisa onde configurar', () => {
@@ -56,5 +56,16 @@ describe('variáveis do app', () => {
     expect(readPrivacyContact({ VITE_PRIVACY_CONTACT: 'a@b' })).toBeNull()
     expect(readPrivacyContact({ VITE_PRIVACY_CONTACT: 42 })).toBeNull()
     expect(readPrivacyContact({})).toBeNull()
+  })
+
+  it('nome do bot do Telegram: com ou sem @, só no formato do Telegram', () => {
+    const read = (value: unknown) => readTelegramBotUsername({ VITE_TELEGRAM_BOT_USERNAME: value })
+    expect(read('financas_bot')).toBe('financas_bot')
+    expect(read(' @financas_bot ')).toBe('financas_bot')
+    expect(read('bot')).toBeNull()
+    expect(read('meu bot')).toBeNull()
+    expect(read('evil.com/x?')).toBeNull()
+    expect(read(42)).toBeNull()
+    expect(readTelegramBotUsername({})).toBeNull()
   })
 })

@@ -206,3 +206,6 @@ export interface MonitorSetting {
   monitorKey: MonitorKey
   enabled: boolean
 }
+
+/** Vínculo com o bot do Telegram (ADR 0018). O link de vínculo só aparece na hora em que é gerado. */
+export type TelegramLinkStatus = { state: 'unlinked' } | { state: 'linked'; linkedAt: string }

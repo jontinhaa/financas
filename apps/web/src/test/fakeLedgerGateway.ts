@@ -45,6 +45,7 @@ import type {
   ImportRowInput,
   InstallmentPurchaseInput,
   MonitorSetting,
+  TelegramLinkStatus,
   Reimbursement,
   ReimbursementInput,
   ReimbursementSettlement,
@@ -89,6 +90,9 @@ export class FakeLedgerGateway implements LedgerGateway {
     monitorKey,
     enabled: true,
   }))
+  telegram: TelegramLinkStatus = { state: 'unlinked' }
+  /** Quantos links de vínculo foram gerados (cada um invalida o anterior). */
+  telegramTokens = 0
   /** Hash de importação de cada lançamento importado (o banco guarda na linha). */
   private hashes = new Map<string, string>()
   /** A próxima chamada (qualquer uma) falha com este código. */
@@ -844,6 +848,20 @@ export class FakeLedgerGateway implements LedgerGateway {
       const monitor = this.monitors.find((m) => m.id === id)
       if (monitor === undefined) return fail('not_found')
       monitor.enabled = enabled
+      return ok(undefined)
+    })
+
+  getTelegramLink = () => this.respond(() => ok({ ...this.telegram }))
+
+  createTelegramLinkToken = () =>
+    this.respond(() => {
+      this.telegramTokens += 1
+      return ok(`token${String(this.telegramTokens).padStart(17, '0')}`)
+    })
+
+  unlinkTelegram = () =>
+    this.respond((): LedgerResult<void> => {
+      this.telegram = { state: 'unlinked' }
       return ok(undefined)
     })
 }

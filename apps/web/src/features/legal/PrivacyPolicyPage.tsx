@@ -83,8 +83,10 @@ export function PrivacyPolicyPage() {
             </li>
             <li>A data e a versão em que você aceitou esta política.</li>
             <li>
-              Se você ligar o bot do Telegram: o número do chat (chat_id), para mandar os alertas só
-              para você.
+              Se você ligar o bot do Telegram: o número do chat (chat_id), para o bot responder e
+              avisar só você; a última conta que você usou no bot; e, por até 2 dias, o número de
+              cada mensagem recebida, para não lançar a mesma duas vezes. O gasto que você manda por
+              lá vira um lançamento comum, com a frase como descrição.
             </li>
             <li>
               Registros técnicos do login (endereço IP, navegador e horário de cada entrada),
@@ -112,8 +114,9 @@ export function PrivacyPolicyPage() {
             <li>Supabase: banco de dados, login e funções do servidor.</li>
             <li>Vercel: hospedagem do app no navegador (não recebe seus dados financeiros).</li>
             <li>
-              Telegram, se você ligar o bot: as mensagens de alerta e os gastos que você mandar por
-              lá passam pelos servidores do Telegram.
+              Telegram, se você ligar o bot: os gastos que você mandar e as respostas do bot (como
+              saldos, resumo do mês e avisos, quando você pede ou liga) passam pelos servidores do
+              Telegram.
             </li>
             <li>
               Quando o recurso de IA estiver ligado: Groq e Amazon recebem só o texto que você
@@ -140,7 +143,9 @@ export function PrivacyPolicyPage() {
           <ul>
             <li>
               Login com senha forte e 2FA obrigatório: sem o código do app autenticador, nenhum dado
-              abre.
+              abre no app. A exceção é o bot do Telegram, se você ligar: ele responde saldos e o
+              resumo do mês e lança gastos pendentes no chat vinculado, protegido pela segurança da
+              sua conta do Telegram. Desvincule em Ajustes quando quiser.
             </li>
             <li>
               Isolamento por conta no próprio banco (Row Level Security): uma conta nunca enxerga
@@ -160,7 +165,9 @@ export function PrivacyPolicyPage() {
             voltar, que sai junto nos 180 dias. Ao excluir a conta, a conta e todos os dados do app
             são apagados na hora. Os registros técnicos do login ficam com o serviço de login até
             expirarem, e as cópias de segurança criptografadas, quando existirem, guardam dados por
-            até 30 dias, até serem substituídas.
+            até 30 dias, até serem substituídas. As mensagens que o bot mandou (saldos, resumo,
+            gastos) ficam no seu histórico do Telegram mesmo depois de desvincular ou excluir a
+            conta: para apagá-las, apague a conversa no Telegram.
           </p>
         </section>
 

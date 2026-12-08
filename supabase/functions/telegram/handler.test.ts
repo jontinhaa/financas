@@ -1,0 +1,696 @@
+import type { MonitorSnapshot } from '../../../packages/core/src/monitors/snapshot.ts'
+import { assertEquals, errorCode } from '../_shared/testing.ts'
+import { decodeCallback, encodeCallback } from './callback.ts'
+import { createTelegramHandler, type TelegramDeps } from './handler.ts'
+import type { InlineKeyboard } from './messages.ts'
+import type { BotContext, BotEntry, BotStore, LinkResult, NewEntry } from './store.ts'
+
+const SECRET = 'segredo-do-webhook-de-teste'
+const ANA = '0b8f3d6e-2c1a-4f5e-9d7b-1a2b3c4d5e6f'
+const BIA = '1c9f4e7f-3d2b-4a6f-8e8c-2b3c4d5e6f70'
+const ANA_CHAT = 1001
+const BIA_CHAT = 2002
+const STRANGER_CHAT = 3003
+const TOKEN = 'AbCdEfGhIjKlMnOpQrStUv'
+
+const INTER = '2d0a5f80-4e3c-4b70-9f9d-3c4d5e6f7081'
+const CARD = '2d0a5f80-4e3c-4b70-9f9d-3c4d5e6f7082'
+const ALIMENTACAO = '3e1b6091-5f4d-4c81-8a0e-4d5e6f708191'
+const MERCADO = '3e1b6091-5f4d-4c81-8a0e-4d5e6f708192'
+const TRANSPORTE = '3e1b6091-5f4d-4c81-8a0e-4d5e6f708193'
+const SALARIO = '3e1b6091-5f4d-4c81-8a0e-4d5e6f708194'
+
+/** 08/12/2026, 15h em Belém. */
+const NOW = new Date('2026-12-08T18:00:00Z')
+
+interface Row {
+  id: string
+  userId: string
+  accountId: string
+  categoryId: string | null
+  amountCents: number
+  occurredOn: string
+  description: string
+  status: 'pending_review' | 'confirmed'
+  source: string
+}
+
+function context(): BotContext {
+  return {
+    accounts: [
+      { id: INTER, name: 'Inter', kind: 'checking', openingBalanceCents: 100000 },
+      { id: CARD, name: 'Cartão Inter', kind: 'credit_card', openingBalanceCents: 0 },
+    ],
+    categories: [
+      { id: ALIMENTACAO, name: 'Alimentação', kind: 'expense', parentId: null, archivedAt: null },
+      { id: MERCADO, name: 'Mercado', kind: 'expense', parentId: null, archivedAt: null },
+      { id: TRANSPORTE, name: 'Transporte', kind: 'expense', parentId: null, archivedAt: null },
+      { id: SALARIO, name: 'Salário', kind: 'income', parentId: null, archivedAt: null },
+    ],
+    rules: [
+      { pattern: 'uber', categoryId: TRANSPORTE, hits: 2, updatedAt: '2026-11-01T00:00:00Z' },
+    ],
+    lastAccountId: null,
+  }
+}
+
+/** Store em memória com as mesmas regras das RPCs (filtro por pessoa e estado). */
+class FakeStore implements BotStore {
+  links = new Map<number, string>([
+    [ANA_CHAT, ANA],
+    [BIA_CHAT, BIA],
+  ])
+  tokens = new Map<string, string>()
+  updates = new Set<number>()
+  rows: Row[] = []
+  lastAccount = new Map<string, string>()
+  learned: { userId: string; pattern: string | null; categoryId: string | null }[] = []
+  /** Quantos pendentes o banco diria que só o app resolve. */
+  appOnly = 0
+  seq = 0
+
+  claimUpdate(updateId: number) {
+    if (this.updates.has(updateId)) return Promise.resolve(false)
+    this.updates.add(updateId)
+    return Promise.resolve(true)
+  }
+  userForChat(chatId: number) {
+    return Promise.resolve(this.links.get(chatId) ?? null)
+  }
+  linkChat(chatId: number, token: string): Promise<LinkResult> {
+    if (this.links.has(chatId)) return Promise.resolve('chat_in_use')
+    const userId = this.tokens.get(token)
+    if (userId === undefined) return Promise.resolve('invalid')
+    this.tokens.delete(token)
+    this.links.set(chatId, userId)
+    return Promise.resolve('linked')
+  }
+  unlinkChat(chatId: number) {
+    return Promise.resolve(this.links.delete(chatId))
+  }
+  context(userId: string) {
+    return Promise.resolve({ ...context(), lastAccountId: this.lastAccount.get(userId) ?? null })
+  }
+  balanceRows(userId: string) {
+    return Promise.resolve(
+      this.rows
+        .filter((r) => r.userId === userId)
+        .map((r) => ({ accountId: r.accountId, amountCents: r.amountCents })),
+    )
+  }
+  monthSnapshot(userId: string, from: string, until: string): Promise<MonitorSnapshot> {
+    return Promise.resolve({
+      firstActivity: null,
+      categories: context().categories.map((c) => ({
+        id: c.id,
+        kind: c.kind,
+        parentId: c.parentId,
+      })),
+      transactions: this.rows
+        .filter((r) => r.userId === userId && r.occurredOn >= from && r.occurredOn < until)
+        .map((r) => ({
+          id: r.id,
+          accountId: r.accountId,
+          categoryId: r.categoryId,
+          amountCents: r.amountCents,
+          occurredOn: r.occurredOn,
+          transferId: null,
+          installmentGroupId: null,
+          description: r.description,
+        })),
+      budgets: [{ categoryId: MERCADO, month: '2026-12', plannedCents: 50000 }],
+      reimbursements: [],
+      rules: [],
+    })
+  }
+  entry(userId: string, transactionId: string): Promise<BotEntry | null> {
+    const row = this.rows.find((r) => r.id === transactionId && r.userId === userId)
+    if (row === undefined) return Promise.resolve(null)
+    return Promise.resolve({
+      id: row.id,
+      description: row.description,
+      amountCents: row.amountCents,
+      occurredOn: row.occurredOn,
+      categoryId: row.categoryId,
+      accountName: row.accountId === INTER ? 'Inter' : 'Cartão Inter',
+      status: row.status,
+      source: row.source,
+    })
+  }
+  reviewNext(userId: string, afterId: string | null) {
+    const pending = this.rows
+      .filter((r) => r.userId === userId && r.status === 'pending_review')
+      .sort((a, b) => a.occurredOn.localeCompare(b.occurredOn) || a.id.localeCompare(b.id))
+    const after = this.rows.find((r) => r.id === afterId && r.userId === userId)
+    const next = pending.find(
+      (r) =>
+        after === undefined ||
+        r.occurredOn > after.occurredOn ||
+        (r.occurredOn === after.occurredOn && r.id > after.id),
+    )
+    return Promise.resolve({
+      remaining: pending.length,
+      appOnly: this.appOnly,
+      item:
+        next === undefined
+          ? null
+          : {
+              id: next.id,
+              description: next.description,
+              amountCents: next.amountCents,
+              occurredOn: next.occurredOn,
+              categoryId: next.categoryId,
+              accountName: 'Inter',
+            },
+    })
+  }
+  createEntry(userId: string, entry: NewEntry) {
+    if (![INTER, CARD].includes(entry.accountId)) return Promise.resolve(null)
+    this.seq += 1
+    const id = `9a000000-0000-4000-8000-${String(this.seq).padStart(12, '0')}`
+    this.rows.push({ id, userId, ...entry, status: 'pending_review', source: 'telegram' })
+    this.lastAccount.set(userId, entry.accountId)
+    return Promise.resolve(id)
+  }
+  confirmEntry(
+    userId: string,
+    transactionId: string,
+    categoryId: string | null,
+    pattern: string | null,
+  ) {
+    const row = this.rows.find((r) => r.id === transactionId && r.userId === userId)
+    if (row === undefined) return Promise.resolve('missing' as const)
+    if (row.status !== 'pending_review') return Promise.resolve('already' as const)
+    row.status = 'confirmed'
+    row.categoryId = categoryId ?? row.categoryId
+    this.learned.push({ userId, pattern, categoryId: row.categoryId })
+    return Promise.resolve('confirmed' as const)
+  }
+  undoEntry(userId: string, transactionId: string) {
+    const index = this.rows.findIndex(
+      (r) =>
+        r.id === transactionId &&
+        r.userId === userId &&
+        r.source === 'telegram' &&
+        r.status === 'pending_review',
+    )
+    if (index < 0) return Promise.resolve('missing' as const)
+    this.rows.splice(index, 1)
+    return Promise.resolve('deleted' as const)
+  }
+}
+
+interface Call {
+  method: string
+  params: Record<string, unknown>
+}
+
+function setup(overrides: Partial<TelegramDeps> = {}) {
+  const store = new FakeStore()
+  const calls: Call[] = []
+  const logs: string[] = []
+  const edited = new Map<number, string>()
+  const deps: TelegramDeps = {
+    secret: SECRET,
+    openStore: () => store,
+    api: {
+      call: (method, params) => {
+        calls.push({ method, params })
+        // Como o Telegram: editar para o mesmo texto falha ("message is not modified").
+        if (method === 'editMessageText') {
+          const id = Number(params.message_id)
+          const text = String(params.text)
+          if (edited.get(id) === text) return Promise.resolve(false)
+          edited.set(id, text)
+        }
+        return Promise.resolve(true)
+      },
+    },
+    now: () => NOW,
+    log: (message) => logs.push(message),
+    ...overrides,
+  }
+  return { handler: createTelegramHandler(deps), store, calls, logs }
+}
+
+let updateSeq = 0
+function hook(body: unknown, secret: string | null = SECRET, method = 'POST'): Request {
+  const headers = new Headers({ 'Content-Type': 'application/json' })
+  if (secret !== null) headers.set('X-Telegram-Bot-Api-Secret-Token', secret)
+  return new Request('http://localhost/telegram', {
+    method,
+    headers,
+    body: method === 'POST' ? JSON.stringify(body) : null,
+  })
+}
+
+function textUpdate(chatId: number, text: string, updateId = ++updateSeq, type = 'private') {
+  return {
+    update_id: updateId,
+    message: { message_id: 50 + updateId, chat: { id: chatId, type }, text },
+  }
+}
+
+function buttonUpdate(chatId: number, data: string, updateId = ++updateSeq) {
+  return {
+    update_id: updateId,
+    callback_query: {
+      id: `cb-${String(updateId)}`,
+      data,
+      message: { message_id: 77, chat: { id: chatId, type: 'private' } },
+    },
+  }
+}
+
+const textOf = (call: Call | undefined) => String(call?.params.text ?? '')
+const keyboardOf = (call: Call | undefined) =>
+  call?.params.reply_markup as InlineKeyboard | undefined
+const sent = (calls: Call[]) => calls.filter((c) => c.method === 'sendMessage')
+
+function buttonData(call: Call | undefined, label: string): string {
+  const button = keyboardOf(call)
+    ?.inline_keyboard.flat()
+    .find((b) => b.text === label)
+  if (button === undefined) throw new Error(`botão ${label} não encontrado`)
+  return button.callback_data
+}
+
+function emojiCount(text: string): number {
+  return [...text.matchAll(/\p{Extended_Pictographic}/gu)].length
+}
+
+// ---------------------------------------------------------------------------
+
+Deno.test('sem o segredo certo, recusa sem tocar no banco', async () => {
+  const { handler, store, calls } = setup()
+  assertEquals(
+    await errorCode(await handler(hook(textUpdate(ANA_CHAT, 'almoço 32 inter'), null))),
+    'unauthorized',
+  )
+  assertEquals(
+    await errorCode(await handler(hook(textUpdate(ANA_CHAT, 'almoço 32 inter'), `${SECRET}x`))),
+    'unauthorized',
+  )
+  assertEquals(await errorCode(await handler(hook({}, SECRET, 'GET'))), 'method_not_allowed')
+  assertEquals(store.rows.length, 0)
+  assertEquals(calls.length, 0)
+})
+
+Deno.test('sem TELEGRAM_WEBHOOK_SECRET (ou curto), falha fechada', async () => {
+  for (const secret of [undefined, 'curto']) {
+    const { handler, store } = setup({ secret })
+    const res = await handler(hook(textUpdate(ANA_CHAT, 'almoço 32 inter'), secret ?? ''))
+    assertEquals(await errorCode(res), 'internal')
+    assertEquals(store.rows.length, 0)
+  }
+})
+
+Deno.test('update fora do formato ou de grupo é ignorado com 200', async () => {
+  const { handler, store, calls } = setup()
+  for (const body of [
+    { quebrado: true },
+    textUpdate(ANA_CHAT, 'almoço 32 inter', ++updateSeq, 'group'),
+  ]) {
+    const res = await handler(hook(body))
+    assertEquals(res.status, 200)
+  }
+  assertEquals(store.rows.length, 0)
+  assertEquals(calls.length, 0)
+})
+
+Deno.test('chat sem vínculo é ignorado sem resposta, a não ser o link do app', async () => {
+  const { handler, store, calls } = setup()
+  for (const text of ['almoço 32 inter', '/saldo', '/start', '/ajuda']) {
+    await handler(hook(textUpdate(STRANGER_CHAT, text)))
+  }
+  assertEquals(calls.length, 0)
+  assertEquals(store.updates.size, 0)
+
+  await handler(hook(textUpdate(STRANGER_CHAT, `/start ${TOKEN}`)))
+  assertEquals(textOf(calls[0]).startsWith('Esse link venceu'), true)
+
+  store.tokens.set(TOKEN, ANA)
+  store.links.delete(ANA_CHAT)
+  await handler(hook(textUpdate(STRANGER_CHAT, `/start ${TOKEN}`)))
+  assertEquals(textOf(calls[1]).startsWith('Pronto, vinculado!'), true)
+  assertEquals(store.links.get(STRANGER_CHAT), ANA)
+})
+
+Deno.test('frase vira lançamento pendente com cartão de três botões', async () => {
+  const { handler, store, calls } = setup()
+  await handler(hook(textUpdate(ANA_CHAT, 'uber 18,50 cartão inter')))
+  assertEquals(store.rows.length, 1)
+  assertEquals(store.rows[0], {
+    id: store.rows[0]?.id ?? '',
+    userId: ANA,
+    accountId: CARD,
+    categoryId: TRANSPORTE,
+    amountCents: -1850,
+    occurredOn: '2026-12-08',
+    description: 'Uber',
+    status: 'pending_review',
+    source: 'telegram',
+  })
+  const card = sent(calls)[0]
+  assertEquals(
+    textOf(card),
+    'Gasto de R$ 18,50: Uber\nConta: Cartão Inter · hoje\nCategoria: Transporte\nConfere e toca em Confirmar.',
+  )
+  assertEquals(
+    keyboardOf(card)?.inline_keyboard.map((row) => row.map((b) => b.text)),
+    [['Confirmar'], ['Editar categoria', 'Desfazer']],
+  )
+  for (const button of keyboardOf(card)?.inline_keyboard.flat() ?? []) {
+    assertEquals(button.callback_data.includes('18'), false, 'callback sem valor')
+    assertEquals(
+      button.callback_data.toLowerCase().includes('uber'),
+      false,
+      'callback sem descrição',
+    )
+  }
+})
+
+Deno.test('o mesmo update reenviado não lança de novo', async () => {
+  const { handler, store, calls } = setup()
+  const update = textUpdate(ANA_CHAT, 'almoço 32 inter')
+  await handler(hook(update))
+  await handler(hook(update))
+  assertEquals(store.rows.length, 1)
+  assertEquals(sent(calls).length, 1)
+})
+
+Deno.test('sem conta na frase usa a última; sem nenhuma, pergunta qual', async () => {
+  const { handler, store, calls } = setup()
+  await handler(hook(textUpdate(ANA_CHAT, 'padaria 12')))
+  assertEquals(
+    textOf(sent(calls)[0]),
+    'Em qual conta? Manda de novo com o nome dela. Suas contas: Inter e Cartão Inter.',
+  )
+  assertEquals(store.rows.length, 0)
+
+  await handler(hook(textUpdate(ANA_CHAT, 'padaria 12 inter')))
+  await handler(hook(textUpdate(ANA_CHAT, 'café 6')))
+  assertEquals(
+    store.rows.map((r) => r.accountId),
+    [INTER, INTER],
+  )
+})
+
+Deno.test('Confirmar confirma, aprende a regra e edita a própria mensagem', async () => {
+  const { handler, store, calls } = setup()
+  await handler(hook(textUpdate(ANA_CHAT, 'almoço 32 inter')))
+  const confirm = buttonData(sent(calls)[0], 'Confirmar')
+  await handler(hook(buttonUpdate(ANA_CHAT, confirm)))
+
+  assertEquals(store.rows[0]?.status, 'confirmed')
+  assertEquals(store.learned, [{ userId: ANA, pattern: 'almoco', categoryId: null }])
+  assertEquals(
+    calls.some((c) => c.method === 'answerCallbackQuery'),
+    true,
+  )
+  const edited = calls.find((c) => c.method === 'editMessageText')
+  assertEquals(edited?.params.message_id, 77)
+  assertEquals(textOf(edited).endsWith('Confirmado ✅'), true)
+  assertEquals(edited?.params.reply_markup, undefined)
+
+  // Toque duplo: nada muda, a mensagem diz que já estava confirmado.
+  await handler(hook(buttonUpdate(ANA_CHAT, confirm)))
+  const again = calls.filter((c) => c.method === 'editMessageText').at(-1)
+  assertEquals(textOf(again).endsWith('Esse já estava confirmado.'), true)
+  assertEquals(store.learned.length, 1)
+})
+
+Deno.test('Editar categoria mostra as categorias do tipo e confirma com a escolhida', async () => {
+  const { handler, store, calls } = setup()
+  await handler(hook(textUpdate(ANA_CHAT, 'feira 45 inter')))
+  await handler(hook(buttonUpdate(ANA_CHAT, buttonData(sent(calls)[0], 'Editar categoria'))))
+  const picker = calls.find((c) => c.method === 'editMessageReplyMarkup')
+  assertEquals(
+    keyboardOf(picker)?.inline_keyboard.map((row) => row.map((b) => b.text)),
+    [['Alimentação', 'Mercado'], ['Transporte'], ['Voltar']],
+  )
+  await handler(hook(buttonUpdate(ANA_CHAT, buttonData(picker, 'Mercado'))))
+  assertEquals(store.rows[0]?.status, 'confirmed')
+  assertEquals(store.rows[0]?.categoryId, MERCADO)
+  assertEquals(store.learned.at(-1), { userId: ANA, pattern: 'feira', categoryId: MERCADO })
+  const edited = calls.filter((c) => c.method === 'editMessageText').at(-1)
+  assertEquals(textOf(edited).includes('Categoria: Mercado'), true)
+})
+
+Deno.test('Desfazer apaga o pendente do bot e diz o que foi desfeito', async () => {
+  const { handler, store, calls } = setup()
+  await handler(hook(textUpdate(ANA_CHAT, 'almoço 32 inter')))
+  await handler(hook(buttonUpdate(ANA_CHAT, buttonData(sent(calls)[0], 'Desfazer'))))
+  assertEquals(store.rows.length, 0)
+  const edited = calls.find((c) => c.method === 'editMessageText')
+  assertEquals(textOf(edited), 'Desfeito: Almoço de R$ 32,00 não foi lançado.')
+})
+
+Deno.test('botão com lançamento de outra pessoa não acha nada', async () => {
+  const { handler, store, calls } = setup()
+  await handler(hook(textUpdate(ANA_CHAT, 'almoço 32 inter')))
+  const anaConfirm = buttonData(sent(calls)[0], 'Confirmar')
+  const anaUndo = buttonData(sent(calls)[0], 'Desfazer')
+  await handler(hook(buttonUpdate(BIA_CHAT, anaConfirm)))
+  await handler(hook(buttonUpdate(BIA_CHAT, anaUndo)))
+  assertEquals(store.rows[0]?.status, 'pending_review')
+  assertEquals(store.rows.length, 1)
+  const edits = calls.filter((c) => c.method === 'editMessageText')
+  assertEquals(edits.map(textOf), [
+    'Esse lançamento não existe mais. Nada a fazer aqui.',
+    'Esse lançamento não existe mais. Nada a fazer aqui.',
+  ])
+})
+
+Deno.test(
+  'botão de chat sem vínculo é ignorado; callback quebrado só responde o toque',
+  async () => {
+    const { handler, store, calls } = setup()
+    await handler(hook(textUpdate(ANA_CHAT, 'almoço 32 inter')))
+    const confirm = buttonData(sent(calls)[0], 'Confirmar')
+    const before = calls.length
+    await handler(hook(buttonUpdate(STRANGER_CHAT, confirm)))
+    assertEquals(calls.length, before)
+
+    await handler(hook(buttonUpdate(ANA_CHAT, 'pc:lixo')))
+    assertEquals(calls.at(-1)?.method, 'answerCallbackQuery')
+    assertEquals(store.rows[0]?.status, 'pending_review')
+  },
+)
+
+Deno.test('/revisar mostra um por vez, com a sugestão das regras, até zerar', async () => {
+  const { handler, store, calls } = setup()
+  store.rows.push(
+    {
+      id: 'aa000000-0000-4000-8000-000000000001',
+      userId: ANA,
+      accountId: INTER,
+      categoryId: null,
+      amountCents: -2500,
+      occurredOn: '2026-12-02',
+      description: 'UBER *TRIP',
+      status: 'pending_review',
+      source: 'import',
+    },
+    {
+      id: 'aa000000-0000-4000-8000-000000000002',
+      userId: ANA,
+      accountId: INTER,
+      categoryId: null,
+      amountCents: -9000,
+      occurredOn: '2026-12-03',
+      description: 'Loja X',
+      status: 'pending_review',
+      source: 'import',
+    },
+  )
+  await handler(hook(textUpdate(ANA_CHAT, '/revisar')))
+  const first = sent(calls)[0]
+  assertEquals(
+    textOf(first),
+    'Revisão · 2 na fila\nGasto de R$ 25,00: UBER *TRIP\nConta: Inter · 02/12\nCategoria: Transporte (sugestão)',
+  )
+  // Confirmar com a sugestão, e o próximo chega sozinho.
+  await handler(hook(buttonUpdate(ANA_CHAT, buttonData(first, 'Confirmar'))))
+  assertEquals(store.rows[0]?.categoryId, TRANSPORTE)
+  assertEquals(store.rows[0]?.status, 'confirmed')
+  const second = sent(calls)[1]
+  assertEquals(textOf(second).startsWith('Revisão · 1 na fila\nGasto de R$ 90,00: Loja X'), true)
+
+  // Toque duplo em Confirmar: o próximo não sai de novo.
+  await handler(hook(buttonUpdate(ANA_CHAT, buttonData(first, 'Confirmar'))))
+  assertEquals(sent(calls).length, 2)
+
+  // Pular o último: fim da fila, com 1 pulado; o toque duplo não repete.
+  store.appOnly = 1
+  await handler(hook(buttonUpdate(ANA_CHAT, buttonData(second, 'Pular'))))
+  await handler(hook(buttonUpdate(ANA_CHAT, buttonData(second, 'Pular'))))
+  assertEquals(sent(calls).length, 3)
+  assertEquals(
+    textOf(sent(calls)[2]),
+    'Fim da fila por agora. Ficou 1 que você pulou: manda /revisar para ver de novo. 1 pede o app (pagamento de fatura ou possível duplicado): confere em Revisão.',
+  )
+
+  // Desfazer não existe na revisão: lançamento importado não some pelo bot.
+  const forged = encodeCallback({
+    mode: 'p',
+    action: 'u',
+    transactionId: 'aa000000-0000-4000-8000-000000000002',
+    categoryId: null,
+  })
+  await handler(hook(buttonUpdate(ANA_CHAT, forged)))
+  assertEquals(store.rows.length, 2)
+  assertEquals(decodeCallback(buttonData(second, 'Pular'))?.mode, 'r')
+})
+
+Deno.test('/revisar com a fila vazia', async () => {
+  const { handler, calls } = setup()
+  await handler(hook(textUpdate(ANA_CHAT, '/revisar')))
+  assertEquals(textOf(sent(calls)[0]), 'Nada na fila de revisão. Tudo em dia 🎉')
+})
+
+Deno.test('/revisar só com pagamento de fatura ou duplicado manda para o app', async () => {
+  const { handler, store, calls } = setup()
+  store.appOnly = 2
+  await handler(hook(textUpdate(ANA_CHAT, '/revisar')))
+  assertEquals(
+    textOf(sent(calls)[0]),
+    'Nada para revisar por aqui. 2 pedem o app (pagamento de fatura ou possível duplicado): confere em Revisão.',
+  )
+})
+
+Deno.test('/saldo soma pelo core e mostra o cartão como valor em aberto', async () => {
+  const { handler, calls } = setup()
+  await handler(hook(textUpdate(ANA_CHAT, 'almoço 32 inter')))
+  await handler(hook(textUpdate(ANA_CHAT, 'tênis 450 cartão inter')))
+  await handler(hook(textUpdate(ANA_CHAT, '/saldo')))
+  assertEquals(
+    textOf(sent(calls).at(-1)),
+    'Saldos de agora\nInter: R$ 968,00\nCartão Inter: R$ 450,00 em aberto no cartão\nTotal: R$ 518,00',
+  )
+})
+
+Deno.test('/mes resume o mês com tetos e o que falta categorizar', async () => {
+  const { handler, store, calls } = setup()
+  store.rows.push(
+    {
+      id: 'bb000000-0000-4000-8000-000000000001',
+      userId: ANA,
+      accountId: INTER,
+      categoryId: MERCADO,
+      amountCents: -45000,
+      occurredOn: '2026-12-03',
+      description: 'Mercado',
+      status: 'confirmed',
+      source: 'manual',
+    },
+    {
+      id: 'bb000000-0000-4000-8000-000000000002',
+      userId: ANA,
+      accountId: INTER,
+      categoryId: SALARIO,
+      amountCents: 500000,
+      occurredOn: '2026-12-05',
+      description: 'Salário',
+      status: 'confirmed',
+      source: 'manual',
+    },
+    {
+      id: 'bb000000-0000-4000-8000-000000000003',
+      userId: ANA,
+      accountId: INTER,
+      categoryId: null,
+      amountCents: -7000,
+      occurredOn: '2026-12-06',
+      description: 'Loja',
+      status: 'pending_review',
+      source: 'import',
+    },
+    {
+      id: 'bb000000-0000-4000-8000-000000000004',
+      userId: ANA,
+      accountId: INTER,
+      categoryId: MERCADO,
+      amountCents: -99900,
+      occurredOn: '2026-11-28',
+      description: 'Mês passado',
+      status: 'confirmed',
+      source: 'manual',
+    },
+  )
+  await handler(hook(textUpdate(ANA_CHAT, '/mes')))
+  assertEquals(
+    textOf(sent(calls)[0]),
+    [
+      'Dezembro até o dia 8',
+      'Gastos: R$ 520,00',
+      'Receitas: R$ 5.000,00',
+      'Resultado: +R$ 4.480,00',
+      'Onde mais foi: Mercado R$ 450,00',
+      'Sem categoria: R$ 70,00. Manda /revisar para organizar.',
+      'Teto de Mercado em 90%: R$ 450,00 de R$ 500,00',
+    ].join('\n'),
+  )
+})
+
+Deno.test('/sair desvincula, e o chat volta a ser ignorado', async () => {
+  const { handler, store, calls } = setup()
+  await handler(hook(textUpdate(ANA_CHAT, '/sair')))
+  assertEquals(store.links.has(ANA_CHAT), false)
+  assertEquals(textOf(sent(calls)[0]).startsWith('Desvinculado.'), true)
+  await handler(hook(textUpdate(ANA_CHAT, 'almoço 32 inter')))
+  assertEquals(sent(calls).length, 1)
+  assertEquals(store.rows.length, 0)
+})
+
+Deno.test(
+  'frase que o parser não entende ganha um exemplo; comando desconhecido, a ajuda',
+  async () => {
+    const { handler, calls } = setup()
+    await handler(hook(textUpdate(ANA_CHAT, 'oi tudo bem')))
+    await handler(hook(textUpdate(ANA_CHAT, '/xyz')))
+    await handler(hook(textUpdate(ANA_CHAT, 'tv 3000 10x inter')))
+    assertEquals(sent(calls).map(textOf), [
+      'Não achei o valor 🤔 Tenta assim: almoço 32 inter',
+      'Não conheço esse comando. Manda /ajuda para ver o que eu sei.',
+      'Compra parcelada ainda não dá pelo bot. Lança pelo app, na tela do cartão.',
+    ])
+  },
+)
+
+Deno.test('falha no banco: avisa a pessoa, responde 200 e o log não tem dado', async () => {
+  const { handler, store, calls, logs } = setup()
+  store.context = () => Promise.reject(new Error('banco fora: Almoço 3200 ' + ANA))
+  const res = await handler(hook(textUpdate(ANA_CHAT, 'almoço 32 inter')))
+  assertEquals(res.status, 200)
+  assertEquals(textOf(sent(calls)[0]), 'Deu um tropeço aqui. Tenta de novo daqui a pouco.')
+  const text = logs.join('\n')
+  for (const forbidden of [ANA, 'lmoço', '3200', String(ANA_CHAT)]) {
+    assertEquals(text.includes(forbidden), false, `log sem ${forbidden}`)
+  }
+})
+
+Deno.test('toda mensagem do bot tem no máximo um emoji', async () => {
+  const { handler, store, calls } = setup()
+  store.tokens.set(TOKEN, ANA)
+  store.links.delete(ANA_CHAT)
+  await handler(hook(textUpdate(ANA_CHAT, `/start ${TOKEN}`)))
+  for (const text of ['/ajuda', 'almoço 32 inter', '/saldo', '/mes', '/revisar', 'nada', '/xyz']) {
+    await handler(hook(textUpdate(ANA_CHAT, text)))
+  }
+  await handler(
+    hook(
+      buttonUpdate(
+        ANA_CHAT,
+        buttonData(
+          sent(calls).find((c) => keyboardOf(c) !== undefined),
+          'Confirmar',
+        ),
+      ),
+    ),
+  )
+  for (const call of calls) {
+    if (call.params.text === undefined) continue
+    assertEquals(emojiCount(textOf(call)) <= 1, true, `um emoji no máximo: ${textOf(call)}`)
+  }
+})

@@ -21,6 +21,7 @@ import type {
   ImportRowInput,
   InstallmentPurchaseInput,
   MonitorSetting,
+  TelegramLinkStatus,
   Reimbursement,
   ReimbursementInput,
   ReimbursementSettlement,
@@ -172,4 +173,14 @@ export interface LedgerGateway {
   /** Os vigias embutidos, para ligar e desligar. Aviso só o servidor cria. */
   listMonitors: () => Promise<LedgerResult<MonitorSetting[]>>
   setMonitorEnabled: (id: string, enabled: boolean) => Promise<LedgerResult<void>>
+
+  /** Se este login está vinculado a um chat do Telegram (ADR 0018). */
+  getTelegramLink: () => Promise<LedgerResult<TelegramLinkStatus>>
+  /**
+   * Gera o token do link t.me/<bot>?start=<token>: vale 10 minutos e uma vez
+   * só, e volta só aqui (o banco guarda o hash). Gerar de novo invalida o anterior.
+   */
+  createTelegramLinkToken: () => Promise<LedgerResult<string>>
+  /** Desvincula o chat (e cancela um link ainda não usado). */
+  unlinkTelegram: () => Promise<LedgerResult<void>>
 }

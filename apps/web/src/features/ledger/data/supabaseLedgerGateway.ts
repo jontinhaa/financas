@@ -29,6 +29,7 @@ import type {
   CategoryRule,
   ImportRecord,
   MonitorSetting,
+  TelegramLinkStatus,
   Reimbursement,
   Tag,
   Transaction,
@@ -57,6 +58,8 @@ const ALERT_COLUMNS = 'id, monitor_key, payload, created_at, read_at'
 const MONITOR_COLUMNS = 'id, monitor_key, enabled'
 const REIMBURSEMENT_COLUMNS =
   'id, expense_transaction_id, debtor_name, amount_cents, settled_on, settled_transaction_id, created_at'
+/** Token do link de vínculo com o Telegram: 128 bits em base64url (ADR 0018). */
+const TELEGRAM_TOKEN = /^[A-Za-z0-9_-]{22}$/
 /** Ids por requisição em listTransactionsByIds (cada uuid ocupa 37 caracteres na URL). */
 const ID_BATCH = 100
 /** Histórico de importações mostrado na tela. */
@@ -929,6 +932,33 @@ export function createSupabaseLedgerGateway(supabase: AppSupabaseClient): Ledger
           .eq('kind', 'builtin')
           .select('id')
         return settleChange(response)
+      }),
+
+    getTelegramLink: () =>
+      guard(async () => {
+        const { data, error } = await supabase
+          .from('telegram_links')
+          .select('chat_id, linked_at')
+          .maybeSingle()
+        if (error !== null) return fail(mapLedgerError(error))
+        const linkedAt = data?.chat_id == null ? null : data.linked_at
+        const status: TelegramLinkStatus =
+          linkedAt === null ? { state: 'unlinked' } : { state: 'linked', linkedAt }
+        return ok(status)
+      }),
+
+    createTelegramLinkToken: () =>
+      guard(async () => {
+        const { data, error } = await supabase.rpc('create_telegram_link_code')
+        if (error !== null) return fail(mapLedgerError(error))
+        return TELEGRAM_TOKEN.test(data) ? ok(data) : fail('unknown')
+      }),
+
+    unlinkTelegram: () =>
+      guard(async () => {
+        // Pela função, para o desvínculo ficar no histórico de segurança.
+        const { error } = await supabase.rpc('unlink_my_telegram')
+        return error === null ? ok(undefined) : fail(mapLedgerError(error))
       }),
   }
 }

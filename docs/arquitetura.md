@@ -31,7 +31,11 @@ flowchart LR
 
 - **PWA** (`apps/web`): só mostra e coleta. Não decide nada de segurança: tudo o que ela checa, o servidor checa de novo.
 - **PostgREST**: expõe só o schema `public`. Cada requisição roda como o papel `authenticated`, com o JWT da pessoa; quem filtra é a RLS do Postgres.
-- **Edge Functions** (`supabase/functions`): só o que exige a chave de serviço ou a API admin do Auth. Hoje são três: `mfa-recovery` (usar código de recuperação), `account-delete` (excluir a conta) e `monitors` (rodada dos vigias, chamada pelo pg_cron a cada 15 minutos com um segredo do Vault, sem pessoa logada; ADR 0017).
+- **Edge Functions** (`supabase/functions`): só o que exige a chave de serviço ou a API admin do Auth. Hoje são quatro:
+  - `mfa-recovery`: usar código de recuperação;
+  - `account-delete`: excluir a conta;
+  - `monitors`: rodada dos vigias, chamada pelo pg_cron a cada 15 minutos com um segredo do Vault, sem pessoa logada (ADR 0017);
+  - `telegram`: webhook do bot, chamado pelo Telegram com o header `X-Telegram-Bot-Api-Secret-Token`; a pessoa vem do chat vinculado (ADR 0018).
 - **Core** (`packages/core`): regras de negócio sem banco nem UI. A web e as funções importam o mesmo código.
 - **Service worker**: guarda só a casca do app (HTML, JS, CSS, ícones e fonte). Nenhuma chamada ao Supabase passa por cache (ADR 0013).
 
@@ -218,6 +222,37 @@ sequenceDiagram
 Na revisão, o core também aponta possíveis duplicados de lançamentos feitos à mão (mesma conta e valor, até 3 dias). "É o mesmo" fica com o importado (`merge_manual_duplicate`). Se o manual era perna de transferência ou parcela, o importado herda o vínculo (ADR 0015).
 A fatura do cartão entra só em OFX: o core diz se o arquivo é extrato de banco ou fatura, e a tela só deixa importar fatura em conta cartão. Entrada no cartão sem par manual pode virar pagamento na revisão ("É pagamento da fatura", `mark_card_payment`).
 
+### Lançar pelo Telegram
+
+O bot não tem sessão de usuário: a pessoa vem do chat vinculado, e cada função do banco recebe o `user_id` e filtra por ele (ADR 0018).
+
+```mermaid
+sequenceDiagram
+  actor P as Pessoa
+  participant T as Telegram
+  participant F as telegram (Edge Function)
+  participant C as core
+  participant DB as Postgres (service_role)
+  P->>T: almoço 32 inter
+  T->>F: update + X-Telegram-Bot-Api-Secret-Token
+  F->>F: confere o segredo e valida o update (Zod)
+  F->>DB: telegram_user_for_chat(chat_id)
+  F->>DB: telegram_claim_update(update_id)
+  Note over DB: reenviado? não age de novo
+  F->>DB: bot_context(user)
+  F->>C: parseEntryPhrase(frase, contas, categorias, regras)
+  C-->>F: -3200, Inter, Alimentação, hoje
+  F->>DB: bot_create_entry(user, ...)
+  Note over DB: entra pendente (source telegram)
+  F->>T: cartão com Confirmar / Editar categoria / Desfazer
+  P->>T: toca em Confirmar
+  T->>F: callback_query (só ids opacos)
+  F->>DB: bot_confirm_entry(user, id, categoria, regra)
+  F->>T: edita a mesma mensagem: Confirmado
+```
+
+O vínculo usa um link de uso único gerado no app (`t.me/<bot>?start=<token de 128 bits>`, 10 minutos). Chat sem vínculo só consegue vincular; o resto fica sem resposta. `/saldo` e `/mes` são calculados no core (`balancesByAccount`, `monthSummary`), como no app.
+
 ### Cartão de crédito
 
 A fatura não é guardada: o core (`packages/core/src/card/`) calcula a partir das datas e da configuração do cartão (ADR 0015).
@@ -262,6 +297,7 @@ erDiagram
   AUTH_USERS ||--o{ CATEGORIES : possui
   AUTH_USERS ||--o{ ALERT_RULES : configura
   AUTH_USERS ||--o| TELEGRAM_LINKS : vincula
+  ACCOUNTS ||--o{ TELEGRAM_LINKS : "última conta do bot"
   ACCOUNTS ||--o{ TRANSACTIONS : "(id, user_id)"
   CATEGORIES ||--o{ TRANSACTIONS : "(id, user_id)"
   CATEGORIES ||--o{ BUDGETS : "(id, user_id)"
@@ -359,16 +395,21 @@ Conta cartão exige dia de fechamento e de vencimento (diferentes); as outras n�
 | Clickjacking | App dentro de um iframe de outro site | `frame-ancestors 'none'` e `X-Frame-Options: DENY` |
 | **I**nformation disclosure | Extrato com agência e conta parado no servidor | O arquivo é lido no aparelho; só data, valor, descrição e hash sobem (ADR 0014) |
 | **T**ampering | Importar na conta de outra pessoa ou duplicar ao reimportar | RPC `security invoker` (RLS e `aal2` valem), FK composta e hash único por pessoa |
+| **S**poofing | Mensagem falsa no webhook do bot | Header `X-Telegram-Bot-Api-Secret-Token` comparado em tempo constante; sem segredo configurado, a função recusa tudo |
+| **S**poofing | Estranho conversando com o bot | Só o chat vinculado por link de uso único (128 bits, 10 min) é atendido; o resto fica sem resposta |
+| **T**ampering | Botão forjado (`callback_data` com id de outra pessoa) | Funções do bot filtram por `p_user_id` vindo do chat; Desfazer só apaga pendente do próprio bot |
+| **T**ampering | Update reenviado lançando duas vezes | `update_id` reivindicado antes de agir (`private.telegram_updates`); botões idempotentes pelo estado |
+| **I**nformation disclosure | Conta do Telegram tomada | Vê saldos e o mês e lança pendentes, mas não apaga, não exporta e não mexe no login; desvincular nos Ajustes (risco aceito, ADR 0018) |
 
 ## 7. Testes
 
 | Camada | Ferramenta | O que prova | Comando |
 |---|---|---|---|
-| Core | Vitest | Dinheiro, datas, meses, sinal e saldo, senha, códigos, filtro de alerta, OFX e CSV (fixtures inventadas), codificação, hash de importação, regras e duplicados, fatura e parcelas, painel do mês (fluxos, ritmo, teto, previsão, comparativo, reembolsos) | `pnpm test` |
+| Core | Vitest | Dinheiro, datas, meses, sinal e saldo, senha, códigos, filtro de alerta, OFX e CSV (fixtures inventadas), codificação, hash de importação, regras e duplicados, fatura e parcelas, painel do mês (fluxos, ritmo, teto, previsão, comparativo, reembolsos), vigias, parser de frase e resumo do mês do bot | `pnpm test` |
 | Telas | Vitest + Testing Library (jsdom) + `FakeAuthGateway` e `FakeLedgerGateway` | Cada fluxo de login, contas, categorias, lançamentos, importação, revisão, regras e tags de ponta a ponta na interface, acessibilidade dos formulários, CSP do `vercel.json` | `pnpm test` |
-| Edge Functions | `deno test`, com dependências injetadas | Regras das funções sem rede | `pnpm test` |
-| Banco | pgTAP | RLS em toda tabela, `aal2`, isolamento entre pessoas, FKs compostas, grants, append-only, hook de cadastro, árvore de categorias, saldo inicial, importação idempotente e atômica, revisão, regras, "é o mesmo", tags, cartão e transferência, reembolsos e teto do orçamento | `pnpm test:db` |
-| Integração | Vitest contra o Supabase local | Cadastro com e-mail real (Mailpit), TOTP gerado no teste, recuperação, exclusão, superfície da API anônima, adaptador do ledger (erros traduzidos, paginação acima de 1000 linhas, isolamento), importação ponta a ponta (core + RPC), cartão e painel (teto, reembolso com erro adiado traduzido) | `pnpm test:integration` |
+| Edge Functions | `deno test`, com dependências injetadas | Regras das funções sem rede, inclusive o bot inteiro (vínculo, frase, botões, fila, /saldo, /mes) com o Telegram e o banco falsos | `pnpm test` |
+| Banco | pgTAP | RLS em toda tabela, `aal2`, isolamento entre pessoas, FKs compostas, grants, append-only, hook de cadastro, árvore de categorias, saldo inicial, importação idempotente e atômica, revisão, regras, "é o mesmo", tags, cartão e transferência, reembolsos e teto do orçamento, vigias, vínculo do Telegram e funções do bot por pessoa | `pnpm test:db` |
+| Integração | Vitest contra o Supabase local | Cadastro com e-mail real (Mailpit), TOTP gerado no teste, recuperação, exclusão, superfície da API anônima, adaptador do ledger (erros traduzidos, paginação acima de 1000 linhas, isolamento), importação ponta a ponta (core + RPC), cartão e painel (teto, reembolso com erro adiado traduzido), vigias e bot do Telegram (link do app → webhook → lançamento pendente, sem duplicar) | `pnpm test:integration` |
 
 O CI roda tudo: o job `verificar` (lint, tipos, testes rápidos, build) e o job `banco` (Supabase em Docker, lint do banco, pgTAP, tipos gerados em dia e integração).
 
