@@ -149,7 +149,7 @@ export const CSV_ITAU_HEADERLESS = [
   '',
 ].join('\n')
 
-/** Fatura de cartão em OFX: fica para a fatia 5. */
+/** Fatura de cartão em OFX: compra negativa (ADR 0015). */
 export const OFX_CREDIT_CARD = `OFXHEADER:100
 DATA:OFXSGML
 VERSION:102

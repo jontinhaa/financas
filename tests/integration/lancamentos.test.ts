@@ -36,7 +36,12 @@ describe('lançamentos pelo adaptador real', () => {
 
   it('conta: cria, recusa nome repetido e guarda o saldo inicial', async () => {
     const created = value(
-      await gateway.createAccount({ name: 'Inter', kind: 'checking', openingBalanceCents: -1234 }),
+      await gateway.createAccount({
+        name: 'Inter',
+        kind: 'checking',
+        openingBalanceCents: -1234,
+        card: null,
+      }),
     )
     expect(created).toMatchObject({ name: 'Inter', kind: 'checking', openingBalanceCents: -1234 })
 
@@ -44,6 +49,7 @@ describe('lançamentos pelo adaptador real', () => {
       name: 'INTER',
       kind: 'savings',
       openingBalanceCents: 0,
+      card: null,
     })
     expect(again).toEqual({ ok: false, error: 'duplicate_account' })
   })
@@ -74,7 +80,12 @@ describe('lançamentos pelo adaptador real', () => {
 
   it('lançamento: cria, lê, edita, lista no mês e exclui', async () => {
     const account = value(
-      await gateway.createAccount({ name: 'Carteira', kind: 'cash', openingBalanceCents: 0 }),
+      await gateway.createAccount({
+        name: 'Carteira',
+        kind: 'cash',
+        openingBalanceCents: 0,
+        card: null,
+      }),
     )
     const created = value(
       await gateway.createTransaction({
@@ -114,7 +125,12 @@ describe('lançamentos pelo adaptador real', () => {
 
   it('o banco recusa valor zero mesmo que o navegador seja burlado', async () => {
     const account = value(
-      await gateway.createAccount({ name: 'Teste zero', kind: 'cash', openingBalanceCents: 0 }),
+      await gateway.createAccount({
+        name: 'Teste zero',
+        kind: 'cash',
+        openingBalanceCents: 0,
+        card: null,
+      }),
     )
     const result = await gateway.createTransaction({
       accountId: account.id,
@@ -128,7 +144,12 @@ describe('lançamentos pelo adaptador real', () => {
 
   it('lê mais de 1000 lançamentos em páginas: o saldo não corta em silêncio', async () => {
     const account = value(
-      await gateway.createAccount({ name: 'Muitos', kind: 'checking', openingBalanceCents: 100 }),
+      await gateway.createAccount({
+        name: 'Muitos',
+        kind: 'checking',
+        openingBalanceCents: 100,
+        card: null,
+      }),
     )
     // 1.205 lançamentos de -R$ 1,00 em dezembro, gravados direto no banco.
     await sql(`
@@ -164,6 +185,7 @@ describe('lançamentos pelo adaptador real', () => {
         name: 'Hackeada',
         kind: 'cash',
         openingBalanceCents: 0,
+        card: null,
       }),
     ).toEqual({ ok: false, error: 'not_found' })
     expect(await other.deleteAccount(anaAccount.id)).toEqual({ ok: false, error: 'not_found' })

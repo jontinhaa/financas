@@ -75,6 +75,7 @@ export const PATHS = {
   review: '/revisar',
   rules: '/categorias/regras',
   tags: '/categorias/tags',
+  cardStatement: '/contas/:id/fatura',
 } as const
 
 /** Lista de lançamentos de um mês ("AAAA-MM"). */
@@ -85,6 +86,12 @@ export function transactionsPath(month: string): string {
 /** Caminho da tela de edição de um lançamento. */
 export function transactionPath(id: string): string {
   return PATHS.transaction.replace(':id', encodeURIComponent(id))
+}
+
+/** Fatura de um cartão; sem mês, a fatura que importa hoje. */
+export function cardStatementPath(accountId: string, month?: string): string {
+  const path = PATHS.cardStatement.replace(':id', encodeURIComponent(accountId))
+  return month === undefined ? path : `${path}?mes=${encodeURIComponent(month)}`
 }
 
 /** Abertas em qualquer passo: o link do e-mail e a política de privacidade. */
@@ -109,6 +116,7 @@ const ALLOWED: Record<Exclude<AuthStep, 'loading' | 'error'>, readonly string[]>
     PATHS.review,
     PATHS.rules,
     PATHS.tags,
+    PATHS.cardStatement,
   ],
 }
 

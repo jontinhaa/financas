@@ -215,13 +215,40 @@ sequenceDiagram
   Note over DB: confirma o pendente e aprende a regra
 ```
 
-Na revisão, o core também aponta possíveis duplicados de lançamentos feitos à mão (mesma conta e valor, até 3 dias). "É o mesmo" fica com o importado (`merge_manual_duplicate`).
+Na revisão, o core também aponta possíveis duplicados de lançamentos feitos à mão (mesma conta e valor, até 3 dias). "É o mesmo" fica com o importado (`merge_manual_duplicate`). Se o manual era perna de transferência ou parcela, o importado herda o vínculo (ADR 0015).
+A fatura do cartão entra só em OFX: o core diz se o arquivo é extrato de banco ou fatura, e a tela só deixa importar fatura em conta cartão. Entrada no cartão sem par manual pode virar pagamento na revisão ("É pagamento da fatura", `mark_card_payment`).
+
+### Cartão de crédito
+
+A fatura não é guardada: o core (`packages/core/src/card/`) calcula a partir das datas e da configuração do cartão (ADR 0015).
+
+```mermaid
+sequenceDiagram
+  actor P as Pessoa
+  participant W as App (navegador)
+  participant C as core
+  participant DB as Postgres (RPC, RLS, aal2)
+  P->>W: compra de R$ 1.200 em 10× no cartão
+  W->>C: installmentSchedule(data, total, 10, ciclo)
+  C-->>W: 10 parcelas, cada uma no período da fatura certa
+  W->>DB: create_installment_purchase(conta, descrição, parcelas)
+  Note over DB: grava as 10 com o mesmo installment_group_id
+  P->>W: abre a fatura
+  W->>DB: lançamentos do cartão
+  W->>C: cardStatements(lançamentos, ciclo, saldo inicial, hoje)
+  C-->>W: total, pago, falta pagar e situação de cada fatura
+  P->>W: Pagar fatura
+  W->>DB: create_transfer(corrente, cartão, valor, data)
+  Note over DB: duas pernas com o mesmo transfer_id;<br/>trigger adiado confere soma zero
+```
+
+Pagamentos (transferências que entram no cartão) quitam as faturas da mais antiga para a mais nova. Transferência fica fora de entradas e saídas do mês (`summarizeLedger`), mas move os saldos. Excluir uma perna exclui a outra.
 
 ### Excluir a conta
 
 `account-delete` exige `aal2` **e** um TOTP feito há no máximo 10 minutos (lido do `amr` do JWT). Se passou disso, a tela pede o código de novo. A pessoa também digita o próprio e-mail. A função chama `auth.admin.deleteUser`, e o `on delete cascade` apaga todos os dados.
 
-Antes, a pessoa pode baixar tudo em JSON (`export_my_data()`, que roda com as permissões dela, então a RLS vale). Desde a fatia 4 (`format_version` 2), o export inclui importações, regras de categoria, tags e as tags de cada lançamento.
+Antes, a pessoa pode baixar tudo em JSON (`export_my_data()`, que roda com as permissões dela, então a RLS vale). Desde a fatia 4 (`format_version` 2), o export inclui importações, regras de categoria, tags e as tags de cada lançamento; na fatia 5 (`format_version` 3), a configuração do cartão, as transferências e as parcelas.
 
 ## 5. Modelo de dados
 
@@ -256,6 +283,10 @@ erDiagram
     text status "pending_review, confirmed"
     text import_hash "único por pessoa"
     uuid import_id "importação de origem"
+    uuid transfer_id "duas pernas, soma zero"
+    uuid installment_group_id "parcelas da mesma compra"
+    smallint installment_number "1 a installment_count"
+    smallint installment_count "2 a 48"
   }
   IMPORTS {
     text format "ofx, csv_inter, csv_itau, csv"
@@ -274,6 +305,9 @@ erDiagram
     text name "único entre as ativas"
     text kind "checking, savings, credit_card, cash, wallet"
     bigint opening_balance_cents "saldo inicial"
+    smallint card_closing_day "só cartão"
+    smallint card_due_day "só cartão"
+    bigint card_limit_cents "opcional"
     timestamptz archived_at
   }
   CATEGORIES {
@@ -301,6 +335,7 @@ Padrão de toda tabela em `public`:
 Dinheiro é `bigint` em centavos (regra 1 do AGENTS.md). Datas de lançamento são `date` no fuso de Belém (regra 2).
 O valor do lançamento tem sinal: gasto negativo, receita positiva. Saldo da conta = `opening_balance_cents` + soma dos lançamentos.
 A árvore de categorias tem um nível só, e a filha tem o mesmo tipo da mãe. O trigger `private.check_category_tree` (security invoker) recusa o resto com `check_violation`. Conta com lançamentos não é excluída (FK), só arquivada.
+Conta cartão exige dia de fechamento e de vencimento (diferentes); as outras não têm nenhum dos três campos de cartão. Transferência não tem categoria nem parcela e nasce confirmada.
 
 ## 6. Modelo de ameaças (STRIDE resumido)
 

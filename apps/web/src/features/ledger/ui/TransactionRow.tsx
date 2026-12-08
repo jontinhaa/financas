@@ -2,6 +2,7 @@ import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router'
 
 import { transactionPath } from '../../auth/domain/authStep.ts'
+import { installmentLabel } from '../../card/domain/cardText.ts'
 import { categoryLabel } from '../domain/categoryTree.ts'
 import type { Account, Category, Tag, Transaction } from '../domain/types.ts'
 import { Amount } from './Amount.tsx'
@@ -10,7 +11,8 @@ const CHIP = 'rounded-full px-2 py-0.5 text-xs'
 
 /**
  * Uma linha da lista: descrição, categoria · conta, tags e o valor. Abre a
- * edição. Importado ainda sem revisão ganha o selo "a revisar".
+ * edição. Importado ainda sem revisão ganha o selo "a revisar"; parcela, o
+ * selo "2/10". Transferência (pagamento de fatura) não tem categoria.
  */
 export function TransactionRow({
   transaction,
@@ -18,6 +20,7 @@ export function TransactionRow({
   categories,
   tags = [],
   date,
+  hideAccount = false,
 }: {
   transaction: Transaction
   accounts: readonly Account[]
@@ -25,18 +28,25 @@ export function TransactionRow({
   tags?: readonly Tag[]
   /** Texto curto da data, quando a lista não agrupa por dia. */
   date?: string
+  /** Lista de uma conta só (a fatura): o nome da conta sobra. */
+  hideAccount?: boolean
 }) {
   const account = accounts.find((a) => a.id === transaction.accountId)
   const category = categories.find((c) => c.id === transaction.categoryId)
   const details = [
     date,
-    category === undefined ? 'Sem categoria' : categoryLabel(category, categories),
-    account?.name,
+    transaction.transferId !== null
+      ? 'Transferência'
+      : category === undefined
+        ? 'Sem categoria'
+        : categoryLabel(category, categories),
+    hideAccount ? undefined : account?.name,
   ].filter((v) => v !== undefined)
   const tagNames = transaction.tagIds
     .map((id) => tags.find((t) => t.id === id)?.name)
     .filter((name) => name !== undefined)
   const pending = transaction.status === 'pending_review'
+  const installment = transaction.installment
 
   return (
     <Link
@@ -46,9 +56,15 @@ export function TransactionRow({
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate font-medium">{transaction.description}</span>
         <span className="truncate text-sm text-muted-foreground">{details.join(' · ')}</span>
-        {(pending || tagNames.length > 0) && (
+        {(pending || installment !== null || tagNames.length > 0) && (
           <span className="flex flex-wrap gap-1 pt-0.5">
             {pending && <span className={`${CHIP} bg-warning-soft`}>a revisar</span>}
+            {installment !== null && (
+              <span className={`${CHIP} bg-muted`}>
+                <span className="sr-only">parcela </span>
+                {installmentLabel(installment)}
+              </span>
+            )}
             {tagNames.map((name) => (
               <span key={name} className={`${CHIP} bg-muted text-muted-foreground`}>
                 {name}

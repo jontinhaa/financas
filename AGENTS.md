@@ -104,7 +104,7 @@ docs/                  produto.md + adr/
 - [x] 2. Dados e login: schema, Auth com 2FA (TOTP), RLS + teste de RLS no CI, tabela de regras de alerta (ADR 0009)
 - [x] 3. PWA básico: instalável, contas, categorias, lançamento manual (fila offline adiada, ADR 0013)
 - [x] 4. Importação OFX/CSV (Itaú, Inter), deduplicação, fila de revisão, regras que aprendem, tags (ADR 0014)
-- [ ] 5. Cartão de crédito: fechamento, vencimento, parcelas nas faturas futuras, limite
+- [x] 5. Cartão de crédito: fechamento, vencimento, parcelas nas faturas futuras, limite, pagamento como transferência (ADR 0015)
 - [ ] 6. Painel do mês: linha de ritmo, orçamento flexível, previsão, comparativo, reembolsos, receitas por origem, vigias automáticos e personagens (ADR 0009)
 - [ ] 7. Bot do Telegram: vínculo por código, lançamento por frase, alertas, /saldo e /mes, cartões com botões Confirmar/Editar/Desfazer e fila de revisão no bot (ADR 0009)
 - [ ] 8. IA: reserva do parser, perguntas estruturadas no app e no bot (ADR 0009), adaptadores Groq/Nova, teste de payload mínimo

@@ -50,12 +50,12 @@ values
 -- -----------------------------------------------------------------------------
 -- Contas e lançamentos inventados
 -- -----------------------------------------------------------------------------
-insert into public.accounts (id, user_id, name, kind)
+insert into public.accounts (id, user_id, name, kind, card_closing_day, card_due_day, card_limit_cents)
 values
-  ('a1000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000001', 'Banco Laranja', 'checking'),
-  ('a1000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000001', 'Cartão Roxo', 'credit_card'),
-  ('a1000000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000001', 'Carteira', 'cash'),
-  ('b1000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000002', 'Banco Azul', 'checking');
+  ('a1000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000001', 'Banco Laranja', 'checking', null, null, null),
+  ('a1000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000001', 'Cartão Roxo', 'credit_card', 3, 10, 500000),
+  ('a1000000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000001', 'Carteira', 'cash', null, null, null),
+  ('b1000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000002', 'Banco Azul', 'checking', null, null, null);
 
 insert into public.transactions (user_id, account_id, category_id, amount_cents, occurred_on, description, source, status)
 select
@@ -71,6 +71,32 @@ from (values
   ('a1000000-0000-4000-8000-000000000002', 'Assinaturas',   -3990, '2026-12-05', 'Streaming de filmes',      'import',   'pending_review'),
   ('a1000000-0000-4000-8000-000000000002', null,            -12500, '2026-12-06', 'Loja de ferragens',        'import',   'pending_review')
 ) as t (account_id, category, amount_cents, occurred_on, description, source, status);
+
+-- Cartão Roxo (fecha dia 3, vence dia 10): uma compra em 3 parcelas, já com
+-- as datas que o core escolheria (ADR 0015), e o pagamento da fatura de
+-- novembro (fatura anterior ao app) como transferência do Banco Laranja.
+insert into public.transactions (
+  user_id, account_id, category_id, amount_cents, occurred_on, description,
+  installment_group_id, installment_number, installment_count
+)
+select
+  'a0000000-0000-4000-8000-000000000001', 'a1000000-0000-4000-8000-000000000002',
+  (select id from public.categories
+    where user_id = 'a0000000-0000-4000-8000-000000000001' and name = 'Compras'),
+  p.amount_cents, p.occurred_on::date, 'Geladeira da loja fictícia',
+  'a2000000-0000-4000-8000-000000000001', p.n, 3
+from (values
+  (1, -60001, '2026-11-20'),
+  (2, -60000, '2026-12-20'),
+  (3, -60000, '2027-01-20')
+) as p (n, amount_cents, occurred_on);
+
+insert into public.transactions (user_id, account_id, amount_cents, occurred_on, description, transfer_id)
+values
+  ('a0000000-0000-4000-8000-000000000001', 'a1000000-0000-4000-8000-000000000001', -35000,
+    '2026-11-10', 'Pagamento da fatura Cartão Roxo', 'a3000000-0000-4000-8000-000000000001'),
+  ('a0000000-0000-4000-8000-000000000001', 'a1000000-0000-4000-8000-000000000002', 35000,
+    '2026-11-10', 'Pagamento da fatura Cartão Roxo', 'a3000000-0000-4000-8000-000000000001');
 
 insert into public.transactions (user_id, account_id, category_id, amount_cents, occurred_on, description)
 select

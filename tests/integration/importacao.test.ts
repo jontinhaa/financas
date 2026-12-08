@@ -44,7 +44,12 @@ describe('importação pelo adaptador real', () => {
     bia = await createReadyUser('importacao-b')
     gateway = createSupabaseLedgerGateway(ana.client)
     accountId = value(
-      await gateway.createAccount({ name: 'Inter', kind: 'checking', openingBalanceCents: 0 }),
+      await gateway.createAccount({
+        name: 'Inter',
+        kind: 'checking',
+        openingBalanceCents: 0,
+        card: null,
+      }),
     ).id
   })
 
@@ -78,7 +83,12 @@ describe('importação pelo adaptador real', () => {
 
   it('OFX do Itaú em 1252 com dois cafés iguais no mesmo dia: entram os dois', async () => {
     const itau = value(
-      await gateway.createAccount({ name: 'Itaú', kind: 'checking', openingBalanceCents: 0 }),
+      await gateway.createAccount({
+        name: 'Itaú',
+        kind: 'checking',
+        openingBalanceCents: 0,
+        card: null,
+      }),
     ).id
     const ofx = prepared(latin1Bytes(OFX_ITAU_SGML))
     const rows = await buildImportRows(itau, ofx.rows, [], sha256Hex)
@@ -174,9 +184,14 @@ describe('importação pelo adaptador real', () => {
     expect(value(await other.countPendingReview())).toBe(0)
   })
 
-  it('fatura de cartão é recusada com o motivo', async () => {
+  it('fatura de cartão em CSV é recusada com o motivo (só OFX, ADR 0015)', async () => {
     const card = value(
-      await gateway.createAccount({ name: 'Cartão', kind: 'credit_card', openingBalanceCents: 0 }),
+      await gateway.createAccount({
+        name: 'Cartão',
+        kind: 'credit_card',
+        openingBalanceCents: 0,
+        card: { closingDay: 3, dueDay: 10, limitCents: null },
+      }),
     ).id
     const csv = prepared(utf8Bytes(CSV_INTER))
     const rows = await buildImportRows(card, csv.rows, [], sha256Hex)

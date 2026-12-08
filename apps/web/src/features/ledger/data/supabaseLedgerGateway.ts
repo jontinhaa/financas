@@ -15,6 +15,7 @@ import type { AppSupabaseClient } from '../../../lib/supabaseTypes.ts'
 import { fail, ok, type LedgerResult } from '../domain/errors.ts'
 import type {
   Account,
+  AccountInput,
   AmountRow,
   Category,
   CategoryRule,
@@ -32,10 +33,11 @@ import type { LedgerGateway } from './ledgerGateway.ts'
  */
 const PAGE_SIZE = 1000
 
-const ACCOUNT_COLUMNS = 'id, name, kind, opening_balance_cents, archived_at'
+const ACCOUNT_COLUMNS =
+  'id, name, kind, opening_balance_cents, archived_at, card_closing_day, card_due_day, card_limit_cents'
 const CATEGORY_COLUMNS = 'id, name, kind, parent_id, archived_at'
 const TRANSACTION_COLUMNS =
-  'id, account_id, category_id, amount_cents, occurred_on, description, source, status, created_at, import_id, bank_description, transaction_tags(tag_id)'
+  'id, account_id, category_id, amount_cents, occurred_on, description, source, status, created_at, import_id, bank_description, transfer_id, installment_group_id, installment_number, installment_count, transaction_tags(tag_id)'
 const IMPORT_COLUMNS =
   'id, account_id, format, first_date, last_date, rows_total, rows_inserted, created_at'
 const RULE_COLUMNS = 'id, pattern, category_id, hits, updated_at'
@@ -59,6 +61,9 @@ interface AccountRow {
   kind: string
   opening_balance_cents: number
   archived_at: string | null
+  card_closing_day: number | null
+  card_due_day: number | null
+  card_limit_cents: number | null
 }
 interface CategoryRow {
   id: string
@@ -79,6 +84,10 @@ interface TransactionRow {
   created_at: string
   import_id: string | null
   bank_description: string | null
+  transfer_id: string | null
+  installment_group_id: string | null
+  installment_number: number | null
+  installment_count: number | null
   transaction_tags: { tag_id: string }[]
 }
 interface ImportRow {
@@ -105,6 +114,22 @@ const toAccount = (r: AccountRow): Account => ({
   kind: oneOf(ACCOUNT_KINDS, r.kind),
   openingBalanceCents: r.opening_balance_cents,
   archivedAt: r.archived_at,
+  // O check do banco garante os dois dias em conta cartão e nada nas outras.
+  card:
+    r.card_closing_day === null || r.card_due_day === null
+      ? null
+      : {
+          closingDay: r.card_closing_day,
+          dueDay: r.card_due_day,
+          limitCents: r.card_limit_cents,
+        },
+})
+
+/** Colunas do cartão: em conta comum, tudo null (o check do banco exige). */
+const cardColumns = (input: AccountInput) => ({
+  card_closing_day: input.card?.closingDay ?? null,
+  card_due_day: input.card?.dueDay ?? null,
+  card_limit_cents: input.card?.limitCents ?? null,
 })
 
 const toCategory = (r: CategoryRow): Category => ({
@@ -128,6 +153,15 @@ const toTransaction = (r: TransactionRow): Transaction => ({
   importId: r.import_id,
   bankDescription: r.bank_description,
   tagIds: r.transaction_tags.map((t) => t.tag_id),
+  transferId: r.transfer_id,
+  installment:
+    r.installment_group_id === null || r.installment_number === null || r.installment_count === null
+      ? null
+      : {
+          groupId: r.installment_group_id,
+          number: r.installment_number,
+          count: r.installment_count,
+        },
 })
 
 const toImport = (r: ImportRow): ImportRecord => ({
@@ -224,6 +258,7 @@ export function createSupabaseLedgerGateway(supabase: AppSupabaseClient): Ledger
             name: input.name,
             kind: input.kind,
             opening_balance_cents: input.openingBalanceCents,
+            ...cardColumns(input),
           })
           .select(ACCOUNT_COLUMNS)
           .single()
@@ -238,6 +273,7 @@ export function createSupabaseLedgerGateway(supabase: AppSupabaseClient): Ledger
             name: input.name,
             kind: input.kind,
             opening_balance_cents: input.openingBalanceCents,
+            ...cardColumns(input),
           })
           .eq('id', id)
           .select('id')
@@ -319,11 +355,12 @@ export function createSupabaseLedgerGateway(supabase: AppSupabaseClient): Ledger
         }
       }),
 
-    listRecentTransactions: (limit) =>
+    listRecentTransactions: (limit, until) =>
       guard(async () => {
         const response = await supabase
           .from('transactions')
           .select(TRANSACTION_COLUMNS)
+          .lte('occurred_on', until)
           .order('occurred_on', { ascending: false })
           .order('created_at', { ascending: false })
           .limit(Math.min(Math.max(1, limit), 50))
@@ -397,6 +434,57 @@ export function createSupabaseLedgerGateway(supabase: AppSupabaseClient): Ledger
       guard(async () => {
         const response = await supabase.from('transactions').delete().eq('id', id).select('id')
         return settleChange(response)
+      }),
+
+    listAccountTransactions: (accountIds) =>
+      guard(async () => {
+        if (accountIds.length === 0) return ok([])
+        return transactionsInPages((from, to) =>
+          supabase
+            .from('transactions')
+            .select(TRANSACTION_COLUMNS)
+            .in('account_id', [...accountIds])
+            .order('occurred_on', { ascending: false })
+            .order('created_at', { ascending: false })
+            .order('id')
+            .range(from, to),
+        )
+      }),
+
+    createInstallmentPurchase: (input) =>
+      guard(async () => {
+        const { data, error } = await supabase.rpc('create_installment_purchase', {
+          p_account_id: input.accountId,
+          p_description: input.description,
+          p_parcels: input.parcels.map((p) => ({
+            occurred_on: p.occurredOn,
+            amount_cents: p.amountCents,
+          })),
+          ...(input.categoryId === null ? {} : { p_category_id: input.categoryId }),
+        })
+        return error === null ? ok(data) : fail(mapLedgerError(error))
+      }),
+
+    deleteInstallmentGroup: (groupId) =>
+      guard(async () => {
+        const response = await supabase
+          .from('transactions')
+          .delete()
+          .eq('installment_group_id', groupId)
+          .select('id')
+        return settleChange(response)
+      }),
+
+    createTransfer: (input) =>
+      guard(async () => {
+        const { data, error } = await supabase.rpc('create_transfer', {
+          p_from_account_id: input.fromAccountId,
+          p_to_account_id: input.toAccountId,
+          p_amount_cents: input.amountCents,
+          p_occurred_on: input.occurredOn,
+          p_description: input.description,
+        })
+        return error === null ? ok(data) : fail(mapLedgerError(error))
       }),
 
     importTransactions: (accountId, format, rows) =>
@@ -505,6 +593,15 @@ export function createSupabaseLedgerGateway(supabase: AppSupabaseClient): Ledger
           p_imported_id: importedId,
           p_manual_id: manualId,
           ...(categoryId === null ? {} : { p_category_id: categoryId }),
+        })
+        return error === null ? ok(data) : fail(mapLedgerError(error))
+      }),
+
+    markCardPayment: (importedId, fromAccountId) =>
+      guard(async () => {
+        const { data, error } = await supabase.rpc('mark_card_payment', {
+          p_imported_id: importedId,
+          p_from_account_id: fromAccountId,
         })
         return error === null ? ok(data) : fail(mapLedgerError(error))
       }),

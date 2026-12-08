@@ -43,10 +43,23 @@ describe('prepareImport', () => {
     ['só espaços', utf8Bytes('  \n '), 'empty_file'],
     ['formato desconhecido', utf8Bytes('nome;idade\nAna;30'), 'unknown_format'],
     ['sem lançamentos', utf8Bytes('data;descrição;valor\n'), 'no_transactions'],
-    ['fatura de cartão', utf8Bytes(OFX_CREDIT_CARD), 'credit_card_statement'],
     ['acima de 5 MB', new Uint8Array(MAX_IMPORT_BYTES + 1), 'file_too_large'],
   ])('%s', (_, bytes, error) => {
     expect(prepareImport(bytes, nodePlatform)).toEqual({ ok: false, error })
+  })
+
+  it('fatura de cartão em OFX entra, marcada como fatura', () => {
+    const result = prepareImport(utf8Bytes(OFX_CREDIT_CARD), nodePlatform)
+    expect(result.ok && result.value.statementKind).toBe('credit_card')
+    expect(result.ok && result.value.rows.length).toBeGreaterThan(0)
+  })
+
+  it('CSV é sempre extrato de conta', () => {
+    const result = prepareImport(
+      utf8Bytes('data;descrição;valor\n01/11/2026;Mercado;-12,00\n'),
+      nodePlatform,
+    )
+    expect(result.ok && result.value.statementKind).toBe('bank')
   })
 
   it('acima do teto de linhas', () => {

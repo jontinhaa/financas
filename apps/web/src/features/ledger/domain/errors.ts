@@ -12,6 +12,8 @@ export type LedgerErrorCode =
   | 'too_many_tags'
   | 'credit_card_import'
   | 'merge_mismatch'
+  | 'card_payment_mismatch'
+  | 'transfer_unbalanced'
   | 'not_found'
   | 'invalid_input'
   | 'insufficient_aal'
@@ -31,8 +33,12 @@ export const LEDGER_ERROR_MESSAGES: Record<LedgerErrorCode, string> = {
   duplicate_tag: 'Essa tag já existe. Escolha a que está na lista.',
   too_many_tags: 'Cabem até 10 tags por lançamento. Tire uma antes de pôr outra.',
   credit_card_import:
-    'Fatura de cartão ainda não entra por aqui: chega junto com o controle do cartão. Escolha uma conta corrente, poupança ou carteira.',
+    'Fatura de cartão entra só em OFX por enquanto. Exporte a fatura nesse formato e tente de novo.',
   merge_mismatch: 'Esses dois lançamentos não batem (conta ou valor diferente). Revise um por um.',
+  card_payment_mismatch:
+    'Só uma entrada ainda na revisão, numa conta cartão, vira pagamento da fatura. Recarregue a tela.',
+  transfer_unbalanced:
+    'As duas pontas de uma transferência têm o mesmo valor. Para mudar, exclua e faça de novo.',
   not_found: 'Esse item não existe mais. Recarregue a tela.',
   invalid_input: 'Algum campo não passou na conferência do servidor. Revise e tente de novo.',
   insufficient_aal: 'Sua sessão perdeu a confirmação do 2FA. Saia e entre de novo.',

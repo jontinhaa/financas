@@ -3,7 +3,7 @@
  * interface, com os gateways falsos. O arquivo passa pelo core de verdade
  * (parser, hash e sugestão); só o banco é o falso.
  */
-import { CSV_INTER } from '@financas/core/import/fixtures'
+import { CSV_INTER, OFX_CREDIT_CARD } from '@financas/core/import/fixtures'
 import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
@@ -109,20 +109,39 @@ describe('importar extrato', () => {
     expect(screen.queryByRole('button', { name: /^Importar \d/ })).not.toBeInTheDocument()
   })
 
-  it('cartão de crédito não aparece como opção de importação', async () => {
+  it('fatura em OFX entra no cartão; na conta comum, a prévia pede o cartão', async () => {
     const { ledger } = withAccount()
-    ledger.addAccount({ name: 'Nubank', kind: 'credit_card' })
-    renderSignedIn(PATHS.importStatement, ledger)
+    const card = ledger.addAccount({ name: 'Nubank', kind: 'credit_card' })
+    const { user } = renderSignedIn(PATHS.importStatement, ledger)
     await heading('Importar extrato')
-    expect(
-      await screen.findByRole('option', { name: 'Nubank (chega com o cartão)' }),
-    ).toBeDisabled()
-    expect(screen.getByText(/Fatura de cartão ainda não entra por aqui/)).toBeInTheDocument()
+    await user.upload(
+      await screen.findByLabelText('Arquivo (OFX ou CSV)'),
+      new File([OFX_CREDIT_CARD], 'fatura.ofx', { type: 'application/x-ofx' }),
+    )
+    expect(await screen.findByText(/Esse arquivo é fatura de cartão/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Importar 1 lançamento' })).toBeDisabled()
+
+    await user.selectOptions(screen.getByLabelText('Conta do extrato'), 'Nubank (cartão)')
+    expect(screen.queryByText(/Esse arquivo é fatura de cartão/)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Importar 1 lançamento' }))
+    expect(await screen.findByText('1 novo.')).toBeInTheDocument()
+    expect(ledger.transactions).toMatchObject([{ accountId: card.id, amountCents: -1000 }])
   })
 
-  it('sem conta que aceite extrato, pede para cadastrar uma', async () => {
+  it('extrato de conta no cartão: a prévia pede a conta do banco', async () => {
     const ledger = new FakeLedgerGateway()
     ledger.addAccount({ name: 'Nubank', kind: 'credit_card' })
+    const { user } = renderSignedIn(PATHS.importStatement, ledger)
+    await heading('Importar extrato')
+    expect(await screen.findByText(/use o OFX da fatura/)).toBeInTheDocument()
+    await user.upload(await screen.findByLabelText('Arquivo (OFX ou CSV)'), csvFile(CSV_INTER))
+    expect(await screen.findByText(/Esse arquivo é extrato de conta/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Importar 4 lançamentos' })).toBeDisabled()
+  })
+
+  it('sem conta ativa, pede para cadastrar uma', async () => {
+    const ledger = new FakeLedgerGateway()
+    ledger.addAccount({ name: 'Antiga', archived: true })
     renderSignedIn(PATHS.importStatement, ledger)
     expect(await screen.findByRole('link', { name: 'Cadastrar conta' })).toHaveAttribute(
       'href',

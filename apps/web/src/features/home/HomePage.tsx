@@ -1,12 +1,21 @@
-import { sumCents } from '@financas/core'
+import { currentStatement, sumCents, toLocalDate } from '@financas/core'
+import { ChevronRight } from 'lucide-react'
 import { useCallback } from 'react'
 import { Link } from 'react-router'
 
 import { Button } from '../../components/ui/button.tsx'
 import { Card, CardContent, CardHeader } from '../../components/ui/card.tsx'
-import { formatShortDay } from '../../lib/format.ts'
+import { formatBRL, formatShortDay } from '../../lib/format.ts'
 import { useLoad } from '../../lib/useLoad.ts'
-import { PATHS } from '../auth/domain/authStep.ts'
+import { cn } from '../../lib/utils.ts'
+import { cardStatementPath, PATHS } from '../auth/domain/authStep.ts'
+import { STATUS_CHIP, STATUS_LABELS } from '../card/domain/cardText.ts'
+import {
+  isCardAccount,
+  statementInput,
+  useCardEntries,
+  type CardAccount,
+} from '../card/session/useCardEntries.ts'
 import { LEDGER_ERROR_MESSAGES } from '../ledger/domain/errors.ts'
 import { useBalances, useLedgerData, useLedgerGateway } from '../ledger/session/useLedger.ts'
 import { Balance } from '../ledger/ui/Amount.tsx'
@@ -14,8 +23,9 @@ import { LedgerGate } from '../ledger/ui/LedgerGate.tsx'
 import { TransactionRow } from '../ledger/ui/TransactionRow.tsx'
 
 /**
- * Início provisório: a fila de revisão (quando há pendentes), o saldo das
- * contas e os últimos lançamentos. O painel do mês (fatia 6) entra depois.
+ * Início provisório: a fila de revisão (quando há pendentes), a fatura de cada
+ * cartão, o saldo das contas e os últimos lançamentos. O painel do mês
+ * (fatia 6) entra depois.
  */
 export function HomePage() {
   return (
@@ -56,6 +66,7 @@ function Home() {
   return (
     <>
       <ReviewCard />
+      <CardsCard />
       <BalancesCard />
       <RecentCard />
     </>
@@ -87,6 +98,82 @@ function ReviewCard() {
           <Link to={PATHS.review}>Revisar</Link>
         </Button>
       </CardContent>
+    </Card>
+  )
+}
+
+/**
+ * Uma linha por cartão ativo com a fatura que importa hoje: a fechada que
+ * falta pagar ou, sem ela, a aberta (core, currentStatement).
+ */
+function CardsCard() {
+  const { accounts } = useLedgerData()
+  const cards = accounts.filter((a): a is CardAccount => a.archivedAt === null && isCardAccount(a))
+  if (cards.length === 0) return null
+  return <CardsList cards={cards} />
+}
+
+function CardsList({ cards }: { cards: readonly CardAccount[] }) {
+  const { result } = useCardEntries(cards)
+  const today = toLocalDate(new Date())
+
+  return (
+    <Card aria-labelledby="faturas">
+      <CardHeader>
+        <h2 id="faturas" className="text-lg font-semibold tracking-tight">
+          {cards.length === 1 ? 'Fatura do cartão' : 'Faturas dos cartões'}
+        </h2>
+      </CardHeader>
+      {result === null ? (
+        <CardContent>
+          <p role="status" className="text-sm text-muted-foreground">
+            Carregando…
+          </p>
+        </CardContent>
+      ) : !result.ok ? (
+        <CardContent>
+          <p className="text-sm text-muted-foreground">{LEDGER_ERROR_MESSAGES[result.error]}</p>
+        </CardContent>
+      ) : (
+        <ul className="flex flex-col divide-y border-t pb-2">
+          {cards.map((card) => {
+            const statement = currentStatement(statementInput(card, result.value, today))
+            const due = statement.status === 'closed' || statement.status === 'overdue'
+            return (
+              <li key={card.id}>
+                <Link
+                  to={cardStatementPath(card.id)}
+                  className="flex items-center gap-3 px-4 py-3 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted"
+                >
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="truncate font-medium">{card.name}</span>
+                    <span className="text-sm text-muted-foreground">
+                      Vence {formatShortDay(statement.dueOn)}
+                      {due ? ' · falta pagar' : ''}
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 flex-col items-end gap-0.5">
+                    <span className="font-medium tabular-nums">
+                      {formatBRL(
+                        due ? statement.remainingCents : Math.max(statement.totalCents, 0),
+                      )}
+                    </span>
+                    <span
+                      className={cn(
+                        'rounded-full px-2 py-0.5 text-xs',
+                        STATUS_CHIP[statement.status],
+                      )}
+                    >
+                      {STATUS_LABELS[statement.status]}
+                    </span>
+                  </span>
+                  <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
+      )}
     </Card>
   )
 }
@@ -138,7 +225,10 @@ const RECENT_LIMIT = 5
 function RecentCard() {
   const gateway = useLedgerGateway()
   const { accounts, categories, tags } = useLedgerData()
-  const load = useCallback(() => gateway.listRecentTransactions(RECENT_LIMIT), [gateway])
+  const load = useCallback(
+    () => gateway.listRecentTransactions(RECENT_LIMIT, toLocalDate(new Date())),
+    [gateway],
+  )
   const { result } = useLoad('recent', load)
 
   return (

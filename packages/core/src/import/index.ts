@@ -32,5 +32,6 @@ export type {
   ImportPlatform,
   SkippedRow,
   SkipReason,
+  StatementKind,
   StatementRow,
 } from './types.ts'
