@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { APP_TIME_ZONE, isLocalDate, toLocalDate } from './time.ts'
+import { addDays, APP_TIME_ZONE, isLocalDate, toLocalDate } from './time.ts'
 
 describe('toLocalDate', () => {
   it('usa o fuso de Belém', () => {
@@ -42,5 +42,21 @@ describe('isLocalDate', () => {
     '0000-02-29',
   ])('rejeita %j', (value) => {
     expect(isLocalDate(value)).toBe(false)
+  })
+})
+
+describe('addDays', () => {
+  it.each([
+    ['2026-12-30', 3, '2027-01-02'],
+    ['2026-03-01', -1, '2026-02-28'],
+    ['2028-03-01', -1, '2028-02-29'],
+    ['2026-11-05', 0, '2026-11-05'],
+  ])('%s %+d = %s', (date, days, expected) => {
+    expect(addDays(date, days)).toBe(expected)
+  })
+
+  it('recusa data inválida e dias fracionados', () => {
+    expect(() => addDays('2026-02-30', 1)).toThrow(RangeError)
+    expect(() => addDays('2026-02-01', 1.5)).toThrow(RangeError)
   })
 })

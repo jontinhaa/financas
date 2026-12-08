@@ -2,7 +2,7 @@ import { createContext } from 'react'
 
 import type { LedgerGateway } from '../data/ledgerGateway.ts'
 import type { LedgerErrorCode } from '../domain/errors.ts'
-import type { Account, Category } from '../domain/types.ts'
+import type { Account, Category, Tag } from '../domain/types.ts'
 
 /** A porta, injetada na raiz (main.tsx ou o teste). */
 export const LedgerGatewayContext = createContext<LedgerGateway | null>(null)
@@ -19,6 +19,8 @@ export interface LedgerData {
   accounts: readonly Account[]
   /** Ativas e arquivadas. */
   categories: readonly Category[]
+  /** Em ordem de nome. */
+  tags: readonly Tag[]
   reload: () => void
 }
 

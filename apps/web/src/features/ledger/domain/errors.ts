@@ -8,6 +8,10 @@ export type LedgerErrorCode =
   | 'account_has_transactions'
   | 'category_depth'
   | 'category_kind'
+  | 'duplicate_tag'
+  | 'too_many_tags'
+  | 'credit_card_import'
+  | 'merge_mismatch'
   | 'not_found'
   | 'invalid_input'
   | 'insufficient_aal'
@@ -24,6 +28,11 @@ export const LEDGER_ERROR_MESSAGES: Record<LedgerErrorCode, string> = {
     'Essa conta tem lançamentos, então não dá para excluir. Arquive: ela some das listas e o histórico fica.',
   category_depth: 'Subcategoria fica só um nível abaixo. Escolha uma categoria principal como mãe.',
   category_kind: 'Mãe e subcategoria precisam ser do mesmo tipo (gasto ou receita).',
+  duplicate_tag: 'Essa tag já existe. Escolha a que está na lista.',
+  too_many_tags: 'Cabem até 10 tags por lançamento. Tire uma antes de pôr outra.',
+  credit_card_import:
+    'Fatura de cartão ainda não entra por aqui: chega junto com o controle do cartão. Escolha uma conta corrente, poupança ou carteira.',
+  merge_mismatch: 'Esses dois lançamentos não batem (conta ou valor diferente). Revise um por um.',
   not_found: 'Esse item não existe mais. Recarregue a tela.',
   invalid_input: 'Algum campo não passou na conferência do servidor. Revise e tente de novo.',
   insufficient_aal: 'Sua sessão perdeu a confirmação do 2FA. Saia e entre de novo.',

@@ -103,7 +103,7 @@ docs/                  produto.md + adr/
 - [x] 1. Fundação: monorepo pnpm, Supabase CLI local, CI (lint, typecheck, testes, gitleaks)
 - [x] 2. Dados e login: schema, Auth com 2FA (TOTP), RLS + teste de RLS no CI, tabela de regras de alerta (ADR 0009)
 - [x] 3. PWA básico: instalável, contas, categorias, lançamento manual (fila offline adiada, ADR 0013)
-- [ ] 4. Importação OFX/CSV (Itaú, Inter), deduplicação, fila de revisão, regras que aprendem, tags
+- [x] 4. Importação OFX/CSV (Itaú, Inter), deduplicação, fila de revisão, regras que aprendem, tags (ADR 0014)
 - [ ] 5. Cartão de crédito: fechamento, vencimento, parcelas nas faturas futuras, limite
 - [ ] 6. Painel do mês: linha de ritmo, orçamento flexível, previsão, comparativo, reembolsos, receitas por origem, vigias automáticos e personagens (ADR 0009)
 - [ ] 7. Bot do Telegram: vínculo por código, lançamento por frase, alertas, /saldo e /mes, cartões com botões Confirmar/Editar/Desfazer e fila de revisão no bot (ADR 0009)

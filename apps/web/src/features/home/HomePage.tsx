@@ -14,8 +14,8 @@ import { LedgerGate } from '../ledger/ui/LedgerGate.tsx'
 import { TransactionRow } from '../ledger/ui/TransactionRow.tsx'
 
 /**
- * Início provisório: saldo das contas e os últimos lançamentos. A fila de
- * revisão (fatia 4) e o painel do mês (fatia 6) ocupam esta tela depois.
+ * Início provisório: a fila de revisão (quando há pendentes), o saldo das
+ * contas e os últimos lançamentos. O painel do mês (fatia 6) entra depois.
  */
 export function HomePage() {
   return (
@@ -43,7 +43,7 @@ function Home() {
         <CardContent className="flex flex-col items-start gap-4">
           <p className="text-sm">
             Cadastre onde o seu dinheiro fica (banco, cartão, carteira) com o saldo de hoje. Depois
-            é só lançar gastos e receitas.
+            é só lançar gastos e receitas, ou importar o extrato do banco.
           </p>
           <Button asChild>
             <Link to={PATHS.accounts}>Cadastrar conta</Link>
@@ -55,9 +55,39 @@ function Home() {
 
   return (
     <>
+      <ReviewCard />
       <BalancesCard />
       <RecentCard />
     </>
+  )
+}
+
+/** Só aparece com lançamentos importados esperando revisão (produto: revisar sempre que der). */
+function ReviewCard() {
+  const gateway = useLedgerGateway()
+  const load = useCallback(() => gateway.countPendingReview(), [gateway])
+  const { result } = useLoad('pending-review', load)
+  if (result === null || !result.ok || result.value === 0) return null
+  const count = result.value
+
+  return (
+    <Card aria-labelledby="para-revisar">
+      <CardHeader>
+        <h2 id="para-revisar" className="text-lg font-semibold tracking-tight">
+          Para revisar · {count.toLocaleString('pt-BR')}
+        </h2>
+      </CardHeader>
+      <CardContent className="flex flex-col items-start gap-4">
+        <p className="text-sm">
+          {count === 1
+            ? '1 lançamento importado esperando você conferir a categoria.'
+            : `${count.toLocaleString('pt-BR')} lançamentos importados esperando você conferir a categoria.`}
+        </p>
+        <Button asChild>
+          <Link to={PATHS.review}>Revisar</Link>
+        </Button>
+      </CardContent>
+    </Card>
   )
 }
 
@@ -107,7 +137,7 @@ const RECENT_LIMIT = 5
 
 function RecentCard() {
   const gateway = useLedgerGateway()
-  const { accounts, categories } = useLedgerData()
+  const { accounts, categories, tags } = useLedgerData()
   const load = useCallback(() => gateway.listRecentTransactions(RECENT_LIMIT), [gateway])
   const { result } = useLoad('recent', load)
 
@@ -148,6 +178,7 @@ function RecentCard() {
                 transaction={t}
                 accounts={accounts}
                 categories={categories}
+                tags={tags}
                 date={formatShortDay(t.occurredOn)}
               />
             </li>

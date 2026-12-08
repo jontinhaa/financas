@@ -5,6 +5,7 @@ import {
   formatBRL,
   formatDay,
   formatMonth,
+  formatNumericDay,
   formatShortDay,
   formatSignedBRL,
 } from './format.ts'
@@ -55,6 +56,11 @@ describe('datas civis', () => {
   it('formata o dia sem deslocar pelo fuso', () => {
     expect(formatDay('2026-12-07')).toBe('segunda-feira, 7 de dezembro')
     expect(normalize(formatShortDay('2026-12-07'))).toBe('07 de dez.')
+  })
+
+  it('formata a data com números, sem o fuso mexer no dia', () => {
+    expect(formatNumericDay('2026-12-07')).toBe('07/12/2026')
+    expect(formatNumericDay('2026-01-01')).toBe('01/01/2026')
   })
 
   it('formata o mês', () => {

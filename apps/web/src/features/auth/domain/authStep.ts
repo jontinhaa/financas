@@ -71,6 +71,10 @@ export const PATHS = {
   transaction: '/lancamentos/:id',
   accounts: '/contas',
   categories: '/categorias',
+  importStatement: '/importar',
+  review: '/revisar',
+  rules: '/categorias/regras',
+  tags: '/categorias/tags',
 } as const
 
 /** Lista de lançamentos de um mês ("AAAA-MM"). */
@@ -101,6 +105,10 @@ const ALLOWED: Record<Exclude<AuthStep, 'loading' | 'error'>, readonly string[]>
     PATHS.transaction,
     PATHS.accounts,
     PATHS.categories,
+    PATHS.importStatement,
+    PATHS.review,
+    PATHS.rules,
+    PATHS.tags,
   ],
 }
 
