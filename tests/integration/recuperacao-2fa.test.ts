@@ -33,8 +33,9 @@ describe('recuperação do 2FA', () => {
   it('código de recuperação remove o TOTP uma vez só', async () => {
     const user = await createReadyUser('recupera')
     const codes = await user.client.rpc('regenerate_recovery_codes')
-    const code = (codes.data as string[])[0] ?? ''
-    const another = (codes.data as string[])[1] ?? ''
+    if (codes.data === null) throw new Error(`lote não gerado: ${codes.error.message}`)
+    const code = codes.data[0] ?? ''
+    const another = codes.data[1] ?? ''
 
     // Lote ainda não confirmado não vale.
     const early = newClient()

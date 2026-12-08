@@ -44,3 +44,24 @@ export type Result<T> = { ok: true; value: T } | { ok: false; error: AuthErrorCo
 
 export const ok = <T>(value: T): Result<T> => ({ ok: true, value })
 export const fail = <T>(error: AuthErrorCode): Result<T> => ({ ok: false, error })
+
+/** Lotes de códigos de recuperação por janela (igual a regenerate_recovery_codes no banco). */
+export const RECOVERY_REGEN_LIMIT = 5
+const HOUR_MS = 3_600_000
+
+/**
+ * Fim da janela do limite de geração de códigos. O banco conta em janelas
+ * fixas de 1 hora alinhadas à hora cheia (private.rate_limit_hit), então a
+ * próxima geração libera na virada da hora.
+ */
+export function recoveryRegenWindowEnd(now: Date): Date {
+  return new Date(Math.floor(now.getTime() / HOUR_MS) * HOUR_MS + HOUR_MS)
+}
+
+const hourFormat = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' })
+
+/** Texto do limite de lotes, com o horário em que libera no relógio do aparelho. */
+export function recoveryRegenLimitMessage(now: Date): string {
+  const at = hourFormat.format(recoveryRegenWindowEnd(now))
+  return `Você já gerou ${RECOVERY_REGEN_LIMIT} lotes de códigos nesta hora. Dá para gerar de novo às ${at}. Os códigos que você já guardou continuam valendo.`
+}

@@ -2,8 +2,7 @@
 
 Passo a passo para subir o app no seu próprio projeto Supabase (plano Free) com o login completo: cadastro controlado, e-mail confirmado e 2FA obrigatório.
 
-> **Ainda não suba para uso real.** Até a fatia 3, o app não tem CSP nem cabeçalhos de segurança, e a sessão fica no `localStorage`: um XSS leria o token. Use as seções 2 e 3 num projeto de teste; produção de verdade só depois da fatia 3.
-O desenho e os motivos estão em `docs/arquitetura.md` e nos ADRs 0011 e 0012.
+O desenho e os motivos estão em `docs/arquitetura.md` e nos ADRs 0011, 0012 e 0013.
 
 ## 1. Local primeiro
 
@@ -73,7 +72,11 @@ pnpm test:integration      # fluxo real contra o Supabase local
 
 - Raiz do projeto: `apps/web`. Build: `pnpm build`. Saída: `dist`.
 - Variáveis: `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY` do projeto (as duas são públicas por natureza) e `VITE_PRIVACY_CONTACT`, o e-mail de contato que aparece na política de privacidade.
-- Reescrita de todas as rotas para `index.html` (o app usa rotas no navegador). Cabeçalhos de segurança e CSP entram na fatia 3.
+- O `apps/web/vercel.json` já traz a reescrita de todas as rotas para `index.html` (o app usa rotas no navegador), a CSP e os cabeçalhos de segurança. Não precisa configurar nada no painel.
+- A CSP do repositório deixa o app falar com qualquer `https://*.supabase.co`. Na sua instância, troque o curinga pelo endereço exato do projeto (`https://<ref>.supabase.co`, o mesmo de `VITE_SUPABASE_URL`) no `connect-src` do `vercel.json`. Assim, se um dia um script estranho rodar no app, ele não consegue mandar o token da sessão para um projeto Supabase de outra pessoa. O teste `securityHeaders.test.ts` aceita os dois formatos.
+- Domínio próprio no Supabase (por exemplo `https://api.seudominio.com`) entra no mesmo lugar; sem isso, o login não carrega.
+- Depois do primeiro deploy, abra o app, veja no DevTools (Application → Service Workers) que o service worker está ativo e, em Console, que não há erro de CSP.
+- O app pode ser instalado no celular: no Android, pelo menu do Chrome ("Instalar app"); no iPhone, pelo Safari (Compartilhar → Adicionar à Tela de Início).
 
 ## 4. Primeiro acesso
 

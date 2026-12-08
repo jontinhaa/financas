@@ -7,6 +7,7 @@ import { isAlwaysOpen, redirectFor } from '../features/auth/domain/authStep.ts'
 import { useAuth } from '../features/auth/session/useAuth.ts'
 import { AuthLayout } from '../features/auth/ui/AuthLayout.tsx'
 import { SignOutButton } from '../features/auth/ui/SignOutButton.tsx'
+import { FullPageLoading } from './FullPageLoading.tsx'
 
 /**
  * Guard único de rotas. Decide pelo passo da autenticação (deriveAuthStep):
@@ -14,20 +15,16 @@ import { SignOutButton } from '../features/auth/ui/SignOutButton.tsx'
  * sem aal2. A proteção de verdade é a RLS; isto aqui é a experiência.
  */
 export function StepGate() {
-  const { step } = useAuth()
+  const { step, recoveryCodesReturnTo } = useAuth()
   const { pathname } = useLocation()
 
   if (step === 'error' && !isAlwaysOpen(pathname)) return <LoadError />
 
   if (step === 'loading' && !isAlwaysOpen(pathname)) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center" role="status">
-        <span className="text-sm text-muted-foreground">Carregando…</span>
-      </div>
-    )
+    return <FullPageLoading />
   }
 
-  const target = redirectFor(step, pathname)
+  const target = redirectFor(step, pathname, recoveryCodesReturnTo)
   if (target !== null) return <Navigate to={target} replace />
   return <Outlet />
 }

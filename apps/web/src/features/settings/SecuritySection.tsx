@@ -3,9 +3,10 @@ import { useEffect, useState } from 'react'
 import { Alert } from '../../components/ui/alert.tsx'
 import { Button } from '../../components/ui/button.tsx'
 import type { SecurityEvent } from '../auth/data/authGateway.ts'
+import { PATHS } from '../auth/domain/authStep.ts'
 import type { AuthErrorCode } from '../auth/domain/errors.ts'
 import { useAuth } from '../auth/session/useAuth.ts'
-import { FormError } from '../auth/ui/FormError.tsx'
+import { RecoveryCodesError } from '../auth/ui/RecoveryCodesError.tsx'
 import { NewPasswordForm } from '../auth/ui/NewPasswordForm.tsx'
 import { formatDate, formatDateTime, SECURITY_EVENT_LABELS } from './format.ts'
 import { SettingsItem, SettingsSection } from './SettingsSection.tsx'
@@ -44,7 +45,7 @@ export function SecuritySection() {
           {remaining === null ? '…' : `${remaining} de 10 códigos ainda valem.`} Gerar novos
           invalida os antigos.
         </p>
-        <FormError code={codesError} />
+        <RecoveryCodesError code={codesError} />
         <div>
           <Button
             variant="outline"
@@ -54,7 +55,7 @@ export function SecuritySection() {
               setCodesError(null)
               void gateway.regenerateRecoveryCodes().then((result) => {
                 setGenerating(false)
-                if (result.ok) showRecoveryCodes(result.value)
+                if (result.ok) showRecoveryCodes(result.value, PATHS.settings)
                 else setCodesError(result.error)
               })
             }}

@@ -10,7 +10,7 @@ import type { AuthErrorCode } from '../domain/errors.ts'
 import { useAuth } from '../session/useAuth.ts'
 import { AuthLayout } from './AuthLayout.tsx'
 import { CopyButton } from './CopyButton.tsx'
-import { FormError } from './FormError.tsx'
+import { RecoveryCodesError } from './RecoveryCodesError.tsx'
 import { SignOutButton } from './SignOutButton.tsx'
 
 export function RecoveryCodesPage() {
@@ -47,7 +47,7 @@ export function RecoveryCodesPage() {
       description="Se perder o celular, um destes códigos deixa você entrar. Eles aparecem só agora."
       footer={<SignOutButton />}
     >
-      <FormError code={error} />
+      <RecoveryCodesError code={error} />
       {codes.length === 0 && error !== null && (
         <Button
           variant="outline"

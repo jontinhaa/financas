@@ -18,7 +18,8 @@ const buttonVariants = cva(
       },
       size: {
         default: 'h-11 px-4',
-        sm: 'h-9 px-3',
+        // 44 px no celular (alvo do polegar), compacto a partir de md.
+        sm: 'h-11 px-3 md:h-9',
         lg: 'h-12 px-6 text-base',
         icon: 'size-11',
       },

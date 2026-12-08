@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
+import { clearRuntimeCaches } from '../../../lib/clearRuntimeCaches.ts'
 import type { AuthGateway, SessionData } from '../data/authGateway.ts'
 import { deriveAuthStep } from '../domain/authStep.ts'
 import { ok, type Result } from '../domain/errors.ts'
@@ -17,6 +18,7 @@ import { useIdleLogout } from './useIdleLogout.ts'
 export function AuthProvider({ gateway, children }: { gateway: AuthGateway; children: ReactNode }) {
   const [session, setSession] = useState<SessionData | null>(null)
   const [pendingRecoveryCodes, setPendingRecoveryCodes] = useState<readonly string[] | null>(null)
+  const [recoveryCodesReturnTo, setRecoveryCodesReturnTo] = useState<string | null>(null)
   const [passwordRecovery, setPasswordRecovery] = useState(false)
   const [notice, setNotice] = useState<SignOutNotice | null>(null)
   const requestId = useRef(0)
@@ -26,7 +28,11 @@ export function AuthProvider({ gateway, children }: { gateway: AuthGateway; chil
     if (id !== requestId.current) return
     setSession(next)
     if (!next.signedIn) {
+      // Qualquer saída limpa o cache do aparelho: botão Sair, outra aba,
+      // conta excluída, sessão revogada ou vencida (ADR 0013).
+      void clearRuntimeCaches()
       setPendingRecoveryCodes(null)
+      setRecoveryCodesReturnTo(null)
       setPasswordRecovery(false)
     }
   }, [])
@@ -49,7 +55,12 @@ export function AuthProvider({ gateway, children }: { gateway: AuthGateway; chil
 
   const signOut = useCallback(
     async (scope: 'local' | 'global', why?: SignOutNotice) => {
-      await gateway.signOut(scope)
+      try {
+        await gateway.signOut(scope)
+      } finally {
+        // Mesmo se o servidor não responder, o aparelho fica limpo.
+        await clearRuntimeCaches()
+      }
       setNotice(why ?? null)
       await refresh()
     },
@@ -78,10 +89,12 @@ export function AuthProvider({ gateway, children }: { gateway: AuthGateway; chil
       session,
       step,
       pendingRecoveryCodes,
+      recoveryCodesReturnTo,
       notice,
       refresh,
-      showRecoveryCodes: (codes) => {
+      showRecoveryCodes: (codes, returnTo) => {
         setPendingRecoveryCodes(codes)
+        setRecoveryCodesReturnTo(returnTo ?? null)
       },
       finishRecoveryCodes: async (): Promise<Result<void>> => {
         // Só agora o lote vale no servidor. Se a pessoa fechar a aba antes, o
@@ -105,7 +118,7 @@ export function AuthProvider({ gateway, children }: { gateway: AuthGateway; chil
         setNotice(null)
       },
     }),
-    [gateway, session, step, pendingRecoveryCodes, notice, refresh, signOut],
+    [gateway, session, step, pendingRecoveryCodes, recoveryCodesReturnTo, notice, refresh, signOut],
   )
 
   return <AuthContext value={value}>{children}</AuthContext>

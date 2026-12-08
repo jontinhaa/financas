@@ -22,5 +22,32 @@ export {
   RECOVERY_CODE_ALPHABET,
   RECOVERY_CODE_LENGTH,
 } from './auth/recoveryCode.ts'
-export { ACCOUNT_KINDS, alertRuleFilterSchema } from './alerts/ruleFilter.ts'
+export {
+  currentMonth,
+  FIRST_LEDGER_MONTH,
+  isLedgerMonth,
+  isYearMonth,
+  LAST_LEDGER_MONTH,
+  monthOf,
+  monthRange,
+  shiftMonth,
+} from './ledger/month.ts'
+export type { YearMonth } from './ledger/month.ts'
+export {
+  ACCOUNT_NAME_MAX_LENGTH,
+  balancesByAccount,
+  CATEGORY_NAME_MAX_LENGTH,
+  DESCRIPTION_MAX_LENGTH,
+  kindOfAmount,
+  MAX_AMOUNT_CENTS,
+  MIN_TRANSACTION_DATE,
+  signedAmount,
+  summarize,
+} from './ledger/transaction.ts'
+export type { PeriodSummary } from './ledger/transaction.ts'
+export { openingBalanceSchema, transactionInputSchema } from './ledger/transactionSchema.ts'
+export type { TransactionInput } from './ledger/transactionSchema.ts'
+export { ACCOUNT_KINDS, TRANSACTION_KINDS } from './ledger/kinds.ts'
+export type { AccountKind, TransactionKind } from './ledger/kinds.ts'
+export { alertRuleFilterSchema } from './alerts/ruleFilter.ts'
 export type { AlertRuleFilter } from './alerts/ruleFilter.ts'
