@@ -352,18 +352,19 @@
     <section class="band">
       <div class="wrap">
         <h1>
-          O app já guarda, importa, calcula, avisa e conversa pelo Telegram. Faltam a IA e a
-          produção
+          O app já guarda, importa, calcula, avisa, conversa pelo Telegram e entende perguntas.
+          Falta colocar no ar
         </h1>
         <p class="lede">
-          Situação em 8 de dezembro de 2026, com a fatia 7 pronta e commitada (bot do Telegram e
-          avisos dos vigias por lá). Tudo o que está pronto tem teste. O que falta é IA e produção.
+          Situação em 10 de dezembro de 2026, com a fatia 8 pronta e commitada (IA como reserva do
+          parser e perguntas no app e no bot). Tudo o que está pronto tem teste. O que falta é a
+          produção.
         </p>
         <div class="figs">
-          <div class="key"><b>7 de 9</b><span>fatias prontas</span></div>
-          <div><b>14 de 17</b><span>itens do MVP prontos (+2 pela metade)</span></div>
-          <div><b>1052</b><span>testes automáticos passando</span></div>
-          <div><b>18</b><span>decisões registradas em ADR</span></div>
+          <div class="key"><b>8 de 9</b><span>fatias prontas</span></div>
+          <div><b>16 de 17</b><span>itens do MVP prontos (+1 pela metade)</span></div>
+          <div><b>1156</b><span>testes automáticos passando</span></div>
+          <div><b>19</b><span>decisões registradas em ADR</span></div>
         </div>
 
         <figure>
@@ -371,7 +372,7 @@
             class="dg"
             viewBox="0 0 1000 560"
             role="img"
-            aria-label="Arquitetura do Finanças: PWA, Supabase com Auth, API, Postgres com RLS e três funções (com os vigias, agendados pelo pg_cron), o core e o CI estão prontos; bot do Telegram, IA, backup e produção na Vercel ainda faltam; a próxima fatia, o bot do Telegram, liga você ao app."
+            aria-label="Arquitetura do Finanças: PWA, Supabase com Auth, API, Postgres com RLS, as funções (bot do Telegram, assistente de IA, vigias agendados pelo pg_cron e as de conta), o core, o CI e a ligação com Groq e Bedrock estão prontos; backup e produção na Vercel ainda faltam e são a próxima fatia, a 9."
           >
             <defs>
               <marker
@@ -451,17 +452,13 @@
                   width="90"
                   height="62"
                   rx="8"
-                  fill="none"
+                  fill="var(--panel)"
                   stroke="currentColor"
-                  stroke-opacity=".55"
-                  stroke-width="1.6"
-                  stroke-dasharray="6 5"
+                  stroke-width="2"
                 />
-                <text x="345" y="209" text-anchor="middle" font-weight="700" opacity=".75">
-                  bot
-                </text>
-                <text x="345" y="228" text-anchor="middle" font-size="11" opacity=".6">
-                  fatia 7
+                <text x="345" y="209" text-anchor="middle" font-weight="700">bot</text>
+                <text x="345" y="228" text-anchor="middle" font-size="11" opacity=".7">
+                  Telegram
                 </text>
               </g>
               <g>
@@ -510,15 +507,15 @@
                   width="90"
                   height="62"
                   rx="8"
-                  fill="none"
+                  fill="var(--panel)"
                   stroke="currentColor"
-                  stroke-opacity=".55"
-                  stroke-width="1.6"
-                  stroke-dasharray="6 5"
+                  stroke-width="2"
                 />
-                <text x="633" y="209" text-anchor="middle" font-weight="700" opacity=".75">ia</text>
-                <text x="633" y="228" text-anchor="middle" font-size="11" opacity=".6">
-                  fatia 8
+                <text x="633" y="209" text-anchor="middle" font-size="11" font-weight="700">
+                  assistant
+                </text>
+                <text x="633" y="228" text-anchor="middle" font-size="11" opacity=".7">
+                  IA · fatia 8
                 </text>
               </g>
               <!-- Postgres -->
@@ -537,7 +534,7 @@
                   Postgres + RLS em toda tabela
                 </text>
                 <text x="490" y="344" text-anchor="middle" font-size="12" opacity=".7">
-                  lançamentos, cartão, orçamento, avisos · pg_cron · fatias 2 a 6
+                  lançamentos, cartão, orçamento, avisos · pg_cron · fatias 2 a 8
                 </text>
               </g>
               <!-- Core -->
@@ -556,7 +553,7 @@
                   @financas/core · regras puras
                 </text>
                 <text x="500" y="520" text-anchor="middle" font-size="12" opacity=".7">
-                  dinheiro, datas, importação, fatura, painel, vigias e personagens
+                  dinheiro, datas, importação, fatura, painel, vigias, assistente
                 </text>
               </g>
               <!-- Left column -->
@@ -575,10 +572,10 @@
                   PWA · celular e PC
                 </text>
                 <text x="115" y="107" text-anchor="middle" font-size="12" opacity=".7">
-                  pronta: fatias 3 a 6
+                  pronta: fatias 3 a 8
                 </text>
                 <text x="115" y="125" text-anchor="middle" font-size="12" opacity=".7">
-                  painel, orçamento, avisos
+                  painel, avisos, perguntas
                 </text>
               </g>
               <g>
@@ -588,14 +585,12 @@
                   width="190"
                   height="62"
                   rx="8"
-                  fill="var(--yel)"
-                  stroke="#101418"
+                  fill="var(--panel)"
+                  stroke="currentColor"
                   stroke-width="2"
                 />
-                <text x="115" y="209" text-anchor="middle" font-weight="700" fill="#101418">
-                  Você no Telegram
-                </text>
-                <text x="115" y="228" text-anchor="middle" font-size="12" fill="#101418">
+                <text x="115" y="209" text-anchor="middle" font-weight="700">Você no Telegram</text>
+                <text x="115" y="228" text-anchor="middle" font-size="12" opacity=".7">
                   pronto: fatia 7
                 </text>
               </g>
@@ -606,16 +601,14 @@
                   width="190"
                   height="66"
                   rx="8"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-opacity=".55"
-                  stroke-width="1.6"
-                  stroke-dasharray="6 5"
+                  fill="var(--yel)"
+                  stroke="#101418"
+                  stroke-width="2"
                 />
-                <text x="115" y="324" text-anchor="middle" font-weight="700" opacity=".75">
+                <text x="115" y="324" text-anchor="middle" font-weight="700" fill="#101418">
                   Vercel (produção)
                 </text>
-                <text x="115" y="344" text-anchor="middle" font-size="12" opacity=".6">
+                <text x="115" y="344" text-anchor="middle" font-size="12" fill="#101418">
                   hospeda a PWA · fatia 9
                 </text>
               </g>
@@ -627,17 +620,13 @@
                   width="180"
                   height="62"
                   rx="8"
-                  fill="none"
+                  fill="var(--panel)"
                   stroke="currentColor"
-                  stroke-opacity=".55"
-                  stroke-width="1.6"
-                  stroke-dasharray="6 5"
+                  stroke-width="2"
                 />
-                <text x="890" y="209" text-anchor="middle" font-weight="700" opacity=".75">
-                  Groq / Amazon Nova
-                </text>
-                <text x="890" y="228" text-anchor="middle" font-size="12" opacity=".6">
-                  fatia 8
+                <text x="890" y="209" text-anchor="middle" font-weight="700">Groq → Bedrock</text>
+                <text x="890" y="228" text-anchor="middle" font-size="12" opacity=".7">
+                  só com opt-in · fatia 8
                 </text>
               </g>
               <g>
@@ -647,16 +636,14 @@
                   width="180"
                   height="66"
                   rx="8"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-opacity=".55"
-                  stroke-width="1.6"
-                  stroke-dasharray="6 5"
+                  fill="var(--yel)"
+                  stroke="#101418"
+                  stroke-width="2"
                 />
-                <text x="890" y="324" text-anchor="middle" font-weight="700" opacity=".75">
+                <text x="890" y="324" text-anchor="middle" font-weight="700" fill="#101418">
                   Backup + ping
                 </text>
-                <text x="890" y="344" text-anchor="middle" font-size="12" opacity=".6">
+                <text x="890" y="344" text-anchor="middle" font-size="12" fill="#101418">
                   semanal · fatia 9
                 </text>
               </g>
@@ -695,26 +682,20 @@
                 x2="296"
                 y2="213"
                 stroke="currentColor"
-                stroke-opacity=".55"
                 stroke-width="1.6"
-                stroke-dasharray="5 4"
                 marker-end="url(#ar)"
               />
-              <text x="250" y="204" text-anchor="middle" font-size="11" opacity=".75">webhook</text>
+              <text x="250" y="204" text-anchor="middle" font-size="11">webhook</text>
               <line
                 x1="678"
                 y1="213"
                 x2="796"
                 y2="213"
                 stroke="currentColor"
-                stroke-opacity=".55"
                 stroke-width="1.6"
-                stroke-dasharray="5 4"
                 marker-end="url(#ar)"
               />
-              <text x="740" y="204" text-anchor="middle" font-size="11" opacity=".75">
-                só a frase
-              </text>
+              <text x="740" y="204" text-anchor="middle" font-size="11">só a frase</text>
               <path
                 d="M690 93H710V318H694"
                 fill="none"
@@ -781,14 +762,15 @@
           <div class="legend">
             <span><i></i>pronto e testado</span
             ><span><i class="dash"></i>ainda falta (fatia indicada)</span
-            ><span><i class="next"></i>onde entra a próxima fatia (7)</span>
+            ><span><i class="next"></i>a próxima fatia (9)</span>
           </div>
           <figcaption>
             Todo o miolo que guarda, protege e calcula já existe: login com 2FA, isolamento por
-            conta no banco, as regras no core, o painel do mês e os vigias, que rodam sozinhos a
-            cada 15 minutos e avisam no app e no Telegram. O bot do Telegram (fatia 7) já lança
-            gastos por frase, responde saldo e mês e revisa a fila. As peças tracejadas que faltam
-            falam com o mundo de fora (IA, backup, hospedagem) e ficam para as fatias 8 e 9.
+            conta no banco, as regras no core, o painel do mês e os vigias, que avisam no app e no
+            Telegram. O bot lança gastos por frase, e a IA (fatia 8) entra só quando o parser local
+            não entende, e só para quem ligar em Ajustes: recebe a frase com e-mail, CPF e números
+            longos escondidos, devolve as partes, e quem calcula é o core. As peças em amarelo são a
+            fatia 9: colocar no ar, com backup e o ping que impede o Supabase de pausar.
           </figcaption>
         </figure>
       </div>
@@ -798,11 +780,11 @@
       <div class="wrap">
         <h2>O plano, fatia por fatia</h2>
         <p class="sub">
-          Cada fatia é uma sessão e termina com testes, pente-fino e commit. As sete primeiras estão
+          Cada fatia é uma sessão e termina com testes, pente-fino e commit. As oito primeiras estão
           prontas e commitadas.
         </p>
-        <div class="meter" aria-label="7 de 9 fatias prontas">
-          <span style="width: 77.8%"></span>
+        <div class="meter" aria-label="8 de 9 fatias prontas">
+          <span style="width: 88.9%"></span>
         </div>
         <ol class="slices" id="slices"></ol>
       </div>
@@ -849,8 +831,9 @@
                 pagamento ao trocar de mês.
               </li>
               <li>
-                Fatia 8: dizer na política que o lançamento só vai para a IA quando o parser local
-                não entende.
+                4 sugestões 🔵 da fatia 8 para depois: a cota de 40 por dia é gasta mesmo quando os
+                provedores falham, o limite do corpo conta caracteres e não bytes, o foco do
+                checkbox da IA em Ajustes e o salto da tela Início depois de lançar.
               </li>
               <li>
                 Fatia 9: conferir se o backup guarda no máximo 30 dias, como a política promete.
@@ -870,19 +853,27 @@
                 primeiro push.
               </li>
               <li>Dizer se o celular é iPhone ou Android (muda como os alertas chegam).</li>
+              <li>
+                Criar as chaves da Groq e do Bedrock (com acesso ao gpt-oss e limite de gasto) para
+                testar a IA de verdade.
+              </li>
             </ul>
           </div>
         </div>
         <div class="nextbox">
           <h3>Próximos passos, na ordem</h3>
           <ol>
-            <li>Planejar a fatia 8 (IA) e esperar sua aprovação antes de codar.</li>
+            <li>Testar a IA com a chave real da Groq, quando você criar.</li>
+            <li>
+              Planejar a fatia 9 (instância pessoal, backup criptografado, ping anti-pausa, README
+              de portfólio e nova versão da política) e esperar sua aprovação antes de codar.
+            </li>
           </ol>
         </div>
         <p class="foot">
           Fontes: <code>AGENTS.md</code> (status das fatias), <code>docs/produto.md</code>,
           <code>docs/arquitetura.md</code>, <code>git log</code> e o resultado das verificações de
-          8/12/2026 (629 Vitest, 53 Deno, 329 pgTAP, 46 integração).
+          10/12/2026 (672 Vitest, 83 Deno, 350 pgTAP, 51 integração).
         </p>
       </div>
     </section>
@@ -942,16 +933,16 @@
           {
             n: 8,
             t: 'IA',
-            d: 'Reserva do parser, perguntas estruturadas no app e no bot, Groq e Nova, teste de payload mínimo',
-            s: 'no',
-            c: 'falta',
+            d: 'Reserva do parser, perguntas estruturadas no app e no bot, roteador Groq → Bedrock com opt-in por pessoa, teste de payload mínimo',
+            s: 'ok',
+            c: '7814629',
           },
           {
             n: 9,
             t: 'Produção',
             d: 'Instância pessoal, backup criptografado semanal, ping anti-pausa, README de portfólio',
-            s: 'no',
-            c: 'falta',
+            s: 'now',
+            c: 'próxima',
           },
         ]
         const pill = {
@@ -981,12 +972,7 @@
           ['Categorias + tags', '3 e 4', 'ok', ''],
           ['Regras de categoria que aprendem', '4', 'ok', ''],
           ['Fila de revisão dos lançamentos novos', '4', 'ok', ''],
-          [
-            'Lançamento por frase no Telegram e no app',
-            '7 e 8',
-            'half',
-            'Telegram pronto; no chat do app, fatia 8',
-          ],
+          ['Lançamento por frase no Telegram e no app', '7 e 8', 'ok', ''],
           ['Painel do mês com linha de ritmo', '6', 'ok', ''],
           ['Orçamento flexível com alerta a 80%', '6', 'ok', ''],
           ['Previsão de saldo do fim do mês', '6', 'ok', ''],
@@ -994,7 +980,7 @@
           ['Reembolsos a receber', '6', 'ok', ''],
           ['Receitas por origem', '6', 'ok', ''],
           ['Vigias automáticos com personagens', '6 e 7', 'ok', ''],
-          ['Perguntas em linguagem natural', '8', 'no', ''],
+          ['Perguntas em linguagem natural', '8', 'ok', 'falta testar com a chave real da Groq'],
           ['Botões Confirmar/Editar/Desfazer no Telegram', '7', 'ok', ''],
         ]
         const lab = {
