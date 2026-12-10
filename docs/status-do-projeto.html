@@ -6,7 +6,7 @@
     <title>Finanças: onde o projeto está</title>
     <meta
       name="claude:search"
-      content="Página de status de um app de finanças pessoais em PWA. Mostra um diagrama da arquitetura com as partes prontas em traço cheio e as que faltam tracejadas, a linha das nove fatias do plano e a lista do MVP com o que já foi feito. Parece um relatório de auditoria de projeto, com o número principal em destaque."
+      content="Página de status de um app de finanças pessoais em PWA. Mostra um diagrama da arquitetura com as partes prontas em traço cheio e as que faltam em amarelo (a próxima fatia), a linha das nove fatias do plano e a lista do MVP com o que já foi feito. Parece um relatório de auditoria de projeto, com o número principal em destaque."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -16,7 +16,7 @@
     />
     <style>
       /* VOICE: relatório de auditoria, direto, número primeiro, sem enfeite.
-   IDEA: a planta de uma obra: o que já tem parede em traço cheio, o que falta tracejado.
+   IDEA: a planta de uma obra: o que já tem parede em traço cheio, o que falta em amarelo (a próxima fatia).
    PICTURE: diagrama da arquitetura com status por peça e a próxima fatia em amarelo.
    COLOUR and TYPE: branco, tinta #101418, ardósia, um só amarelo #ffd84a; Manrope.
    LAYOUT: números e diagrama no topo, depois fatias, MVP e pendências. */
@@ -761,7 +761,7 @@
           </svg>
           <div class="legend">
             <span><i></i>pronto e testado</span
-            ><span><i class="dash"></i>ainda falta (fatia indicada)</span
+            ><span><i class="dash"></i>ligação que ainda falta</span
             ><span><i class="next"></i>a próxima fatia (9)</span>
           </div>
           <figcaption>
@@ -832,8 +832,9 @@
               </li>
               <li>
                 4 sugestões 🔵 da fatia 8 para depois: a cota de 40 por dia é gasta mesmo quando os
-                provedores falham, o limite do corpo conta caracteres e não bytes, o foco do
-                checkbox da IA em Ajustes e o salto da tela Início depois de lançar.
+                provedores falham, o limite do texto enviado conta letras e não bytes (com acentos
+                passa um pouco), um ajuste no foco do checkbox da IA em Ajustes e o salto da tela
+                Início depois de lançar.
               </li>
               <li>
                 Fatia 9: conferir se o backup guarda no máximo 30 dias, como a política promete.
