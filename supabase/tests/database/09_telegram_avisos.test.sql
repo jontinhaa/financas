@@ -4,7 +4,7 @@
 -- (uma vez só, por pessoa, só o canal telegram, depois do vínculo e até 2 dias).
 -- =============================================================================
 begin;
-select plan(27);
+select plan(30);
 
 \set a_id '''c0000000-0000-4000-8000-0000000000a9'''
 \set b_id '''c0000000-0000-4000-8000-0000000000b9'''
@@ -42,19 +42,32 @@ values (:a_id, 9001, now() - interval '1 hour'), (:b_id, 9002, now() - interval 
 select id as a_dup_rule from public.alert_rules where user_id = :a_id and monitor_key = 'duplicate_charge' \gset
 select id as a_unusual_rule from public.alert_rules where user_id = :a_id and monitor_key = 'unusual_spend' \gset
 select id as a_cat from public.categories where user_id = :a_id and name = 'Mercado' \gset
+select id as a_cat_up from public.categories where user_id = :a_id and name = 'Lazer' \gset
+select id as a_cat_down from public.categories where user_id = :a_id and name = 'Transporte' \gset
 insert into public.accounts (user_id, name, kind) values (:a_id, 'Inter', 'checking') returning id as a_acc \gset
 insert into public.transactions (user_id, account_id, amount_cents, occurred_on, description)
 values (:a_id, :'a_acc', -48000, '2026-12-08', 'Feira grande') returning id as a_tx \gset
+insert into public.transactions (user_id, account_id, amount_cents, occurred_on, description)
+values (:a_id, :'a_acc', -2590, '2026-12-08', 'Uber da madrugada') returning id as a_tx_list \gset
 
 -- O vigia de gasto fora do normal só fica no app.
 update public.alert_rules set channel = 'app' where id = :'a_unusual_rule';
 
 insert into public.alerts (user_id, rule_id, monitor_key, persona, dedupe_key, payload, created_at, read_at)
 values
-  -- vai: canal telegram, depois do vínculo, não lido
+  -- vai: canal telegram, depois do vínculo, não lido (o primeiro da fila)
   (:a_id, :'a_dup_rule', 'duplicate_charge', 'coruja', 'vai-1',
    jsonb_build_object('type', 'unusual_spend', 'transactionId', :'a_tx', 'categoryId', :'a_cat',
-     'occurredOn', '2026-12-08', 'amountCents', 48000, 'typicalCents', 12000), now(), null),
+     'occurredOn', '2026-12-08', 'amountCents', 48000, 'typicalCents', 12000),
+   now() - interval '1 minute', null),
+  -- vai também: nomes só dentro de listas (up/down das tendências e
+  -- transactions[].id da cobrança repetida), no mesmo payload para cobrir os dois
+  (:a_id, :'a_dup_rule', 'duplicate_charge', 'coruja', 'vai-2',
+   jsonb_build_object(
+     'up', jsonb_build_array(jsonb_build_object('categoryId', :'a_cat_up', 'currentCents', 30000)),
+     'down', jsonb_build_array(jsonb_build_object('categoryId', :'a_cat_down', 'currentCents', 1000)),
+     'transactions', jsonb_build_array(jsonb_build_object('id', :'a_tx_list', 'amountCents', 2590))),
+   now(), null),
   -- não vai: canal app
   (:a_id, :'a_unusual_rule', 'unusual_spend', 'onca', 'app-1', '{"type":"x"}', now(), null),
   -- não vai: antes do vínculo
@@ -129,14 +142,21 @@ select is(
 );
 
 select public.claim_telegram_alerts(:a_id) as claimed \gset
-select is(jsonb_array_length(:'claimed'::jsonb -> 'alerts'), 1, 'reivindica só o aviso que vale');
+select is(jsonb_array_length(:'claimed'::jsonb -> 'alerts'), 2, 'reivindica só os avisos que valem');
 select is(:'claimed'::jsonb -> 'alerts' -> 0 -> 'payload' ->> 'transactionId', :'a_tx', 'com o payload');
 select is(:'claimed'::jsonb -> 'transactions' ->> :'a_tx', 'Feira grande', 'e a descrição do lançamento citado');
 select is(:'claimed'::jsonb -> 'categories' ->> :'a_cat', 'Mercado', 'e o nome da categoria citada');
+select is(:'claimed'::jsonb -> 'categories' ->> :'a_cat_up', 'Lazer', 'categoria dentro da lista up');
+select is(:'claimed'::jsonb -> 'categories' ->> :'a_cat_down', 'Transporte', 'categoria dentro da lista down');
+select is(
+  :'claimed'::jsonb -> 'transactions' ->> :'a_tx_list',
+  'Uber da madrugada',
+  'lançamento dentro da lista transactions'
+);
 select is(
   (select count(*)::int from jsonb_object_keys(:'claimed'::jsonb -> 'categories')),
-  1,
-  'só a categoria citada, não as outras da pessoa'
+  3,
+  'só as categorias citadas, não as outras da pessoa'
 );
 select is(:'claimed'::jsonb -> 'accounts', '{}'::jsonb, 'conta que o aviso não cita não vai junto');
 select is(

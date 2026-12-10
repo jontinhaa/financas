@@ -670,7 +670,8 @@ Deno.test('falha no banco: avisa a pessoa, responde 200 e o log não tem dado', 
   }
 })
 
-Deno.test('toda mensagem do bot tem no máximo um emoji', async () => {
+/** Passa por vínculo, comandos, frase e botão: quase toda mensagem do bot. */
+async function everyMessage(): Promise<Call[]> {
   const { handler, store, calls } = setup()
   store.tokens.set(TOKEN, ANA)
   store.links.delete(ANA_CHAT)
@@ -689,8 +690,25 @@ Deno.test('toda mensagem do bot tem no máximo um emoji', async () => {
       ),
     ),
   )
-  for (const call of calls) {
+  return calls
+}
+
+Deno.test('toda mensagem do bot tem no máximo um emoji', async () => {
+  for (const call of await everyMessage()) {
     if (call.params.text === undefined) continue
     assertEquals(emojiCount(textOf(call)) <= 1, true, `um emoji no máximo: ${textOf(call)}`)
+  }
+})
+
+Deno.test('nenhuma mensagem do bot gera prévia de link', async () => {
+  const calls = (await everyMessage()).filter(
+    (c) => c.method === 'sendMessage' || c.method === 'editMessageText',
+  )
+  assertEquals(
+    calls.some((c) => c.method === 'editMessageText'),
+    true,
+  )
+  for (const call of calls) {
+    assertEquals(call.params.link_preview_options, { is_disabled: true }, textOf(call))
   }
 })

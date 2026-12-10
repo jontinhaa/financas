@@ -83,6 +83,7 @@ interface SetupOptions {
   targets?: DeliveryTarget[]
   claimed?: ClaimedAlerts
   sendOk?: boolean
+  releaseFails?: boolean
 }
 
 function setup(
@@ -110,6 +111,7 @@ function setup(
       )
     },
     releaseTelegramAlerts: (userId, ids) => {
+      if (options.releaseFails === true) return Promise.reject(new Error('banco caiu'))
       released.push({ userId, ids })
       return Promise.resolve()
     },
@@ -131,7 +133,7 @@ function setup(
   return { handler: createMonitorsHandler(deps), saved, logs, claims, released, messages }
 }
 
-const NO_DELIVERY = { sent: 0, quiet: 0, failed: 0 }
+const NO_DELIVERY = { sent: 0, quiet: 0, failed: 0, stuck: 0 }
 
 function call(secret: string | null, method = 'POST'): Request {
   const headers = new Headers({ 'Content-Type': 'application/json' })
@@ -228,7 +230,7 @@ Deno.test('fora do silêncio, os avisos vão num resumo só para o chat da pesso
   })
   const res = await handler(call(SECRET))
   const body = (await res.json()) as { telegram: unknown }
-  assertEquals(body.telegram, { sent: 2, quiet: 0, failed: 0 })
+  assertEquals(body.telegram, { sent: 2, quiet: 0, failed: 0, stuck: 0 })
   assertEquals(claims, [ANA])
   assertEquals(released, [])
   assertEquals(messages.length, 1)
@@ -252,7 +254,7 @@ Deno.test('no horário de silêncio, nem reivindica: os avisos esperam', async (
     claimed: claimedFor(),
   })
   const body = (await (await handler(call(SECRET))).json()) as { telegram: unknown }
-  assertEquals(body.telegram, { sent: 0, quiet: 1, failed: 0 })
+  assertEquals(body.telegram, { sent: 0, quiet: 1, failed: 0, stuck: 0 })
   assertEquals(claims, [])
   assertEquals(messages, [])
 })
@@ -264,7 +266,7 @@ Deno.test('se o Telegram falhar, os avisos voltam para a fila', async () => {
     sendOk: false,
   })
   const body = (await (await handler(call(SECRET))).json()) as { telegram: unknown }
-  assertEquals(body.telegram, { sent: 0, quiet: 0, failed: 1 })
+  assertEquals(body.telegram, { sent: 0, quiet: 0, failed: 1, stuck: 0 })
   assertEquals(released, [{ userId: ANA, ids: [ALERT_1, ALERT_2] }])
 })
 
@@ -279,8 +281,25 @@ Deno.test('se o envio lançar depois do claim, os avisos também voltam para a f
     { targets: [ANA_TARGET], claimed: claimedFor() },
   )
   const body = (await (await handler(call(SECRET))).json()) as { telegram: unknown }
-  assertEquals(body.telegram, { sent: 0, quiet: 0, failed: 1 })
+  assertEquals(body.telegram, { sent: 0, quiet: 0, failed: 1, stuck: 0 })
   assertEquals(released, [{ userId: ANA, ids: [ALERT_1, ALERT_2] }])
+})
+
+Deno.test('se a devolução também falhar, o log conta os presos (sem dado da pessoa)', async () => {
+  const { handler, logs } = setup({}, new Map(), {
+    targets: [ANA_TARGET],
+    claimed: claimedFor(),
+    sendOk: false,
+    releaseFails: true,
+  })
+  const body = (await (await handler(call(SECRET))).json()) as { telegram: unknown }
+  assertEquals(body.telegram, { sent: 0, quiet: 0, failed: 1, stuck: 1 })
+  const stuckLog = logs.find((l) => l.includes('avisos presos'))
+  assertEquals(stuckLog?.startsWith('monitors: telegram 1 pessoas'), true)
+  const logged = logs.join('\n')
+  for (const forbidden of [ANA, String(CHAT), ALERT_1, ALERT_2, 'Netflix']) {
+    assertEquals(logged.includes(forbidden), false, `log sem ${forbidden}`)
+  }
 })
 
 Deno.test('aviso com payload quebrado não vai ao Telegram; os outros vão', async () => {
@@ -288,7 +307,7 @@ Deno.test('aviso com payload quebrado não vai ao Telegram; os outros vão', asy
   claimed.alerts.push({ id: '9471c6f7-bfa2-4ce7-a064-a3b4c5d6e7f8', payload: { type: 'nada' } })
   const { handler, messages } = setup({}, new Map(), { targets: [ANA_TARGET], claimed })
   const body = (await (await handler(call(SECRET))).json()) as { telegram: unknown }
-  assertEquals(body.telegram, { sent: 2, quiet: 0, failed: 0 })
+  assertEquals(body.telegram, { sent: 2, quiet: 0, failed: 0, stuck: 0 })
   assertEquals(messages[0]?.text.startsWith('2 avisos dos vigias:'), true)
 })
 

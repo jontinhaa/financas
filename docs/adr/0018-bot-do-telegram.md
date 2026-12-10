@@ -59,6 +59,7 @@ O ADR 0003 escolheu o Telegram como canal do bot, com grammY numa Edge Function 
 - Saldos, resumo e descrições passam pelos servidores do Telegram quando a pessoa pede. A política de privacidade diz isso.
 - No máximo uma vez: uma queda entre reivindicar o update e responder perde aquela mensagem. É melhor que lançar duas vezes.
 - O teclado de categorias mostra no máximo 40. Quem tiver mais escolhe as outras no app.
+- Aviso dos vigias repetido (fatia 7b): se o Telegram entrega o resumo mas a resposta passa dos 8 s do timeout, o envio conta como falha, os avisos voltam para a fila e saem de novo na rodada seguinte (15 min depois). Aqui é ao contrário do bot: repetir um aviso é melhor que perdê-lo, e o caso é raro. Se o envio falhar e a devolução também, os avisos ficam só no app, e o log conta quantas pessoas ficaram assim.
 
 ## Consequências
 - Configurar uma instância ganha três passos: criar o bot no BotFather, `supabase secrets set TELEGRAM_BOT_TOKEN TELEGRAM_WEBHOOK_SECRET` e `setWebhook` com o `secret_token` (`docs/instancia-propria.md`). O app ganha `VITE_TELEGRAM_BOT_USERNAME`, que é público.
