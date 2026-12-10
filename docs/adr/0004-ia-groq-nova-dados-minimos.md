@@ -1,6 +1,6 @@
 # 0004 — IA: Groq principal, Amazon Nova reserva, dados mínimos
 
-Status: aceito (2026-12-05). Regra de perguntas endurecida pelo ADR 0009: a IA só traduz a pergunta e não recebe nem totais.
+Status: aceito (2026-12-05). Regra de perguntas endurecida pelo ADR 0009: a IA só traduz a pergunta e não recebe nem totais. Reserva trocada pelo ADR 0019: gpt-oss no Bedrock no lugar do Nova Micro, que não aceita a API no formato da OpenAI.
 
 ## Contexto
 A IA serve para entender frases de lançamento que o parser local não entende e para responder perguntas. O usuário não quer Claude (custo) e prefere modelo aberto, Amazon ou chinês.

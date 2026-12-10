@@ -488,6 +488,11 @@
       "verify_jwt": true,
       "import_map": "./functions/deno.json"
     },
+    // Assistente do app (ADR 0019): traduz com a IA o que o parser não entendeu.
+    "assistant": {
+      "verify_jwt": true,
+      "import_map": "./functions/deno.json"
+    },
     "monitors": {
       "verify_jwt": false,
       "import_map": "./functions/deno.json"
@@ -514,12 +519,18 @@
     // MONITORS_SECRET local é o mesmo do seed.sql (Vault); o de produção é outro
     // (docs/instancia-propria.md). O bot local não fala com o Telegram de verdade:
     // o token é falso e a API aponta para uma porta que não responde.
+    // A IA local também: a cadeia tem só um provedor falso numa porta morta, então
+    // quem liga a IA no app local vê "indisponível" e nenhum texto sai da máquina.
+    // Para testar com provedor de verdade, use --env-file fora do git.
     "secrets": {
       "ALLOWED_ORIGINS": "http://localhost:5173,http://127.0.0.1:5173",
       "MONITORS_SECRET": "local-only-monitors-secret",
       "TELEGRAM_WEBHOOK_SECRET": "local-only-telegram-secret",
       "TELEGRAM_BOT_TOKEN": "local-only-fake-token",
-      "TELEGRAM_API_BASE": "http://127.0.0.1:9"
+      "TELEGRAM_API_BASE": "http://127.0.0.1:9",
+      "LLM_CHAIN": "local",
+      "LLM_LOCAL_BASE_URL": "http://127.0.0.1:9/v1",
+      "LLM_LOCAL_MODEL": "local-only-fake-model"
     }
   },
 

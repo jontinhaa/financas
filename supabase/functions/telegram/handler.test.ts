@@ -3,7 +3,8 @@ import { assertEquals, errorCode } from '../_shared/testing.ts'
 import { decodeCallback, encodeCallback } from './callback.ts'
 import { createTelegramHandler, type TelegramDeps } from './handler.ts'
 import type { InlineKeyboard } from './messages.ts'
-import type { BotContext, BotEntry, BotStore, LinkResult, NewEntry } from './store.ts'
+import type { AiGate, BotContext, BotEntry, BotStore, LinkResult, NewEntry } from './store.ts'
+import { createLlmRouter } from '../_shared/llm/router.ts'
 
 const SECRET = 'segredo-do-webhook-de-teste'
 const ANA = '0b8f3d6e-2c1a-4f5e-9d7b-1a2b3c4d5e6f'
@@ -68,6 +69,14 @@ class FakeStore implements BotStore {
   /** Quantos pendentes o banco diria que só o app resolve. */
   appOnly = 0
   seq = 0
+  /** IA por pessoa (sem entrada = desligada) e quantas vezes o bot perguntou. */
+  aiGate = new Map<string, AiGate>()
+  aiAsks = 0
+
+  aiAllowed(userId: string): Promise<AiGate> {
+    this.aiAsks += 1
+    return Promise.resolve(this.aiGate.get(userId) ?? 'off')
+  }
 
   claimUpdate(updateId: number) {
     if (this.updates.has(updateId)) return Promise.resolve(false)
@@ -711,4 +720,178 @@ Deno.test('nenhuma mensagem do bot gera prévia de link', async () => {
   for (const call of calls) {
     assertEquals(call.params.link_preview_options, { is_disabled: true }, textOf(call))
   }
+})
+
+// ---------------------------------------------------------------------------
+// IA e perguntas (fatia 8, ADR 0019)
+// ---------------------------------------------------------------------------
+
+/** IA falsa: responde sempre `reply` e guarda o corpo de cada chamada. */
+function fakeLlm(reply: unknown) {
+  const bodies: string[] = []
+  const fetch = ((_url: string, init?: RequestInit) => {
+    bodies.push(String(init?.body))
+    return Promise.resolve(
+      new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(reply) } }] })),
+    )
+  }) as typeof globalThis.fetch
+  const llm = createLlmRouter({
+    providers: [
+      {
+        name: 'fake',
+        baseUrl: 'https://ia.exemplo.test/v1',
+        apiKey: 'k',
+        model: 'm',
+        timeoutMs: 5000,
+      },
+    ],
+    fetch,
+    log: () => {},
+  })
+  return { llm, bodies }
+}
+
+const AI_ENTRY = {
+  understood: true,
+  kind: 'expense',
+  amountText: '32',
+  description: 'Almoço',
+  accountHint: 'inter',
+  dateHint: 'ontem',
+}
+
+Deno.test('pergunta comum é respondida pelo core, sem IA', async () => {
+  const ai = fakeLlm(AI_ENTRY)
+  const { handler, store, calls } = setup({ llm: ai.llm })
+  store.aiGate.set(ANA, 'ok')
+  await handler(hook(textUpdate(ANA_CHAT, 'mercado 120 inter')))
+  await handler(hook(textUpdate(ANA_CHAT, 'quanto gastei com mercado esse mês?')))
+  assertEquals(
+    textOf(sent(calls).at(-1)),
+    'Em dezembro, foram R$ 120,00 com Mercado até agora. O detalhe está no painel do mês.',
+  )
+  assertEquals(ai.bodies.length, 0)
+  assertEquals(store.aiAsks, 0)
+})
+
+Deno.test('frase que o parser não entende vai para a IA, que só recebe a frase', async () => {
+  const ai = fakeLlm(AI_ENTRY)
+  const { handler, store, calls } = setup({ llm: ai.llm })
+  store.aiGate.set(ANA, 'ok')
+  await handler(hook(textUpdate(ANA_CHAT, 'paguei trinta e dois no almoço ontem')))
+  assertEquals(store.rows.length, 1)
+  assertEquals(store.rows[0]?.amountCents, -3200)
+  assertEquals(store.rows[0]?.accountId, INTER)
+  assertEquals(store.rows[0]?.occurredOn, '2026-12-07')
+  assertEquals(store.rows[0]?.categoryId, null)
+  assertEquals(
+    textOf(sent(calls)[0]).endsWith('Li com a ajuda da IA. Confere e toca em Confirmar.'),
+    true,
+  )
+
+  // Regra 5: só a frase. Nada de conta, categoria, valor do banco ou id.
+  const body = ai.bodies[0] ?? ''
+  assertEquals(body.includes('paguei trinta e dois no almoço ontem'), true)
+  for (const leak of [
+    'Inter',
+    'Alimentação',
+    'Mercado',
+    'Salário',
+    '100000',
+    ANA,
+    INTER,
+    MERCADO,
+  ]) {
+    assertEquals(body.includes(leak), false, `o payload levou ${leak}`)
+  }
+})
+
+Deno.test('IA desligada: a dica do parser mais onde ligar; nada sai para a IA', async () => {
+  const ai = fakeLlm(AI_ENTRY)
+  const { handler, store, calls } = setup({ llm: ai.llm })
+  await handler(hook(textUpdate(ANA_CHAT, 'paguei trinta e dois no almoço')))
+  assertEquals(store.rows.length, 0)
+  assertEquals(ai.bodies.length, 0)
+  assertEquals(textOf(sent(calls)[0]).includes('Ajustes › IA'), true)
+})
+
+Deno.test('IA sem cota no dia: avisa que volta amanhã', async () => {
+  const ai = fakeLlm(AI_ENTRY)
+  const { handler, store, calls } = setup({ llm: ai.llm })
+  store.aiGate.set(ANA, 'rate_limited')
+  await handler(hook(textUpdate(ANA_CHAT, 'paguei trinta e dois no almoço')))
+  assertEquals(ai.bodies.length, 0)
+  assertEquals(textOf(sent(calls)[0]).includes('amanhã ela volta'), true)
+})
+
+Deno.test('sem provedor configurado, nem pergunta ao banco', async () => {
+  const { handler, store, calls } = setup()
+  store.aiGate.set(ANA, 'ok')
+  await handler(hook(textUpdate(ANA_CHAT, 'paguei trinta e dois no almoço')))
+  assertEquals(store.aiAsks, 0)
+  assertEquals(textOf(sent(calls)[0]), 'Não achei o valor 🤔 Tenta assim: almoço 32 inter')
+})
+
+Deno.test('falha que a IA não resolve (data futura) nem chama a IA', async () => {
+  const ai = fakeLlm(AI_ENTRY)
+  const { handler, store } = setup({ llm: ai.llm })
+  store.aiGate.set(ANA, 'ok')
+  await handler(hook(textUpdate(ANA_CHAT, 'almoço 32 inter 25/12/2026')))
+  assertEquals(store.aiAsks, 0)
+  assertEquals(ai.bodies.length, 0)
+})
+
+Deno.test('IA que inventa conta que não existe não escolhe conta sozinha', async () => {
+  const ai = fakeLlm({ ...AI_ENTRY, accountHint: 'bradesco' })
+  const { handler, store, calls } = setup({ llm: ai.llm })
+  store.aiGate.set(ANA, 'ok')
+  await handler(hook(textUpdate(ANA_CHAT, 'paguei trinta e dois no almoço')))
+  assertEquals(store.rows.length, 0)
+  assertEquals(textOf(sent(calls)[0]).startsWith('Em qual conta?'), true)
+})
+
+Deno.test('pergunta que o parser não entende vai para a IA e o core responde', async () => {
+  const ai = fakeLlm({
+    intent: 'spent_category',
+    period: 'this_month',
+    month: null,
+    categoryHint: 'mercado',
+  })
+  const { handler, store, calls } = setup({ llm: ai.llm })
+  store.aiGate.set(ANA, 'ok')
+  await handler(hook(textUpdate(ANA_CHAT, 'mercado 50 inter')))
+  await handler(hook(textUpdate(ANA_CHAT, 'e o mercado, como tá?')))
+  assertEquals(
+    textOf(sent(calls).at(-1)),
+    'Em dezembro, foram R$ 50,00 com Mercado até agora. O detalhe está no painel do mês.',
+  )
+  const body = ai.bodies[0] ?? ''
+  assertEquals(body.includes('50'), false, 'a IA não vê valores')
+})
+
+Deno.test('pergunta que nem a IA entende devolve um exemplo', async () => {
+  const ai = fakeLlm({ intent: 'unknown', period: 'this_month', month: null, categoryHint: null })
+  const { handler, store, calls } = setup({ llm: ai.llm })
+  store.aiGate.set(ANA, 'ok')
+  await handler(hook(textUpdate(ANA_CHAT, 'qual a capital da França?')))
+  assertEquals(textOf(sent(calls)[0]).startsWith('Essa eu não entendi.'), true)
+})
+
+Deno.test('pergunta longa demais não vai para a IA nem gasta cota', async () => {
+  const ai = fakeLlm({ intent: 'unknown', period: 'this_month', month: null, categoryHint: null })
+  const { handler, store, calls } = setup({ llm: ai.llm })
+  store.aiGate.set(ANA, 'ok')
+  await handler(hook(textUpdate(ANA_CHAT, `${'texto colado '.repeat(30)}?`)))
+  assertEquals(textOf(sent(calls)[0]).startsWith('Essa ficou comprida para mim.'), true)
+  assertEquals(ai.bodies.length, 0)
+  assertEquals(store.aiAsks, 0)
+})
+
+Deno.test('/saldo por pergunta soma as contas pelo core', async () => {
+  const { handler, calls } = setup()
+  await handler(hook(textUpdate(ANA_CHAT, 'qual meu saldo?')))
+  assertEquals(
+    textOf(sent(calls)[0]),
+    'Somando 2 contas, o saldo é R$ 1.000,00. Cartão entra negativo, com o que está em aberto.',
+  )
 })

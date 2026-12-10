@@ -1,6 +1,6 @@
 import { currentStatement, sumCents, toLocalDate } from '@financas/core'
 import { ChevronRight } from 'lucide-react'
-import { useCallback } from 'react'
+import { Fragment, useCallback, useState } from 'react'
 import { Link } from 'react-router'
 
 import { Button } from '../../components/ui/button.tsx'
@@ -9,6 +9,7 @@ import { formatBRL, formatShortDay } from '../../lib/format.ts'
 import { useLoad } from '../../lib/useLoad.ts'
 import { cn } from '../../lib/utils.ts'
 import { useUnreadAlerts } from '../alerts/session/unreadAlerts.ts'
+import { AskBox } from '../assistant/ui/AskBox.tsx'
 import { cardStatementPath, PATHS } from '../auth/domain/authStep.ts'
 import { STATUS_CHIP, STATUS_LABELS } from '../card/domain/cardText.ts'
 import {
@@ -25,8 +26,8 @@ import { LedgerGate } from '../ledger/ui/LedgerGate.tsx'
 import { TransactionRow } from '../ledger/ui/TransactionRow.tsx'
 
 /**
- * Início: os avisos novos dos vigias (ADR 0009), a fila de revisão (quando há
- * pendentes), o painel do mês (ADR 0016),
+ * Início: a caixa "Lance ou pergunte" (ADR 0019), os avisos novos dos vigias
+ * (ADR 0009), a fila de revisão (quando há pendentes), o painel do mês (ADR 0016),
  * a fatura de cada cartão, o saldo das contas e os últimos lançamentos.
  */
 export function HomePage() {
@@ -43,6 +44,8 @@ export function HomePage() {
 function Home() {
   const { accounts } = useLedgerData()
   const active = accounts.filter((a) => a.archivedAt === null)
+  // Lançou pela caixa: o resto da tela relê (saldo, painel, recentes).
+  const [version, setVersion] = useState(0)
 
   if (active.length === 0) {
     return (
@@ -67,12 +70,19 @@ function Home() {
 
   return (
     <>
-      <AlertsCard />
-      <ReviewCard />
-      <MonthPanel />
-      <CardsCard />
-      <BalancesCard />
-      <RecentCard />
+      <AskBox
+        onSaved={() => {
+          setVersion((v) => v + 1)
+        }}
+      />
+      <Fragment key={version}>
+        <AlertsCard />
+        <ReviewCard />
+        <MonthPanel />
+        <CardsCard />
+        <BalancesCard />
+        <RecentCard />
+      </Fragment>
     </>
   )
 }

@@ -123,11 +123,15 @@ export function PrivacyPolicyPage() {
               dos lançamentos que eles citam.
             </li>
             <li>
-              Quando o recurso de IA estiver ligado: Groq e Amazon recebem só o texto que você
-              digitar para lançar um gasto ou fazer uma pergunta, do jeito que você escreveu (se a
-              frase tiver valor, nome de banco ou de pessoa, eles vão junto; por isso, evite nomes
-              de outras pessoas). Nunca dados que já estão guardados no app, como saldos, totais,
-              extratos, contas e cartões.
+              IA, só se você ligar em Ajustes › IA (começa desligada, e desligar vale na hora):
+              quando o app ou o bot não entendem uma frase de gasto ou uma pergunta, o texto vai
+              para a Groq e, se ela falhar, para a Amazon (Bedrock), ou para o provedor que quem
+              administra a instância configurar. Antes de sair, o app esconde e-mail, CPF, CNPJ,
+              telefone e números longos (conta, cartão). O resto vai como você escreveu: se a frase
+              tiver valor, nome de banco ou de pessoa, eles vão junto; por isso, evite nomes de
+              outras pessoas. A IA só devolve as partes da frase; quem confere e calcula é o app.
+              Nunca vão dados que já estão guardados no app, como saldos, totais, extratos, nomes de
+              conta ou de categoria. O que o app entende sozinho não passa pela IA.
             </li>
           </ul>
         </section>

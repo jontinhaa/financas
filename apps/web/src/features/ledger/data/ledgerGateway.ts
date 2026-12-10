@@ -188,4 +188,14 @@ export interface LedgerGateway {
   unlinkTelegram: () => Promise<LedgerResult<void>>
   /** Horário em que os avisos não vão ao Telegram ("HH:MM", Belém). Início = fim desliga. */
   setTelegramQuietHours: (start: string, end: string) => Promise<LedgerResult<void>>
+
+  /** Se a pessoa ligou a IA (ADR 0019): o consentimento mais recente. Sem nenhum, false. */
+  getAiEnabled: () => Promise<LedgerResult<boolean>>
+  /** Liga ou desliga a IA, registrando o consentimento na versão da política. */
+  setAiEnabled: (enabled: boolean, policyVersion: string) => Promise<LedgerResult<void>>
+  /**
+   * Manda à função assistant o texto que o parser local não entendeu. Volta a
+   * leitura da IA ainda sem validar: quem confere é o core, fora da carga inicial.
+   */
+  interpretWithAi: (task: 'entry' | 'question', text: string) => Promise<LedgerResult<unknown>>
 }

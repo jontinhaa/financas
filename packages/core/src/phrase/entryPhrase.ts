@@ -356,10 +356,27 @@ export function parseEntryPhrase(text: string, ctx: PhraseContext): PhraseResult
   if (description === '') return { ok: false, reason: 'no_description' }
   if (description.length > DESCRIPTION_MAX_LENGTH) return { ok: false, reason: 'too_long' }
 
+  return finishEntry(
+    { kind, amountCents, occurredOn: date.date, description, accountId: account.accountId },
+    ctx,
+  )
+}
+
+/** Conta de reserva e categoria: o fim comum do parser e da leitura da IA. */
+function finishEntry(
+  found: {
+    kind: TransactionKind
+    amountCents: Cents
+    occurredOn: LocalDate
+    description: string
+    accountId: string | null
+  },
+  ctx: PhraseContext,
+): PhraseResult {
   const fallback = ctx.accounts.some((a) => a.id === ctx.fallbackAccountId)
     ? ctx.fallbackAccountId
     : null
-  const accountId = account.accountId ?? fallback
+  const accountId = found.accountId ?? fallback
   if (accountId === null) return { ok: false, reason: 'needs_account' }
 
   const ruleCategories = ctx.categories.map((c) => ({
@@ -368,19 +385,71 @@ export function parseEntryPhrase(text: string, ctx: PhraseContext): PhraseResult
     archivedAt: c.archivedAt,
   }))
   const categoryId =
-    suggestCategory(description, amountCents, ctx.rules, ruleCategories) ??
-    categoryByName(description, kind, ctx.categories)
+    suggestCategory(found.description, found.amountCents, ctx.rules, ruleCategories) ??
+    categoryByName(found.description, found.kind, ctx.categories)
 
   return {
     ok: true,
     entry: {
-      kind,
-      amountCents,
-      occurredOn: date.date,
-      description,
+      kind: found.kind,
+      amountCents: found.amountCents,
+      occurredOn: found.occurredOn,
+      description: found.description,
       accountId,
-      accountFromPhrase: account.accountId !== null,
+      accountFromPhrase: found.accountId !== null,
       categoryId,
     },
   }
+}
+
+/**
+ * A frase já separada em partes pela IA (ADR 0019). Só texto: nunca id nem
+ * centavos. O valor, a data e a conta passam pelas mesmas regras do parser,
+ * então a última palavra é sempre do core.
+ */
+export interface EntryParts {
+  kind: TransactionKind
+  /** "32", "32,50", "1.234,56". */
+  amountText: string
+  description: string
+  /** Como a pessoa chamou a conta ("inter"); null = não citou. */
+  accountHint: string | null
+  /** "hoje", "ontem", "anteontem", "dia 5", "05/12" ou "05/12/2026"; null = hoje. */
+  dateHint: string | null
+}
+
+export function resolveEntryParts(parts: EntryParts, ctx: PhraseContext): PhraseResult {
+  const cents = parseBRL(parts.amountText.replace(/^r\$\s*/i, ''))
+  if (cents === null || cents === 0) return { ok: false, reason: 'no_amount' }
+  const absoluteCents = Math.abs(cents)
+  if (absoluteCents > MAX_AMOUNT_CENTS) return { ok: false, reason: 'no_amount' }
+
+  let occurredOn = ctx.today
+  if (parts.dateHint !== null) {
+    const tokens = tokenize(parts.dateHint)
+    const date = takeDate(tokens, ctx.today)
+    if (!date.ok || !tokens.some((t) => t.used)) return { ok: false, reason: 'invalid_date' }
+    occurredOn = date.date
+  }
+  if (occurredOn > ctx.today) return { ok: false, reason: 'future_date' }
+  if (occurredOn < MIN_TRANSACTION_DATE) return { ok: false, reason: 'invalid_date' }
+
+  const words = parts.description
+    .trim()
+    .split(/\s+/)
+    .filter((w) => w !== '')
+  const text = words.join(' ')
+  const description = text.charAt(0).toUpperCase() + text.slice(1)
+  if (description === '') return { ok: false, reason: 'no_description' }
+  if (description.length > DESCRIPTION_MAX_LENGTH) return { ok: false, reason: 'too_long' }
+
+  let accountId: string | null = null
+  if (parts.accountHint !== null) {
+    const account = takeAccount(tokenize(parts.accountHint), ctx.accounts, new Set())
+    if (!account.ok) return { ok: false, reason: account.reason }
+    accountId = account.accountId
+  }
+
+  const amountCents = parts.kind === 'expense' ? -absoluteCents : absoluteCents
+  return finishEntry({ kind: parts.kind, amountCents, occurredOn, description, accountId }, ctx)
 }

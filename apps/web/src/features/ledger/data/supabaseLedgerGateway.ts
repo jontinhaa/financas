@@ -18,8 +18,10 @@ import {
   type BudgetRow,
 } from '@financas/core'
 
+import { FunctionsHttpError } from '@supabase/supabase-js'
+
 import type { AppSupabaseClient } from '../../../lib/supabaseTypes.ts'
-import { fail, ok, type LedgerResult } from '../domain/errors.ts'
+import { fail, ok, type LedgerErrorCode, type LedgerResult } from '../domain/errors.ts'
 import type {
   Account,
   AccountInput,
@@ -995,6 +997,65 @@ export function createSupabaseLedgerGateway(supabase: AppSupabaseClient): Ledger
         if (response.error !== null) return fail(mapLedgerError(response.error))
         return response.data.length > 0 ? ok(undefined) : fail('not_found')
       }),
+
+    getAiEnabled: () =>
+      guard(async () => {
+        // Registro só de inclusão: vale a linha mais recente (ADR 0019).
+        const { data, error } = await supabase
+          .from('consents')
+          .select('granted')
+          .eq('kind', 'ai_processing')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle()
+        if (error !== null) return fail(mapLedgerError(error))
+        return ok(data?.granted === true)
+      }),
+
+    setAiEnabled: (enabled, policyVersion) =>
+      guard(async () => {
+        const { error } = await supabase
+          .from('consents')
+          .insert({ kind: 'ai_processing', policy_version: policyVersion, granted: enabled })
+        return error === null ? ok(undefined) : fail(mapLedgerError(error))
+      }),
+
+    interpretWithAi: (task, text) =>
+      guard(async () => {
+        const response = await supabase.functions.invoke<unknown>('assistant', {
+          body: { task, text },
+        })
+        const error: unknown = response.error
+        if (error === null) return ok(response.data)
+        if (error instanceof FunctionsHttpError) {
+          const res = error.context as globalThis.Response
+          const json: unknown = await res.json().catch(() => null)
+          return fail(assistantError(json, res.status))
+        }
+        return fail('network')
+      }),
+  }
+}
+
+/**
+ * O código de erro da função assistant ({ error: { code } }) na língua da tela.
+ * Sem código, vale o status: o gateway do Supabase recusa o token vencido
+ * antes de a função rodar, com outro formato de corpo.
+ */
+function assistantError(json: unknown, status: number): LedgerErrorCode {
+  const code = (json as { error?: { code?: unknown } } | null)?.error?.code
+  switch (code) {
+    case 'ai_off':
+    case 'ai_unavailable':
+    case 'rate_limited':
+    case 'invalid_input':
+      return code
+    case 'unauthorized':
+      return 'session_expired'
+    case 'mfa_required':
+      return 'insufficient_aal'
+    default:
+      return status === 401 ? 'session_expired' : 'unknown'
   }
 }
 

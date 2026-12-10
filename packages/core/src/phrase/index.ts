@@ -1,5 +1,6 @@
-export { parseEntryPhrase, PHRASE_MAX_LENGTH } from './entryPhrase.ts'
+export { parseEntryPhrase, PHRASE_MAX_LENGTH, resolveEntryParts } from './entryPhrase.ts'
 export type {
+  EntryParts,
   ParsedEntry,
   PhraseAccount,
   PhraseCategory,

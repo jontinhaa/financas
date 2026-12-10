@@ -36,6 +36,8 @@ export const TEXTS = {
     'Sem conta na frase, vale a última que você usou aqui.',
     'O lançamento entra pendente: toque em Confirmar, ou ele espera na fila de revisão do app.',
     '',
+    'Pergunta também: quanto gastei com mercado esse mês?',
+    '',
     '/saldo: saldo de cada conta',
     '/mes: resumo do mês',
     '/revisar: fila de revisão, um por vez',
@@ -81,6 +83,38 @@ export function phraseFailureText(reason: PhraseFailure, accountNames: readonly 
   }
 }
 
+/**
+ * O parser não entendeu e a IA não pôde ajudar. Desligada: diz onde ligar.
+ * Sem cota: avisa que volta amanhã. Fora do ar: só a dica do parser.
+ */
+export function withAiNote(text: string, why: 'off' | 'rate_limited' | 'unavailable'): string {
+  if (why === 'off')
+    return `${text}
+Se quiser, liga a IA no app, em Ajustes › IA: ela tenta entender frases assim.`
+  if (why === 'rate_limited')
+    return `${text}
+A IA já ajudou bastante hoje; amanhã ela volta.`
+  return text
+}
+
+const QUESTION_EXAMPLE = 'quanto gastei com mercado esse mês?'
+
+export function questionFailureText(
+  why: 'off' | 'rate_limited' | 'unavailable' | 'not_understood' | 'too_long',
+): string {
+  switch (why) {
+    case 'off':
+      return `Essa eu não entendi. Tenta assim: ${QUESTION_EXAMPLE} Ou liga a IA no app, em Ajustes › IA.`
+    case 'rate_limited':
+      return `Essa eu não entendi, e a IA já ajudou bastante hoje. Tenta assim: ${QUESTION_EXAMPLE}`
+    case 'too_long':
+      return `Essa ficou comprida para mim. Manda numa frase só, tipo: ${QUESTION_EXAMPLE}`
+    case 'unavailable':
+    case 'not_understood':
+      return `Essa eu não entendi. Tenta assim: ${QUESTION_EXAMPLE} Também tem /saldo e /mes.`
+  }
+}
+
 function kindLabel(amountCents: Cents): string {
   return amountCents < 0 ? 'Gasto' : 'Receita'
 }
@@ -105,6 +139,7 @@ export function entryCard(view: EntryView, today: LocalDate, footer: string): st
 
 export const FOOTERS = {
   pending: 'Confere e toca em Confirmar.',
+  pendingAi: 'Li com a ajuda da IA. Confere e toca em Confirmar.',
   confirmed: 'Confirmado ✅',
   already: 'Esse já estava confirmado.',
   pickCategory: 'Escolhe a categoria:',

@@ -881,4 +881,26 @@ export class FakeLedgerGateway implements LedgerGateway {
       this.telegram = { state: 'unlinked' }
       return ok(undefined)
     })
+
+  /** Consentimentos da IA, na ordem em que foram dados (vale o último). */
+  aiConsents: { granted: boolean; policyVersion: string }[] = []
+  /** O que a função assistant devolve, na ordem; sem resposta na fila, ai_unavailable. */
+  aiReplies: LedgerResult<unknown>[] = []
+  /** Cada texto mandado à IA, para conferir que só a frase saiu. */
+  aiCalls: { task: 'entry' | 'question'; text: string }[] = []
+
+  getAiEnabled = () => this.respond(() => ok(this.aiConsents.at(-1)?.granted === true))
+
+  setAiEnabled = (enabled: boolean, policyVersion: string) =>
+    this.respond((): LedgerResult<void> => {
+      this.aiConsents.push({ granted: enabled, policyVersion })
+      return ok(undefined)
+    })
+
+  interpretWithAi = (task: 'entry' | 'question', text: string) =>
+    this.respond((): LedgerResult<unknown> => {
+      this.aiCalls.push({ task, text })
+      if (this.aiConsents.at(-1)?.granted !== true) return fail('ai_off')
+      return this.aiReplies.shift() ?? fail('ai_unavailable')
+    })
 }

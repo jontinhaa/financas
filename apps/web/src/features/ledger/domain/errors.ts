@@ -21,6 +21,8 @@ export type LedgerErrorCode =
   | 'insufficient_aal'
   | 'session_expired'
   | 'rate_limited'
+  | 'ai_off'
+  | 'ai_unavailable'
   | 'network'
   | 'unknown'
 
@@ -50,6 +52,8 @@ export const LEDGER_ERROR_MESSAGES: Record<LedgerErrorCode, string> = {
   insufficient_aal: 'Sua sessão perdeu a confirmação do 2FA. Saia e entre de novo.',
   session_expired: 'Sua sessão expirou. Saia e entre de novo.',
   rate_limited: 'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.',
+  ai_off: 'A IA está desligada. Dá para ligar em Ajustes › IA.',
+  ai_unavailable: 'A IA não respondeu agora. Tente escrever do jeito simples: almoço 32 inter.',
   network: 'Sem conexão com o servidor. Confira a internet e tente de novo.',
   unknown: 'Algo deu errado do nosso lado. Tente de novo em instantes.',
 }

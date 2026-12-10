@@ -4,6 +4,8 @@ import type { CategoryRule } from '../import/rules.ts'
 import {
   parseEntryPhrase,
   PHRASE_MAX_LENGTH,
+  resolveEntryParts,
+  type EntryParts,
   type PhraseCategory,
   type PhraseContext,
   type PhraseResult,
@@ -200,5 +202,83 @@ describe('parseEntryPhrase', () => {
     const parsed = entry(parseEntryPhrase('ifood 40 mercado pago', ctx))
     expect(parsed.accountId).toBe('mp')
     expect(parsed.description).toBe('Ifood')
+  })
+})
+
+describe('resolveEntryParts (a frase lida pela IA)', () => {
+  const parts = (over: Partial<EntryParts> = {}): EntryParts => ({
+    kind: 'expense',
+    amountText: '32',
+    description: 'almoço',
+    accountHint: 'inter',
+    dateHint: null,
+    ...over,
+  })
+
+  it('usa as mesmas regras do parser: valor, conta, data e categoria', () => {
+    expect(entry(resolveEntryParts(parts({ dateHint: 'ontem' }), ctx))).toEqual({
+      kind: 'expense',
+      amountCents: -3200,
+      occurredOn: '2026-12-07',
+      description: 'Almoço',
+      accountId: 'inter',
+      accountFromPhrase: true,
+      categoryId: 'alimentacao',
+    })
+  })
+
+  it('receita fica positiva; valor com milhar e centavos', () => {
+    const result = entry(
+      resolveEntryParts(
+        parts({ kind: 'income', amountText: '1.200,50', description: 'freela' }),
+        ctx,
+      ),
+    )
+    expect(result).toMatchObject({ kind: 'income', amountCents: 120050, categoryId: 'freela' })
+  })
+
+  it('aceita "R$ 32" e datas "dia 5" e "05/12"', () => {
+    expect(entry(resolveEntryParts(parts({ amountText: 'R$ 32' }), ctx)).amountCents).toBe(-3200)
+    expect(entry(resolveEntryParts(parts({ dateHint: 'dia 5' }), ctx)).occurredOn).toBe(
+      '2026-12-05',
+    )
+    expect(entry(resolveEntryParts(parts({ dateHint: '05/12' }), ctx)).occurredOn).toBe(
+      '2026-12-05',
+    )
+  })
+
+  it('sem conta citada, vale a de reserva; sem reserva, pede a conta', () => {
+    const noHint = parts({ accountHint: null })
+    expect(reason(resolveEntryParts(noHint, ctx))).toBe('needs_account')
+    const result = entry(resolveEntryParts(noHint, { ...ctx, fallbackAccountId: 'itau' }))
+    expect(result).toMatchObject({ accountId: 'itau', accountFromPhrase: false })
+  })
+
+  it('conta citada que não existe cai na reserva, sem fingir que achou', () => {
+    const result = entry(
+      resolveEntryParts(parts({ accountHint: 'bradesco' }), { ...ctx, fallbackAccountId: 'itau' }),
+    )
+    expect(result).toMatchObject({ accountId: 'itau', accountFromPhrase: false })
+  })
+
+  it('conta ambígua continua ambígua', () => {
+    expect(reason(resolveEntryParts(parts({ accountHint: 'inter nubank' }), ctx))).toBe(
+      'ambiguous_account',
+    )
+  })
+
+  it('recusa valor inválido, zero ou grande demais, sem confiar na IA', () => {
+    for (const amountText of ['', 'trinta', '0', '32,123', '9999999999999']) {
+      expect(reason(resolveEntryParts(parts({ amountText }), ctx))).toBe('no_amount')
+    }
+  })
+
+  it('recusa data que não entende, data futura e descrição vazia', () => {
+    expect(reason(resolveEntryParts(parts({ dateHint: 'semana que vem' }), ctx))).toBe(
+      'invalid_date',
+    )
+    expect(reason(resolveEntryParts(parts({ dateHint: '09/12/2026' }), ctx))).toBe('future_date')
+    expect(reason(resolveEntryParts(parts({ description: '   ' }), ctx))).toBe('no_description')
+    expect(reason(resolveEntryParts(parts({ description: 'x'.repeat(201) }), ctx))).toBe('too_long')
   })
 })

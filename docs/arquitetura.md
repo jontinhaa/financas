@@ -253,6 +253,35 @@ sequenceDiagram
 
 O vínculo usa um link de uso único gerado no app (`t.me/<bot>?start=<token de 128 bits>`, 10 minutos). Chat sem vínculo só consegue vincular; o resto fica sem resposta. `/saldo` e `/mes` são calculados no core (`balancesByAccount`, `monthSummary`), como no app.
 
+### Perguntar e lançar com a IA
+
+A IA é reserva e tradutora (ADR 0019): o core tenta primeiro, e o modelo só converte texto em campos que o core valida e calcula. Ela começa desligada; cada pessoa liga em Ajustes › IA (consentimento `ai_processing`).
+
+```mermaid
+sequenceDiagram
+  actor P as Pessoa
+  participant W as App ou bot
+  participant C as core
+  participant A as assistant / telegram (Edge Function)
+  participant DB as Postgres
+  participant L as Groq → Bedrock → ...
+  P->>W: paguei trinta e dois no almoço ontem
+  W->>C: classifyText → parseEntryPhrase
+  C-->>W: no_amount
+  W->>A: {task: entry, text}
+  A->>DB: ai_allowed() (consentimento + 40 por dia)
+  A->>A: redactForAi(text)
+  A->>L: prompt fixo + frase mascarada (json_schema strict)
+  Note over A,L: 429 respeita retry-after, 3 falhas pausam, prazo total de 12 a 15 s
+  L-->>A: {amountText: "trinta e dois", ...}
+  A->>A: Zod da tarefa
+  A-->>W: interpretação (texto, sem ids nem centavos)
+  W->>C: resolveEntryParts (valor, data, conta pelo nome)
+  W->>P: prévia com Lançar / cartão com Confirmar
+```
+
+Perguntas seguem o mesmo caminho com `parseQuestion` e a tarefa `question`. A resposta é calculada por `answerQuestion` com as funções do painel e escrita por `renderAnswer`: no app, no navegador com os dados da RLS; no bot, com o `monthSnapshot`. Nenhum dado do banco vai para o provedor.
+
 ### Cartão de crédito
 
 A fatura não é guardada: o core (`packages/core/src/card/`) calcula a partir das datas e da configuração do cartão (ADR 0015).
@@ -405,10 +434,10 @@ Conta cartão exige dia de fechamento e de vencimento (diferentes); as outras n�
 
 | Camada | Ferramenta | O que prova | Comando |
 |---|---|---|---|
-| Core | Vitest | Dinheiro, datas, meses, sinal e saldo, senha, códigos, filtro de alerta, OFX e CSV (fixtures inventadas), codificação, hash de importação, regras e duplicados, fatura e parcelas, painel do mês (fluxos, ritmo, teto, previsão, comparativo, reembolsos), vigias, parser de frase e resumo do mês do bot | `pnpm test` |
-| Telas | Vitest + Testing Library (jsdom) + `FakeAuthGateway` e `FakeLedgerGateway` | Cada fluxo de login, contas, categorias, lançamentos, importação, revisão, regras e tags de ponta a ponta na interface, acessibilidade dos formulários, CSP do `vercel.json` | `pnpm test` |
-| Edge Functions | `deno test`, com dependências injetadas | Regras das funções sem rede, inclusive o bot inteiro (vínculo, frase, botões, fila, /saldo, /mes) com o Telegram e o banco falsos | `pnpm test` |
-| Banco | pgTAP | RLS em toda tabela, `aal2`, isolamento entre pessoas, FKs compostas, grants, append-only, hook de cadastro, árvore de categorias, saldo inicial, importação idempotente e atômica, revisão, regras, "é o mesmo", tags, cartão e transferência, reembolsos e teto do orçamento, vigias, vínculo do Telegram e funções do bot por pessoa | `pnpm test:db` |
+| Core | Vitest | Dinheiro, datas, meses, sinal e saldo, senha, códigos, filtro de alerta, OFX e CSV (fixtures inventadas), codificação, hash de importação, regras e duplicados, fatura e parcelas, painel do mês (fluxos, ritmo, teto, previsão, comparativo, reembolsos), vigias, parser de frase e resumo do mês do bot, perguntas (parser, cálculo, voz), mascaramento e contrato JSON Schema = Zod das tarefas da IA | `pnpm test` |
+| Telas | Vitest + Testing Library (jsdom) + `FakeAuthGateway` e `FakeLedgerGateway` | Cada fluxo de login, contas, categorias, lançamentos, importação, revisão, regras, tags e a caixa "Lance ou pergunte" (com e sem IA) de ponta a ponta na interface, acessibilidade dos formulários, CSP do `vercel.json` | `pnpm test` |
+| Edge Functions | `deno test`, com dependências injetadas | Regras das funções sem rede, inclusive o bot inteiro (vínculo, frase, botões, fila, /saldo, /mes, perguntas e reserva da IA) com o Telegram e o banco falsos; roteador de IA (cadeia, disjuntor, `retry-after`, prazo) e payload mínimo enviado ao provedor | `pnpm test` |
+| Banco | pgTAP | RLS em toda tabela, `aal2`, isolamento entre pessoas, FKs compostas, grants, append-only, hook de cadastro, árvore de categorias, saldo inicial, importação idempotente e atômica, revisão, regras, "é o mesmo", tags, cartão e transferência, reembolsos e teto do orçamento, vigias, vínculo do Telegram e funções do bot por pessoa, consentimento e cota diária da IA | `pnpm test:db` |
 | Integração | Vitest contra o Supabase local | Cadastro com e-mail real (Mailpit), TOTP gerado no teste, recuperação, exclusão, superfície da API anônima, adaptador do ledger (erros traduzidos, paginação acima de 1000 linhas, isolamento), importação ponta a ponta (core + RPC), cartão e painel (teto, reembolso com erro adiado traduzido), vigias e bot do Telegram (link do app → webhook → lançamento pendente, sem duplicar) | `pnpm test:integration` |
 
 O CI roda tudo: o job `verificar` (lint, tipos, testes rápidos, build) e o job `banco` (Supabase em Docker, lint do banco, pgTAP, tipos gerados em dia e integração).

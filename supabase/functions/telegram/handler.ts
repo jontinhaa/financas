@@ -16,13 +16,34 @@ import { monthOf, monthRange } from '../../../packages/core/src/ledger/month.ts'
 import { monthSummary } from '../../../packages/core/src/dashboard/monthSummary.ts'
 import { ruleKeyOf } from '../../../packages/core/src/import/normalize.ts'
 import { suggestCategory } from '../../../packages/core/src/import/rules.ts'
-import { parseEntryPhrase } from '../../../packages/core/src/phrase/entryPhrase.ts'
+import {
+  parseEntryPhrase,
+  PHRASE_MAX_LENGTH,
+  resolveEntryParts,
+  type ParsedEntry,
+  type PhraseFailure,
+} from '../../../packages/core/src/phrase/entryPhrase.ts'
+import {
+  AI_TASK_DEFINITIONS,
+  entryPartsFromAi,
+  type AiTaskDefinition,
+} from '../../../packages/core/src/assistant/aiTasks.ts'
+import { answerQuestion, questionRange } from '../../../packages/core/src/assistant/answer.ts'
+import { renderAnswer } from '../../../packages/core/src/assistant/answerTexts.ts'
+import { classifyText } from '../../../packages/core/src/assistant/classifyText.ts'
+import {
+  parseQuestion,
+  questionFromAi,
+  type Question,
+} from '../../../packages/core/src/assistant/question.ts'
 import { sumCents } from '../../../packages/core/src/money.ts'
 import { toLocalDate, type LocalDate } from '../../../packages/core/src/time.ts'
 import { errorResponse, jsonResponse, readJson } from '../_shared/http.ts'
+import { DISABLED_LLM, type LlmRouter } from '../_shared/llm/index.ts'
 import { sameSecret, usableSecret } from '../_shared/secret.ts'
 import type { TelegramApi } from '../_shared/telegramApi.ts'
 import { decodeCallback, type Callback } from './callback.ts'
+import { money } from './format.ts'
 import {
   balancesText,
   categoryKeyboard,
@@ -31,6 +52,8 @@ import {
   FOOTERS,
   monthText,
   phraseFailureText,
+  questionFailureText,
+  withAiNote,
   reviewCard,
   reviewDoneText,
   reviewEmptyText,
@@ -58,11 +81,14 @@ export interface TelegramDeps {
   api: TelegramApi
   now(): Date
   log(message: string): void
+  /** IA de reserva do parser (ADR 0019); sem ela, só o parser local. */
+  llm?: LlmRouter
 }
 
 interface Session {
   store: BotStore
   api: TelegramApi
+  llm: LlmRouter
   chatId: number
   userId: string
   today: LocalDate
@@ -159,26 +185,61 @@ function suggestionFor(
 // Mensagens de texto
 // ---------------------------------------------------------------------------
 
+/** Prazo da IA no bot: o Telegram espera a resposta do webhook. */
+export const BOT_AI_DEADLINE_MS = 12_000
+
+/** Falhas em que a IA pode ajudar: o parser não achou o valor ou o que foi. */
+const AI_CAN_HELP = new Set<PhraseFailure>(['no_amount', 'ambiguous_amount', 'no_description'])
+
+type AiAttempt<T> = { kind: 'ok'; value: T } | { kind: 'off' | 'rate_limited' | 'unavailable' }
+
+/** Consentimento e cota no banco, depois o roteador. Sem provedor, nem pergunta ao banco. */
+async function askAi<T>(
+  s: Session,
+  task: AiTaskDefinition<T>,
+  text: string,
+): Promise<AiAttempt<T>> {
+  if (!s.llm.enabled) return { kind: 'unavailable' }
+  const gate = await s.store.aiAllowed(s.userId)
+  if (gate !== 'ok') return { kind: gate }
+  const result = await s.llm.run(task, text, BOT_AI_DEADLINE_MS)
+  return result.ok ? { kind: 'ok', value: result.value } : { kind: 'unavailable' }
+}
+
 async function onPhrase(s: Session, text: string) {
   const context = await s.store.context(s.userId)
-  const parsed = parseEntryPhrase(text, {
+  const phraseContext = {
     today: s.today,
     accounts: context.accounts,
     categories: context.categories,
     rules: context.rules,
     fallbackAccountId: context.lastAccountId,
-  })
-  if (!parsed.ok) {
-    await send(
-      s,
-      phraseFailureText(
-        parsed.reason,
-        context.accounts.map((a) => a.name),
-      ),
-    )
-    return
   }
-  const { entry } = parsed
+  const parsed = parseEntryPhrase(text, phraseContext)
+  const accountNames = context.accounts.map((a) => a.name)
+  let entry: ParsedEntry
+  let byAi = false
+  if (parsed.ok) {
+    entry = parsed.entry
+  } else {
+    if (!AI_CAN_HELP.has(parsed.reason)) {
+      await send(s, phraseFailureText(parsed.reason, accountNames))
+      return
+    }
+    const ai = await askAi(s, AI_TASK_DEFINITIONS.entry, text)
+    if (ai.kind !== 'ok') {
+      await send(s, withAiNote(phraseFailureText(parsed.reason, accountNames), ai.kind))
+      return
+    }
+    const parts = entryPartsFromAi(ai.value)
+    const resolved = parts === null ? null : resolveEntryParts(parts, phraseContext)
+    if (resolved === null || !resolved.ok) {
+      await send(s, phraseFailureText(resolved?.reason ?? parsed.reason, accountNames))
+      return
+    }
+    entry = resolved.entry
+    byAi = true
+  }
   const input = transactionInputSchema.safeParse({
     accountId: entry.accountId,
     categoryId: entry.categoryId,
@@ -202,7 +263,55 @@ async function onPhrase(s: Session, text: string) {
     accountName: context.accounts.find((a) => a.id === input.data.accountId)?.name ?? '',
     categoryName: categoryNameOf(context)(input.data.categoryId),
   }
-  await send(s, entryCard(view, s.today, FOOTERS.pending), entryKeyboard(id))
+  await send(
+    s,
+    entryCard(view, s.today, byAi ? FOOTERS.pendingAi : FOOTERS.pending),
+    entryKeyboard(id),
+  )
+}
+
+async function onQuestion(s: Session, text: string) {
+  // O mesmo teto da frase e da função assistant: texto colado não vai para a IA (regra 5).
+  if (text.length > PHRASE_MAX_LENGTH) {
+    await send(s, questionFailureText('too_long'))
+    return
+  }
+  let question: Question | null = parseQuestion(text, s.today)
+  if (question === null) {
+    const ai = await askAi(s, AI_TASK_DEFINITIONS.question, text)
+    if (ai.kind !== 'ok') {
+      await send(s, questionFailureText(ai.kind))
+      return
+    }
+    question = questionFromAi(ai.value, s.today)
+    if (question === null) {
+      await send(s, questionFailureText('not_understood'))
+      return
+    }
+  }
+  const range = questionRange(question)
+  const [context, snapshot, balanceRows] = await Promise.all([
+    s.store.context(s.userId),
+    s.store.monthSnapshot(s.userId, range.first, range.nextFirst),
+    question.intent === 'balance' ? s.store.balanceRows(s.userId) : Promise.resolve([]),
+  ])
+  const answer = answerQuestion(question, {
+    today: s.today,
+    categories: context.categories,
+    transactions: snapshot.transactions,
+    budgets: snapshot.budgets,
+    reimbursements: snapshot.reimbursements,
+    balances: { accounts: context.accounts, rows: balanceRows },
+  })
+  const name = categoryNameOf(context)
+  await send(
+    s,
+    renderAnswer(answer, {
+      today: s.today,
+      money,
+      categoryName: (id) => name(id) ?? 'categoria apagada',
+    }),
+  )
 }
 
 async function onBalances(s: Session) {
@@ -308,6 +417,7 @@ async function onMessage(deps: TelegramDeps, updateId: number, message: Telegram
   const s: Session = {
     store,
     api: deps.api,
+    llm: deps.llm ?? DISABLED_LLM,
     chatId,
     userId,
     today: toLocalDate(deps.now()),
@@ -320,7 +430,8 @@ async function onMessage(deps: TelegramDeps, updateId: number, message: Telegram
     const command = commandOf(text)
     switch (command) {
       case null:
-        await onPhrase(s, text)
+        if (classifyText(text) === 'question') await onQuestion(s, text)
+        else await onPhrase(s, text)
         return
       case 'start':
         await send(s, start?.[1] === undefined ? TEXTS.help : TEXTS.alreadyLinked)
@@ -483,6 +594,7 @@ async function onCallback(deps: TelegramDeps, updateId: number, query: TelegramC
   const s: Session = {
     store,
     api: deps.api,
+    llm: deps.llm ?? DISABLED_LLM,
     chatId,
     userId,
     today: toLocalDate(deps.now()),

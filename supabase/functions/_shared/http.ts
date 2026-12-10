@@ -16,6 +16,8 @@ export type ErrorCode =
   | 'invalid_code'
   | 'email_mismatch'
   | 'rate_limited'
+  | 'ai_off'
+  | 'ai_unavailable'
   | 'internal'
 
 const STATUS: Record<ErrorCode, number> = {
@@ -27,6 +29,8 @@ const STATUS: Record<ErrorCode, number> = {
   invalid_code: 400,
   email_mismatch: 400,
   rate_limited: 429,
+  ai_off: 403,
+  ai_unavailable: 503,
   internal: 500,
 }
 
