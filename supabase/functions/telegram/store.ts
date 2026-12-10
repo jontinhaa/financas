@@ -84,6 +84,7 @@ export type ReviewNext = z.infer<typeof reviewNextSchema>
 export type LinkResult = 'linked' | 'invalid' | 'chat_in_use' | 'rate_limited'
 export type ConfirmResult = 'confirmed' | 'already' | 'missing' | 'invalid_category'
 export type UndoResult = 'deleted' | 'missing'
+export type AiGate = 'ok' | 'off' | 'rate_limited'
 
 export interface NewEntry {
   accountId: string
@@ -114,6 +115,8 @@ export interface BotStore {
     pattern: string | null,
   ): Promise<ConfirmResult>
   undoEntry(userId: string, transactionId: string): Promise<UndoResult>
+  /** Consentimento da IA + limite do dia (ADR 0019); conta uma chamada quando 'ok'. */
+  aiAllowed(userId: string): Promise<AiGate>
 }
 
 /** Erro do banco vira exceção sem detalhe (o log da função só conta). */
@@ -125,6 +128,7 @@ function call(name: string, response: { data: unknown; error: unknown }): unknow
 const linkResultSchema = z.enum(['linked', 'invalid', 'chat_in_use', 'rate_limited'])
 const confirmResultSchema = z.enum(['confirmed', 'already', 'missing', 'invalid_category'])
 const undoResultSchema = z.enum(['deleted', 'missing'])
+const aiGateSchema = z.enum(['ok', 'off', 'rate_limited'])
 
 export function supabaseBotStore(client: SupabaseClient): BotStore {
   return {
@@ -220,6 +224,10 @@ export function supabaseBotStore(client: SupabaseClient): BotStore {
         await client.rpc('bot_undo_entry', { p_user_id: userId, p_transaction_id: transactionId }),
       )
       return undoResultSchema.parse(data)
+    },
+    async aiAllowed(userId) {
+      const data = call('bot_ai_allowed', await client.rpc('bot_ai_allowed', { p_user_id: userId }))
+      return aiGateSchema.parse(data)
     },
   }
 }

@@ -313,7 +313,13 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "bot_balance_rows":
+            "ai_allowed":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
+"bot_ai_allowed":
+{ Args: { "p_user_id": string }; Returns: string
+                           },
+"bot_balance_rows":
 { Args: { "p_user_id": string }; Returns: Json
                            },
 "bot_confirm_entry":

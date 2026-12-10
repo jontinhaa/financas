@@ -17,7 +17,7 @@ Não reabra uma decisão registrada em ADR sem avisar e explicar o motivo.
 - Backend: Supabase (Postgres + Auth + RLS + Edge Functions em Deno). Plano Free.
 - Frontend: Vite + React + TypeScript + vite-plugin-pwa, Tailwind + shadcn/ui, Recharts.
 - Bot: Telegram, com grammY, rodando numa Edge Function via webhook.
-- IA: Groq (modelo aberto, API compatível com OpenAI) como principal; Amazon Nova Micro (Bedrock) como reserva.
+- IA: Groq (gpt-oss, API compatível com OpenAI) como principal; gpt-oss no Amazon Bedrock como reserva; qualquer provedor no formato OpenAI por variável de ambiente (ADR 0019).
 - Monorepo com pnpm workspaces (pnpm 12, Node 24, TypeScript 6 estrito). App em: `apps/web/`. Ferramentas no ADR 0010.
 - Hospedagem: Vercel (PWA) + Supabase (banco, Auth e Edge Functions)
 
@@ -111,7 +111,7 @@ docs/                  produto.md + adr/
 - [x] 7. Bot do Telegram: vínculo por link, lançamento por frase, alertas, /saldo e /mes, cartões com botões Confirmar/Editar/Desfazer e fila de revisão no bot (ADR 0009 e 0018)
   - [x] 7a. Vínculo, lançamento por frase com botões, /saldo, /mes e /revisar (ADR 0018)
   - [x] 7b. Avisos dos vigias pelo Telegram: horário de silêncio, resumo agrupado e canal por vigia
-- [ ] 8. IA: reserva do parser, perguntas estruturadas no app e no bot (ADR 0009), adaptadores Groq/Nova, teste de payload mínimo
+- [x] 8. IA: reserva do parser, perguntas estruturadas no app e no bot (ADR 0009), roteador de provedores Groq → Bedrock com opt-in por pessoa, teste de payload mínimo (ADR 0019)
 - [ ] 9. Produção: instância pessoal, backup criptografado semanal, ping anti-pausa, README de portfólio
 
 ## Design system

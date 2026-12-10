@@ -26,3 +26,11 @@ export async function verifyToken(token: string): Promise<Claims | null> {
   const parsed = claimsSchema.safeParse(data.claims)
   return parsed.success ? parsed.data : null
 }
+
+/** Cliente com o token da pessoa: a RLS e o require_aal2() do banco valem. */
+export function userClient(token: string): SupabaseClient {
+  return createClient(env('SUPABASE_URL'), env('SUPABASE_ANON_KEY'), {
+    ...NO_SESSION,
+    global: { headers: { Authorization: `Bearer ${token}` } },
+  })
+}

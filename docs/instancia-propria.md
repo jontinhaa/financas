@@ -118,6 +118,30 @@ pnpm test:integration      # fluxo real contra o Supabase local
 
    A `mfa-recovery` importa a normalização do código de `packages/core`, fora de `supabase/functions`. A `monitors` e a `telegram` também importam o core (vigias, catálogo, parser de frase e resumo do mês). No primeiro deploy, confira que a função sobe e responde (um código errado deve dar 400 `invalid_code`). Se o bundle não levar o arquivo, copie a função para `supabase/functions/_shared/` com um teste que a compare com a do core.
 
+7. IA (opcional, ADR 0019). Sem ela, o app e o bot funcionam só com o parser local. Com ela, entram quando o parser não entende a frase ou a pergunta, e só para quem ligou em Ajustes › IA.
+
+   1. Crie as chaves:
+      - **Groq** (principal): console.groq.com › API Keys.
+      - **Amazon Bedrock** (reserva): no console da AWS, em Bedrock › API keys, gere uma chave de longo prazo na região escolhida e confirme o acesso ao modelo `openai.gpt-oss-20b-1:0`.
+      
+      Ponha um limite de gasto nas duas contas.
+   2. Configure a cadeia e publique:
+
+      ```bash
+      pnpm supabase secrets set LLM_CHAIN=groq,bedrock LLM_GROQ_API_KEY='<chave da Groq>' \
+        LLM_BEDROCK_API_KEY='<chave do Bedrock>' LLM_BEDROCK_REGION=us-east-1
+      pnpm supabase functions deploy assistant
+      pnpm supabase functions deploy telegram
+      ```
+
+      O modelo de cada uma pode ser trocado com `LLM_GROQ_MODEL` e `LLM_BEDROCK_MODEL`. Os nomes estão no `.env.example`.
+   3. Para usar outro provedor no formato da OpenAI, dê um nome e diga a URL, a chave e o modelo. Exemplos:
+      - um gateway seu (OmniRoute, LiteLLM): `LLM_CHAIN=meu,groq`, `LLM_MEU_BASE_URL=https://ia.seudominio.com/v1`, `LLM_MEU_API_KEY` e `LLM_MEU_MODEL`;
+      - os presets prontos (`openrouter`, `cerebras`, `ollama`), que só precisam da chave e do modelo.
+
+      A cadeia aceita até 4 provedores, na ordem. A URL tem de ser `https`; `http` só vale em endereço local. O modelo precisa aceitar `response_format` com `json_schema` em modo `strict`.
+   4. Confira no app: ligue em Ajustes › IA e escreva na caixa do Início uma frase que o parser não entende (por exemplo, "paguei trinta e dois no almoço ontem"). Nos logs da função, cada falha aparece com o provedor, o tipo e o status, sem o texto.
+
 ## 3. App na Vercel
 
 - Raiz do projeto: `apps/web`. Build: `pnpm build`. Saída: `dist`.
