@@ -76,10 +76,14 @@ function commandOf(text: string): string | null {
   return word.slice(1).split('@', 1)[0]?.toLowerCase() ?? ''
 }
 
+/** Sem prévia de link: o texto pode citar descrição de lançamento com endereço. */
+const NO_PREVIEW = { is_disabled: true } as const
+
 function send(s: Session, text: string, keyboard?: InlineKeyboard) {
   return s.api.call('sendMessage', {
     chat_id: s.chatId,
     text,
+    link_preview_options: NO_PREVIEW,
     ...(keyboard === undefined ? {} : { reply_markup: keyboard }),
   })
 }
@@ -89,6 +93,7 @@ function edit(s: Session, messageId: number, text: string, keyboard?: InlineKeyb
     chat_id: s.chatId,
     message_id: messageId,
     text,
+    link_preview_options: NO_PREVIEW,
     ...(keyboard === undefined ? {} : { reply_markup: keyboard }),
   })
 }
@@ -291,7 +296,11 @@ async function onMessage(deps: TelegramDeps, updateId: number, message: Telegram
         : result === 'chat_in_use'
           ? TEXTS.chatInUse
           : TEXTS.linkInvalid
-    await deps.api.call('sendMessage', { chat_id: chatId, text: reply })
+    await deps.api.call('sendMessage', {
+      chat_id: chatId,
+      text: reply,
+      link_preview_options: NO_PREVIEW,
+    })
     return
   }
 

@@ -77,7 +77,12 @@ interface DeliveryCount {
   sent: number
   quiet: number
   failed: number
+  /** Envio falhou e a devolução também: avisos fora do Telegram, só no app. */
+  stuck: number
 }
+
+/** Resultado de uma pessoa: quantos foram, falha devolvida à fila ou presa. */
+type SendResult = number | 'failed' | 'stuck'
 
 /** O texto do aviso usa os nomes reivindicados junto; o que sumiu ganha um nome neutro. */
 function digestOf(claimed: ClaimedAlerts): { ids: string[]; text: string } {
@@ -102,14 +107,15 @@ function digestOf(claimed: ClaimedAlerts): { ids: string[]; text: string } {
 /**
  * Manda o resumo dos avisos já reivindicados. Se qualquer coisa falhar depois
  * do claim (texto, envio), os avisos voltam para a fila: aviso marcado como
- * enviado sem ter saído se perderia. Devolve quantos foram, ou null se falhou.
+ * enviado sem ter saído se perderia. Se a devolução também falhar, os avisos
+ * ficam só no app ('stuck'), e o log conta quantas pessoas ficaram assim.
  */
 async function sendClaimed(
   store: MonitorStore,
   notifier: TelegramNotifier,
   target: DeliveryTarget,
   claimed: ClaimedAlerts,
-): Promise<number | null> {
+): Promise<SendResult> {
   let ids = claimed.alerts.map((alert) => alert.id)
   try {
     const digest = digestOf(claimed)
@@ -119,8 +125,12 @@ async function sendClaimed(
   } catch {
     // Segue para a devolução abaixo.
   }
-  await store.releaseTelegramAlerts(target.userId, ids)
-  return null
+  try {
+    await store.releaseTelegramAlerts(target.userId, ids)
+    return 'failed'
+  } catch {
+    return 'stuck'
+  }
 }
 
 async function deliver(
@@ -128,7 +138,7 @@ async function deliver(
   notifier: TelegramNotifier,
   clock: LocalClock,
 ): Promise<DeliveryCount> {
-  const count: DeliveryCount = { sent: 0, quiet: 0, failed: 0 }
+  const count: DeliveryCount = { sent: 0, quiet: 0, failed: 0, stuck: 0 }
   for (const target of await store.deliveryTargets()) {
     try {
       if (isQuietTime(clock.time, target.quietStart, target.quietEnd)) {
@@ -137,8 +147,11 @@ async function deliver(
       }
       const claimed = await store.claimTelegramAlerts(target.userId)
       const sent = await sendClaimed(store, notifier, target, claimed)
-      if (sent === null) count.failed += 1
-      else count.sent += sent
+      if (sent === 'failed') count.failed += 1
+      else if (sent === 'stuck') {
+        count.failed += 1
+        count.stuck += 1
+      } else count.sent += sent
     } catch {
       count.failed += 1
     }
@@ -185,7 +198,7 @@ export function createMonitorsHandler(deps: MonitorsDeps) {
         `monitors: ${String(users.length)} pessoas, ${String(created)} avisos novos, ${String(failed)} falhas`,
       )
 
-      let delivery: DeliveryCount = { sent: 0, quiet: 0, failed: 0 }
+      let delivery: DeliveryCount = { sent: 0, quiet: 0, failed: 0, stuck: 0 }
       if (deps.notifier === null) {
         deps.log('monitors: TELEGRAM_BOT_TOKEN ausente, entrega pelo Telegram pulada')
       } else {
@@ -197,6 +210,11 @@ export function createMonitorsHandler(deps: MonitorsDeps) {
         deps.log(
           `monitors: telegram ${String(delivery.sent)} avisos enviados, ${String(delivery.quiet)} em silêncio, ${String(delivery.failed)} falhas`,
         )
+        if (delivery.stuck > 0) {
+          deps.log(
+            `monitors: telegram ${String(delivery.stuck)} pessoas com avisos presos (envio e devolução falharam), só no app`,
+          )
+        }
       }
       return jsonResponse(
         200,
