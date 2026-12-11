@@ -372,6 +372,9 @@ isOneToOne: false
               "existing_count": number,"inserted_count": number,"new_import_id": string
             }[]
                            },
+"keepalive":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
 "learn_category_rules":
 { Args: { "p_rules": Json }; Returns: undefined
                            },

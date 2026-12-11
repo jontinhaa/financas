@@ -116,6 +116,12 @@ export function PrivacyPolicyPage() {
             <li>Supabase: banco de dados, login e funções do servidor.</li>
             <li>Vercel: hospedagem do app no navegador (não recebe seus dados financeiros).</li>
             <li>
+              GitHub, se quem administra a instância ligar a cópia de segurança: uma vez por semana,
+              um servidor temporário do GitHub copia os dados do banco, confere a cópia e a
+              criptografa antes de guardar. O arquivo fica num repositório privado e só abre com uma
+              chave que não fica no GitHub.
+            </li>
+            <li>
               Telegram, se você ligar o bot: passam pelos servidores do Telegram os gastos que você
               mandar, as respostas do bot (saldos e resumo do mês, quando você pede) e os avisos dos
               vigias marcados com &quot;Também no Telegram&quot;. Esses avisos chegam sozinhos, fora
@@ -163,6 +169,10 @@ export function PrivacyPolicyPage() {
             <li>
               Conexão sempre criptografada (HTTPS) e saída automática após 30 minutos sem uso.
             </li>
+            <li>
+              Cópia de segurança semanal, quando quem administra a instância liga, criptografada
+              antes de ser guardada, para os dados voltarem se algo der errado no banco.
+            </li>
           </ul>
         </section>
 
@@ -173,10 +183,10 @@ export function PrivacyPolicyPage() {
             dispensar um aviso, o conteúdo dele é apagado na hora, e só fica uma marca para ele não
             voltar, que sai junto nos 180 dias. Ao excluir a conta, a conta e todos os dados do app
             são apagados na hora. Os registros técnicos do login ficam com o serviço de login até
-            expirarem, e as cópias de segurança criptografadas, quando existirem, guardam dados por
-            até 30 dias, até serem substituídas. As mensagens que o bot mandou (saldos, resumo,
-            gastos, avisos) ficam no seu histórico do Telegram mesmo depois de desvincular ou
-            excluir a conta: para apagá-las, apague a conversa no Telegram.
+            expirarem. Cada cópia de segurança criptografada se apaga sozinha em 30 dias: um dado
+            excluído some de todas as cópias em até 30 dias. As mensagens que o bot mandou (saldos,
+            resumo, gastos, avisos) ficam no seu histórico do Telegram mesmo depois de desvincular
+            ou excluir a conta: para apagá-las, apague a conversa no Telegram.
           </p>
         </section>
 

@@ -159,8 +159,13 @@ pnpm test:integration      # fluxo real contra o Supabase local
 3. **Guarde os 10 códigos de recuperação** fora do celular. Perder o celular e os códigos trava a conta; a única saída é remover o fator pelo painel (Authentication → Users).
 4. Depois do seu cadastro, se ninguém mais vai entrar, mude para `closed`.
 
+## 5. Backup e ping
+
+Os workflows `backup.yml` (dump semanal criptografado, conferido por uma restauração no próprio runner) e `ping.yml` (impede a pausa do plano Free) vêm no repositório, mas só rodam num repositório **privado** com a variável `PRODUCTION_OPS=true`. Num repositório público, os logs e os artifacts do Actions ficam abertos. O passo a passo, com a chave `age` e a restauração, está em `docs/backup-e-restauracao.md`; o motivo, no ADR 0020.
+
 ## Limites do plano Free
 
 - O SMTP padrão do Supabase só envia para membros do time do projeto e tem limite baixo por hora. Para mais de uma pessoa, configure SMTP próprio.
 - Limite de sessão e de inatividade no servidor são do Pro. O app desloga no cliente após 30 minutos parado.
-- Projetos Free pausam depois de uma semana sem uso; o ping semanal entra na fatia 9.
+- Projetos Free pausam depois de uma semana sem uso. O `ping.yml` (seção 5) chama o banco duas vezes por semana; se ele falhar, o GitHub avisa por e-mail. Para reativar um projeto pausado, use o painel do Supabase.
+- O plano Free não tem backup diário. O `backup.yml` (seção 5) cobre isso uma vez por semana.

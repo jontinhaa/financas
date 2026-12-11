@@ -412,7 +412,7 @@ Conta cartão exige dia de fechamento e de vencimento (diferentes); as outras n�
 | **T**ampering | Lançamento apontando para a conta de outra pessoa | FK composta `(account_id, user_id)` |
 | **R**epudiation | "Não fui eu que troquei o 2FA" | `security_events` só de inclusão + e-mails de aviso do Auth |
 | **I**nformation disclosure | Descobrir se um e-mail tem conta ou está convidado | Respostas iguais no login, cadastro e "esqueci a senha"; recusa do hook mostra a mesma tela do sucesso |
-| **I**nformation disclosure | Listar tabelas pela API anônima | Sem grant para `anon`; o OpenAPI sai vazio (teste de integração) |
+| **I**nformation disclosure | Listar tabelas pela API anônima | Sem grant para `anon`; o OpenAPI só mostra o `keepalive`, que não lê dados (ADR 0020; teste de integração) |
 | **I**nformation disclosure | Ler código de recuperação ou código do Telegram | Só hash, sem grant na coluna ou na tabela |
 | **D**enial of service | Força bruta no código de recuperação | Rate limit 5/hora no banco + limites do Auth (risco aceito: quem tem a senha atrasa a recuperação do dono em até 1 h, ADR 0011) |
 | **S**poofing | Senha vazada + troca de IP para testar TOTP | Limites do Auth por IP; sem trava por conta no plano Free (risco aceito, ADR 0011) |

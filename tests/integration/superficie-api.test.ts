@@ -7,10 +7,18 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { env, newClient, PASSWORD, sql, uniqueEmail } from './support.ts'
 
 describe('superfície da API para anônimos', () => {
-  it('a raiz do PostgREST não lista tabelas nem funções', async () => {
+  it('a raiz do PostgREST não lista tabelas nem funções, fora o keepalive', async () => {
     const res = await fetch(`${env.url}/rest/v1/`, { headers: { apikey: env.publishableKey } })
     const spec = (await res.json()) as { paths?: Record<string, unknown> }
-    expect(Object.keys(spec.paths ?? {})).toEqual(['/'])
+    // O ping anti-pausa é a única função do anônimo (ADR 0020).
+    expect(Object.keys(spec.paths ?? {}).sort()).toEqual(['/', '/rpc/keepalive'])
+  })
+
+  it('o keepalive responde true para o anônimo', async () => {
+    const client = newClient()
+    const ok = await client.rpc('keepalive')
+    expect(ok.error).toBeNull()
+    expect(ok.data).toBe(true)
   })
 
   it('anon não lê tabela nem chama RPC', async () => {

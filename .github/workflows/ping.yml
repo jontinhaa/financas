@@ -1,0 +1,36 @@
+# Ping anti-pausa (ADR 0001 e 0020). O plano Free pausa o projeto depois de
+# 7 dias sem uso; duas chamadas por semana dão folga se uma falhar.
+#
+# Só roda na instância pessoal (variável PRODUCTION_OPS=true). Variáveis do
+# repositório (não são segredo): SUPABASE_URL e SUPABASE_PUBLISHABLE_KEY.
+# Se falhar, o GitHub manda e-mail: o projeto pode ter pausado.
+name: Ping anti-pausa
+
+on:
+  schedule:
+    - cron: '0 12 * * 1,4' # segunda e quinta, 09:00 em Belém
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    name: Chamar o keepalive
+    if: vars.PRODUCTION_OPS == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Chamar public.keepalive()
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          resposta="$(curl -sS --fail-with-body --retry 3 --retry-all-errors --max-time 20 \
+            -X POST "$SUPABASE_URL/rest/v1/rpc/keepalive" \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            -H 'Content-Type: application/json' -d '{}')"
+          if [ "$resposta" != "true" ]; then
+            echo "::error::O keepalive não respondeu true. O projeto pode estar pausado."
+            exit 1
+          fi
+          echo "Supabase acordado."

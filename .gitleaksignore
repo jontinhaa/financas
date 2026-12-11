@@ -1,0 +1,6 @@
+# Falsos positivos conferidos à mão (nenhum é chave real).
+# .env.example: só o nome da variável, sem valor.
+78146298d6a1eb46b194c04e36329511dff40820:.env.example:generic-api-key:37
+# env.test.ts: chaves inventadas (0123456789abcdef) para testar a validação.
+6cf95d917ec15e0aca4cef50a62062bec101d698:apps/web/src/lib/env.test.ts:generic-api-key:11
+6cf95d917ec15e0aca4cef50a62062bec101d698:apps/web/src/lib/env.test.ts:generic-api-key:37
