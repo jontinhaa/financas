@@ -112,7 +112,9 @@ docs/                  produto.md + adr/
   - [x] 7a. Vínculo, lançamento por frase com botões, /saldo, /mes e /revisar (ADR 0018)
   - [x] 7b. Avisos dos vigias pelo Telegram: horário de silêncio, resumo agrupado e canal por vigia
 - [x] 8. IA: reserva do parser, perguntas estruturadas no app e no bot (ADR 0009), roteador de provedores Groq → Bedrock com opt-in por pessoa, teste de payload mínimo (ADR 0019)
-- [ ] 9. Produção: instância pessoal, backup criptografado semanal, ping anti-pausa, README de portfólio
+- [ ] 9. Produção: instância pessoal, backup criptografado semanal, ping anti-pausa, README de portfólio (ADR 0020)
+  - [x] 9a. Código: backup conferido, ping, lembrete trimestral, política nova, README, licença
+  - [ ] 9b. Montagem: repositórios público e privado, Supabase, Vercel, segredos e primeira rodada do backup
 
 ## Design system
 

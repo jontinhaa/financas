@@ -16,8 +16,12 @@ supabase/.branches/
 
 # backups e exportações com dados reais
 backups/
+restauracao/
+financas-restauracao/
 *.dump
 *.age
+# chave privada do age (docs/backup-e-restauracao.md): nunca no repositório
+*.key
 *.ofx
 *.OFX
 *.qfx

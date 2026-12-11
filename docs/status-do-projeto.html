@@ -356,15 +356,15 @@
           Falta colocar no ar
         </h1>
         <p class="lede">
-          Situação em 10 de dezembro de 2026, com a fatia 8 pronta e commitada (IA como reserva do
-          parser e perguntas no app e no bot). Tudo o que está pronto tem teste. O que falta é a
-          produção.
+          Situação em 11 de dezembro de 2026: a parte de código da fatia 9 está pronta (backup
+          conferido, ping, política nova e README). Tudo o que está pronto tem teste. Falta montar a
+          produção: repositórios, Supabase, Vercel e segredos.
         </p>
         <div class="figs">
           <div class="key"><b>8 de 9</b><span>fatias prontas</span></div>
           <div><b>16 de 17</b><span>itens do MVP prontos (+1 pela metade)</span></div>
-          <div><b>1156</b><span>testes automáticos passando</span></div>
-          <div><b>19</b><span>decisões registradas em ADR</span></div>
+          <div><b>1163</b><span>testes automáticos passando</span></div>
+          <div><b>20</b><span>decisões registradas em ADR</span></div>
         </div>
 
         <figure>
@@ -837,7 +837,8 @@
                 Início depois de lançar.
               </li>
               <li>
-                Fatia 9: conferir se o backup guarda no máximo 30 dias, como a política promete.
+                Backup pronto no código (ADR 0020): artifact de 30 dias, como a política promete, e
+                restauração conferida no runner toda semana. Só roda depois da montagem.
               </li>
             </ul>
           </div>
@@ -850,7 +851,7 @@
               </li>
               <li>Descobrir se a fatura do Inter sai em OFX/CSV ou só em PDF.</li>
               <li>
-                Dar o OK para o <code>.gitleaksignore</code> dos dois falsos positivos antes do
+                Dar o OK para o <code>.gitleaksignore</code> dos três falsos positivos antes do
                 primeiro push.
               </li>
               <li>Dizer se o celular é iPhone ou Android (muda como os alertas chegam).</li>
@@ -864,17 +865,18 @@
         <div class="nextbox">
           <h3>Próximos passos, na ordem</h3>
           <ol>
-            <li>Testar a IA com a chave real da Groq, quando você criar.</li>
             <li>
-              Planejar a fatia 9 (instância pessoal, backup criptografado, ping anti-pausa, README
-              de portfólio e nova versão da política) e esperar sua aprovação antes de codar.
+              Montar a produção (fatia 9b): repositórios público e privado, Supabase em São Paulo,
+              Vercel, segredos e a primeira rodada do backup e do ping.
             </li>
+            <li>Tirar as capturas do README com os dados fictícios.</li>
+            <li>Testar a IA com a chave real da Groq, quando você criar.</li>
           </ol>
         </div>
         <p class="foot">
           Fontes: <code>AGENTS.md</code> (status das fatias), <code>docs/produto.md</code>,
           <code>docs/arquitetura.md</code>, <code>git log</code> e o resultado das verificações de
-          10/12/2026 (672 Vitest, 83 Deno, 350 pgTAP, 51 integração).
+          11/12/2026 (672 Vitest, 83 Deno, 356 pgTAP, 52 integração).
         </p>
       </div>
     </section>
@@ -941,7 +943,7 @@
           {
             n: 9,
             t: 'Produção',
-            d: 'Instância pessoal, backup criptografado semanal, ping anti-pausa, README de portfólio',
+            d: 'Código pronto (backup conferido, ping, README); falta montar a produção',
             s: 'now',
             c: 'próxima',
           },
@@ -960,7 +962,7 @@
             'Dados protegidos + backup sob seu controle',
             '2 e 9',
             'half',
-            'RLS e 2FA prontos; backup na fatia 9',
+            'RLS e 2FA prontos; backup pronto no código, roda depois da montagem',
           ],
           ['Sincronização PC ↔ celular', '3', 'ok', ''],
           [

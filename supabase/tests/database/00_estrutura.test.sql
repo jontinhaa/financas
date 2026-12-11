@@ -57,9 +57,11 @@ select is(
   (select array_agg(p.oid::regprocedure::text) from pg_proc p
     join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private')
-      and has_function_privilege('anon', p.oid, 'execute')),
+      and has_function_privilege('anon', p.oid, 'execute')
+      -- Única exceção: o ping anti-pausa, que não lê dados (ADR 0020).
+      and p.oid <> 'public.keepalive()'::regprocedure),
   null,
-  'anon não executa nenhuma função de public nem de private'
+  'anon não executa nenhuma função de public nem de private (fora o keepalive)'
 );
 
 select is(

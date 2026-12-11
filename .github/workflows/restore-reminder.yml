@@ -1,0 +1,27 @@
+# Lembrete do teste trimestral de restauração (ADR 0006 e 0020). O backup
+# semanal já confere a carga, mas só você tem a chave privada: este teste prova
+# que ela ainda abre o arquivo. Só roda na instância pessoal.
+name: Lembrete de restauração
+
+on:
+  schedule:
+    - cron: '0 12 1 1,4,7,10 *' # dia 1 de janeiro, abril, julho e outubro
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+jobs:
+  lembrete:
+    name: Abrir a issue do teste
+    if: vars.PRODUCTION_OPS == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Abrir a issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "Teste trimestral de restauração do backup ($(date -u +%Y-%m))" \
+            --body "Hora de provar que a chave privada abre o backup. Siga a seção \"Teste trimestral\" de docs/backup-e-restauracao.md e feche esta issue quando a contagem bater."

@@ -1,0 +1,74 @@
+# Backup semanal criptografado da produção (ADR 0006 e 0020).
+#
+# Só roda na instância pessoal: o repositório PRIVADO com a variável
+# PRODUCTION_OPS=true. No repositório público de portfólio, fica parado.
+# Segredos (no repositório privado): SUPABASE_DB_URL (session pooler) e
+# AGE_RECIPIENT (chave pública age; a privada nunca entra no GitHub).
+name: Backup semanal
+
+on:
+  schedule:
+    - cron: '0 6 * * 0' # domingo, 03:00 em Belém
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Dump, conferência e criptografia
+    if: vars.PRODUCTION_OPS == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Segunda trava: artifact de repositório público pode ser baixado por
+      # qualquer pessoa logada no GitHub. Mesmo criptografado, não sai daqui.
+      - name: Conferir que o repositório é privado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" != "true" ]; then
+            echo "::error::O backup só roda em repositório privado."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Instalar dependências
+        run: pnpm install --frozen-lockfile
+
+      - name: Instalar o age
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq age
+
+      # Banco descartável onde o dump é carregado e conferido antes de
+      # criptografar: backup que não restaura não é backup.
+      - name: Subir o Supabase local
+        run: pnpm supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor,edge-runtime,mailpit
+
+      - name: Dump, conferência e criptografia
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          AGE_RECIPIENT: ${{ secrets.AGE_RECIPIENT }}
+        run: scripts/backup/run.sh "$RUNNER_TEMP/backup"
+
+      # 30 dias, como promete a política de privacidade.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backup-${{ github.run_number }}
+          path: ${{ runner.temp }}/backup/*.sql.age
+          retention-days: 30
+          if-no-files-found: error
+          compression-level: 0 # já criptografado: não comprime

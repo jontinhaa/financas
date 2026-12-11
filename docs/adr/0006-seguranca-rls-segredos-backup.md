@@ -15,3 +15,6 @@ O risco real é erro bobo: tabela sem RLS, chave no repositório público, bot a
 
 ## Consequências
 - Restauração de teste do backup a cada 3 meses.
+
+## Atualização (2026-12-11, fatia 9)
+O backup foi detalhado no ADR 0020: roda no repositório privado da instância pessoal, é conferido toda semana por uma restauração no próprio runner e fica 30 dias como artifact. O teste trimestral passa a provar que a chave privada abre o arquivo.
