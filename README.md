@@ -14,6 +14,12 @@ App de finanças pessoais que roda no PC e no celular (PWA). Você importa o ext
 - **Vigias automáticos**: cobrança repetida, gasto fora do padrão, teto do orçamento, tendência da quinzena e fechamento do mês, com horário de silêncio e aviso pelo Telegram.
 - **Perguntas em linguagem natural** ("quanto gastei com mercado esse mês?"). A IA só traduz a pergunta, e quem calcula é o app: ela nunca vê um valor do banco.
 
+| Painel do mês | Fatura do cartão | Avisos dos vigias |
+| --- | --- | --- |
+| <img src="docs/img/painel.png" width="260" alt="Painel do mês com gasto, receita, previsão de saldo e gráfico do ritmo de gastos"> | <img src="docs/img/fatura.png" width="260" alt="Fatura do cartão com total, valor pago, falta pagar e limite disponível"> | <img src="docs/img/avisos.png" width="260" alt="Avisos dos vigias Coruja e Pirarucu sobre cobrança repetida e fechamento do mês"> |
+
+<sub>Capturas no celular, com os dados fictícios do `seed.sql`.</sub>
+
 ## Segurança
 
 O app guarda a vida financeira de uma pessoa, então o login e o isolamento são o centro do projeto, e não um detalhe.
