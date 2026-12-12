@@ -515,7 +515,9 @@
     // The Deno major version to use.
     "deno_version": 2,
 
-    // Só valores locais e não secretos. Em produção: supabase secrets set ALLOWED_ORIGINS=...
+    // Só valores locais e não secretos. ATENÇÃO: `supabase secrets set` rodado nesta pasta
+    // manda este bloco inteiro para a produção. Lá, use sempre --workdir numa pasta vazia
+    // e --remote=<ref> (docs/instancia-propria.md, seção 2, item 5).
     // MONITORS_SECRET local é o mesmo do seed.sql (Vault); o de produção é outro
     // (docs/instancia-propria.md). O bot local não fala com o Telegram de verdade:
     // o token é falso e a API aponta para uma porta que não responde.

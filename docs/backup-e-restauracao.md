@@ -77,7 +77,7 @@ Precisa do Docker ligado, do age e da chave privada. Trabalhe numa pasta **fora 
 4. Para restaurar num projeto novo na nuvem, carregue o mesmo `data.sql` com `psql "<string do session pooler do projeto novo>" -v ON_ERROR_STOP=1 -f ~/financas-restauracao/data.sql`, num banco recém-criado com as migrations e sem o `seed.sql`. O próprio arquivo já desliga os gatilhos durante a carga (`session_replication_role = replica`).
 5. Depois de restaurar na nuvem:
    - Crie de novo os segredos do Vault (`monitors_url` e `monitors_secret`; veja `instancia-propria.md`, seção 2, item 5). Eles não vão no backup, porque são cifrados com uma chave de cada projeto.
-   - Rode de novo os `supabase secrets set` das Edge Functions e o `setWebhook` do bot.
+   - Rode de novo os `supabase secrets set` das Edge Functions (com `--workdir` numa pasta vazia e `--remote`, como em `instancia-propria.md`, para não levar os segredos de desenvolvimento do `config.jsonc`) e o `setWebhook` do bot.
    - **Refaça as exclusões** pedidas depois da data do backup: uma conta excluída ou um dado corrigido nesse intervalo volta com o backup. A LGPD pede que o pedido da pessoa continue valendo.
    - Confira em Ajustes que a sua conta, o 2FA e os lançamentos estão lá.
 6. **Apague a pasta inteira** (`rm -rf ~/financas-restauracao`): o `data.sql` tem os seus dados em texto puro, e os `.age` baixados são cópias que o GitHub não apaga em 30 dias.
