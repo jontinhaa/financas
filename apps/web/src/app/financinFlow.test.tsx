@@ -122,7 +122,7 @@ describe('Financin', () => {
     await say(chat, user, 'oi')
     expect(await chat.findByText(/Me pergunte sobre o seu mês/)).toBeInTheDocument()
     await say(chat, user, 'o que você faz?')
-    expect(await chat.findByText(/onde mais gastou no mês/)).toBeInTheDocument()
+    expect(await chat.findByText(/onde mais gastou e quais foram/)).toBeInTheDocument()
     expect(ledger.aiCalls).toHaveLength(0)
   })
 
@@ -142,5 +142,169 @@ describe('Financin', () => {
     renderSignedIn(PATHS.newTransaction, ledger)
     await screen.findByRole('heading', { level: 1 }, LOAD)
     expect(screen.queryByRole('button', { name: 'Conversar com o Financin' })).toBeNull()
+  })
+})
+
+/**
+ * As três perguntas que falharam no teste real (ADR 0023), com nomes
+ * inventados: assunto pela descrição, pergunta de volta com botões e
+ * resposta curta, e previsão do mês. Tudo no aparelho, sem IA.
+ */
+/** Os botões da última resposta que tem botões. */
+function lastOptions(chat: Awaited<ReturnType<typeof openChat>>) {
+  const lists = chat.getAllByRole('list', { name: 'Opções' })
+  const last = lists.at(-1)
+  if (last === undefined) throw new Error('nenhuma lista de opções')
+  return last
+}
+
+describe('Financin que conversa (ADR 0023)', () => {
+  function withNamorada() {
+    const base = withData()
+    const lazer = { id: 'lazer', name: 'Lazer', kind: 'expense' as const, parentId: null }
+    base.ledger.categories.push(
+      { ...lazer, archivedAt: null },
+      { id: 'namorada', name: 'Namorada', kind: 'expense', parentId: 'lazer', archivedAt: null },
+    )
+    base.ledger.addTransaction({
+      accountId: base.inter.id,
+      categoryId: 'namorada',
+      amountCents: -800,
+      occurredOn: toLocalDate(new Date()),
+      description: 'Pix enviado Bia Souza Lima',
+    })
+    return base
+  }
+
+  it('acha a pessoa pela descrição do Pix e diz onde caiu', async () => {
+    const { ledger } = withNamorada()
+    const { user } = renderSignedIn(PATHS.home, ledger)
+    const chat = await openChat(user)
+    await say(chat, user, 'Quanto eu gastei com a bia souza?')
+    expect(
+      await chat.findByText(
+        /foram R\$ 8,00 com bia souza \(1 lançamento\)\. A maior parte em Lazer › Namorada\./,
+        {},
+        LOAD,
+      ),
+    ).toBeInTheDocument()
+    expect(ledger.aiCalls).toHaveLength(0)
+  })
+
+  it('não achou: pergunta de volta, e a resposta curta é entendida', async () => {
+    const { ledger } = withNamorada()
+    const { user } = renderSignedIn(PATHS.home, ledger)
+    const chat = await openChat(user)
+    await say(chat, user, 'quanto gastei com academia?')
+    expect(await chat.findByText(/Não achei "academia"/, {}, LOAD)).toBeInTheDocument()
+    expect(within(lastOptions(chat)).getByRole('button', { name: 'Lazer' })).toBeInTheDocument()
+
+    await say(chat, user, 'A minha namorada')
+    expect(
+      await chat.findByText(/foram R\$ 8,00 com Lazer › Namorada/, {}, LOAD),
+    ).toBeInTheDocument()
+    expect(chat.queryByText(/Não achei o valor/)).toBeNull()
+    expect(ledger.aiCalls).toHaveLength(0)
+  })
+
+  it('o botão da opção responde direto e some depois do toque', async () => {
+    const { ledger } = withNamorada()
+    const { user } = renderSignedIn(PATHS.home, ledger)
+    const chat = await openChat(user)
+    await say(chat, user, 'quanto gastei com academia?')
+    await chat.findByText(/Não achei "academia"/, {}, LOAD)
+    await user.click(within(lastOptions(chat)).getByRole('button', { name: 'Lazer' }))
+    expect(await chat.findByText(/foram R\$ 8,00 com Lazer/, {}, LOAD)).toBeInTheDocument()
+    expect(chat.queryByRole('button', { name: 'Lazer' })).toBeNull()
+    // A resposta já traz as próximas perguntas.
+    expect(
+      within(lastOptions(chat)).getByRole('button', { name: 'Ver os lançamentos' }),
+    ).toBeInTheDocument()
+    expect(ledger.aiCalls).toHaveLength(0)
+  })
+
+  it('previsão do mês sai do mesmo cálculo do painel', async () => {
+    const { ledger } = withNamorada()
+    const { user } = renderSignedIn(PATHS.home, ledger)
+    const chat = await openChat(user)
+    await say(chat, user, 'Qual a previsão de gastos para esse mes?')
+    expect(
+      await chat.findByText(/Pela previsão, você fecha .* com R\$ .* nas contas/, {}, LOAD),
+    ).toBeInTheDocument()
+    expect(ledger.aiCalls).toHaveLength(0)
+  })
+})
+
+describe('Financin puxa assunto (ADR 0023)', () => {
+  it('ao abrir, mostra o destaque do mês com botões; sem gasto, só a apresentação', async () => {
+    const { ledger, inter, category } = withData()
+    ledger.addTransaction({
+      accountId: inter.id,
+      categoryId: category('Mercado'),
+      amountCents: -12050,
+      occurredOn: toLocalDate(new Date()),
+      description: 'Feira',
+    })
+    const { user } = renderSignedIn(PATHS.home, ledger)
+    const chat = await openChat(user)
+    expect(
+      await chat.findByText(/A maior parte em Mercado: R\$ 120,50/, {}, LOAD),
+    ).toBeInTheDocument()
+    await user.click(within(lastOptions(chat)).getByRole('button', { name: 'Ver Mercado' }))
+    expect(await chat.findByText(/Feira · R\$ 120,50/, {}, LOAD)).toBeInTheDocument()
+    expect(ledger.aiCalls).toHaveLength(0)
+  })
+})
+
+describe('Financin e a IA (regra 5, ADR 0023)', () => {
+  it('pergunta entendida só em parte vai à IA só com a frase, sem nada do banco', async () => {
+    const { ledger, inter } = withData()
+    ledger.categories.push({
+      id: 'namorada',
+      name: 'Namorada',
+      kind: 'expense',
+      parentId: null,
+      archivedAt: null,
+    })
+    ledger.tags.push({ id: 'viagem', name: 'Viagem' })
+    ledger.addTransaction({
+      accountId: inter.id,
+      categoryId: 'namorada',
+      amountCents: -800,
+      occurredOn: toLocalDate(new Date()),
+      description: 'Pix enviado Bia Souza Lima',
+    })
+    ledger.aiConsents.push({ granted: true, policyVersion: 'teste' })
+    ledger.aiReplies.push({
+      ok: true,
+      value: {
+        task: 'question',
+        result: {
+          intent: 'spent_category',
+          period: 'this_month',
+          month: null,
+          categoryHint: 'bia souza',
+        },
+      },
+    })
+    const { user } = renderSignedIn(PATHS.home, ledger)
+    const chat = await openChat(user)
+    const typed = 'quanto gastei com a bia souza semana passada?'
+    await say(chat, user, typed)
+    expect(await chat.findByText(/foram R\$ 8,00 com bia souza/, {}, LOAD)).toBeInTheDocument()
+    expect(ledger.aiCalls).toEqual([{ task: 'question', text: typed }])
+    for (const leak of ['Namorada', 'Viagem', 'Pix enviado', 'Inter', '800', '8,00']) {
+      expect(ledger.aiCalls[0]?.text).not.toContain(leak)
+    }
+  })
+
+  it('frase sem valor que ninguém entende ganha as duas dicas', async () => {
+    const { ledger } = withData()
+    const { user } = renderSignedIn(PATHS.home, ledger)
+    const chat = await openChat(user)
+    await say(chat, user, 'almoço inter')
+    expect(
+      await chat.findByText(/Se for um gasto, falta o valor: almoço 32 inter/, {}, LOAD),
+    ).toBeInTheDocument()
   })
 })

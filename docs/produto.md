@@ -37,6 +37,7 @@ Documentos de origem (Claude Docs):
 - Vigias automáticos com personagens: diário (cobrança duplicada, gasto fora do padrão, teto do orçamento), quinzenal (tendências) e mensal (fechamento e previsão), com horário de silêncio
 - Perguntas em linguagem natural no app e no bot ("quanto gastei com mercado esse mês?"); a IA só traduz a pergunta e nunca vê valores
 - Financin: botão flutuante que abre um chat com as perguntas e os lançamentos do app, com continuações ("e no mês passado?") e "onde mais gastei" (ADR 0021)
+- Financin que conversa: acha o assunto por categoria, tag, conta ou nome na descrição ("quanto gastei com a Bia?"), pergunta de volta com botões quando não tem certeza, responde previsão, "quanto ainda posso gastar", lista e maiores gastos, e abre com um destaque do mês (ADR 0023)
 - Confirmar, editar ou desfazer lançamento por botões no Telegram; fila de revisão também pelo bot
 
 ## v2

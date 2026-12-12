@@ -9,6 +9,14 @@ import type { LedgerErrorCode } from '../../ledger/domain/errors.ts'
 export const ENTRY_EXAMPLE = 'almoço 32 inter'
 export const QUESTION_EXAMPLE = 'quanto gastei com mercado esse mês?'
 
+/** A nota de baixo da resposta: quem entendeu a pergunta (ADR 0019 e 0023). */
+export function answerNote(how: { byAi: boolean; partial: boolean }): string | null {
+  if (how.byAi) return 'Entendi a pergunta com a ajuda da IA.'
+  if (how.partial)
+    return `Respondi a parte que entendi. Se era outra coisa, tente assim: ${QUESTION_EXAMPLE}`
+  return null
+}
+
 function list(names: readonly string[]): string {
   if (names.length <= 1) return names.join('')
   return `${names.slice(0, -1).join(', ')} e ${names.at(-1) ?? ''}`
@@ -55,6 +63,17 @@ export function aiNote(error: LedgerErrorCode): string | null {
     default:
       return null
   }
+}
+
+/**
+ * Frase sem valor e sem cara de pergunta ("almoço inter") que ninguém
+ * entendeu: pode ser um gasto sem o valor ou uma pergunta (ADR 0023).
+ */
+export function bareTextFailureMessage(error: LedgerErrorCode | 'not_understood'): string {
+  const base = `Essa eu não entendi. Se for um gasto, falta o valor: ${ENTRY_EXAMPLE}. Se for pergunta, tente: ${QUESTION_EXAMPLE}`
+  if (error === 'not_understood' || error === 'ai_unavailable') return base
+  const note = aiNote(error)
+  return note === null ? base : `${base} ${note}`
 }
 
 export function questionFailureMessage(error: LedgerErrorCode | 'not_understood'): string {

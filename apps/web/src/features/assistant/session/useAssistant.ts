@@ -9,16 +9,20 @@ import {
   answerQuestion,
   classifyText,
   entryPartsFromAi,
+  looksLikeQuestion,
+  monthOf,
   parseEntryPhrase,
   parseFollowUp,
-  parseQuestion,
+  parseQuestionDetailed,
   questionFromAi,
   questionRange,
   renderAnswer,
   resolveEntryParts,
   toLocalDate,
   type AiInterpretation,
+  type Answer,
   type LocalDate,
+  type MonthForecast,
   type ParsedEntry,
   type PhraseContext,
   type PhraseFailure,
@@ -27,16 +31,33 @@ import {
 import { useCallback } from 'react'
 
 import { formatBRL } from '../../../lib/format.ts'
+import { loadDashboard } from '../../dashboard/session/loadDashboard.ts'
 import type { LedgerGateway } from '../../ledger/data/ledgerGateway.ts'
 import type { LedgerErrorCode, LedgerResult } from '../../ledger/domain/errors.ts'
 import type { Account, Category } from '../../ledger/domain/types.ts'
 import { useLedgerData, useLedgerGateway } from '../../ledger/session/useLedger.ts'
-import { aiNote, phraseFailureMessage, questionFailureMessage } from '../domain/texts.ts'
+import {
+  aiNote,
+  bareTextFailureMessage,
+  phraseFailureMessage,
+  questionFailureMessage,
+} from '../domain/texts.ts'
 
 export type AskOutcome =
   | { kind: 'entry'; entry: ParsedEntry; byAi: boolean }
-  /** `question` é o que foi respondido: o chat guarda para entender "e no mês passado?". */
-  | { kind: 'answer'; text: string; byAi: boolean; question: Question }
+  /**
+   * `question` é o que foi respondido: o chat guarda para entender "e no mês
+   * passado?". `answer` diz se é pergunta de volta (com opções). `partial` =
+   * o parser entendeu só parte e a IA não pôde ajudar (ADR 0023).
+   */
+  | {
+      kind: 'answer'
+      text: string
+      byAi: boolean
+      partial: boolean
+      question: Question
+      answer: Answer
+    }
   | { kind: 'failure'; message: string }
 
 /** Falhas em que a IA pode ajudar: o parser não achou o valor ou o que foi. */
@@ -107,6 +128,9 @@ async function askEntry(
   return { kind: 'entry', entry: resolved.entry, byAi: true }
 }
 
+/** Respondida no aparelho, sem IA. */
+const LOCAL = { byAi: false, partial: false }
+
 async function askQuestion(
   gateway: LedgerGateway,
   text: string,
@@ -114,36 +138,76 @@ async function askQuestion(
   accounts: readonly Account[],
   categories: readonly Category[],
 ): Promise<AskOutcome> {
-  let question: Question | null = parseQuestion(text, today)
+  const parsed = parseQuestionDetailed(text, today)
+  let question: Question | null = parsed?.question ?? null
   let byAi = false
-  if (question === null) {
+  let partial = false
+  // Sem leitura local, ou com palavra que o parser não conhece: a IA tenta.
+  if (parsed === null || parsed.leftover.length > 0) {
     const ai = await interpret(gateway, 'question', text)
-    if (!ai.ok) return { kind: 'failure', message: questionFailureMessage(ai.error) }
-    question = ai.value.task === 'question' ? questionFromAi(ai.value.result, today) : null
-    if (question === null)
-      return { kind: 'failure', message: questionFailureMessage('not_understood') }
-    byAi = true
+    const fromAi =
+      ai.ok && ai.value.task === 'question' ? questionFromAi(ai.value.result, today) : null
+    if (fromAi !== null) {
+      question = fromAi
+      byAi = true
+    } else if (question === null) {
+      const error = ai.ok ? 'not_understood' : ai.error
+      return {
+        kind: 'failure',
+        message: looksLikeQuestion(text)
+          ? questionFailureMessage(error)
+          : bareTextFailureMessage(error),
+      }
+    } else {
+      partial = true
+    }
   }
-  return answerFor(gateway, question, byAi, today, accounts, categories)
+  if (question === null)
+    return { kind: 'failure', message: questionFailureMessage('not_understood') }
+  return answerFor(gateway, question, { byAi, partial }, today, accounts, categories)
+}
+
+/** Intenções que precisam do painel do mês calculado (previsão). */
+const NEEDS_DASHBOARD = new Set<Question['intent']>(['forecast', 'safe_to_spend'])
+
+/** A previsão do mês atual; null quando não se aplica. Falha de leitura volta como erro. */
+async function forecastFor(
+  gateway: LedgerGateway,
+  question: Question,
+  today: LocalDate,
+  accounts: readonly Account[],
+  categories: readonly Category[],
+): Promise<LedgerResult<MonthForecast | null>> {
+  if (!NEEDS_DASHBOARD.has(question.intent) || question.month !== monthOf(today))
+    return { ok: true, value: null }
+  const dashboard = await loadDashboard(gateway, {
+    month: question.month,
+    today,
+    accounts,
+    categories,
+  })
+  return dashboard.ok ? { ok: true, value: dashboard.value.forecast } : dashboard
 }
 
 /** Lê o que a resposta precisa (com a RLS da pessoa) e o core calcula. */
 async function answerFor(
   gateway: LedgerGateway,
   question: Question,
-  byAi: boolean,
+  how: { byAi: boolean; partial: boolean },
   today: LocalDate,
   accounts: readonly Account[],
   categories: readonly Category[],
 ): Promise<AskOutcome> {
   const range = questionRange(question)
-  const [transactions, budgets, reimbursements, amounts] = await Promise.all([
+  const [transactions, budgets, reimbursements, amounts, tags, forecast] = await Promise.all([
     gateway.listTransactionsBetween(range.first, range.nextFirst),
     gateway.listBudgets(),
     gateway.listReimbursements(),
     question.intent === 'balance'
       ? gateway.listAllAmounts()
       : Promise.resolve({ ok: true as const, value: [] }),
+    gateway.listTags(),
+    forecastFor(gateway, question, today, accounts, categories),
   ])
   const failed = (error: LedgerErrorCode): AskOutcome => ({
     kind: 'failure',
@@ -153,6 +217,7 @@ async function answerFor(
   if (!budgets.ok) return failed(budgets.error)
   if (!reimbursements.ok) return failed(reimbursements.error)
   if (!amounts.ok) return failed(amounts.error)
+  if (!forecast.ok) return failed(forecast.error)
   const answer = answerQuestion(question, {
     today,
     categories,
@@ -160,13 +225,17 @@ async function answerFor(
     budgets: budgets.value,
     reimbursements: reimbursements.value,
     balances: { accounts: accounts.filter((a) => a.archivedAt === null), rows: amounts.value },
+    // Sem tags (falha de leitura), a busca segue pelos outros nomes.
+    tags: tags.ok ? tags.value : [],
+    accounts: accounts.filter((a) => a.archivedAt === null),
+    forecast: forecast.value,
   })
   const reply = renderAnswer(answer, {
     today,
     money: formatBRL,
     categoryName: categoryLabel(categories),
   })
-  return { kind: 'answer', text: reply, byAi, question }
+  return { kind: 'answer', text: reply, ...how, question, answer }
 }
 
 /**
@@ -181,11 +250,25 @@ export function useAssistant() {
     (text: string, previous: Question | null = null): Promise<AskOutcome> => {
       const today = toLocalDate(new Date())
       const followUp = previous === null ? null : parseFollowUp(text, previous, today)
-      if (followUp !== null) return answerFor(gateway, followUp, false, today, accounts, categories)
+      if (followUp !== null) return answerFor(gateway, followUp, LOCAL, today, accounts, categories)
       return classifyText(text) === 'question'
         ? askQuestion(gateway, text, today, accounts, categories)
         : askEntry(gateway, text, today, accounts, categories)
     },
+    [gateway, accounts, categories],
+  )
+}
+
+/**
+ * Responde uma pergunta já pronta, sem parser nem IA: o toque num botão do
+ * Financin (opção da pergunta de volta ou próxima pergunta, ADR 0023).
+ */
+export function useAnswerQuestion() {
+  const gateway = useLedgerGateway()
+  const { accounts, categories } = useLedgerData()
+  return useCallback(
+    (question: Question): Promise<AskOutcome> =>
+      answerFor(gateway, question, LOCAL, toLocalDate(new Date()), accounts, categories),
     [gateway, accounts, categories],
   )
 }

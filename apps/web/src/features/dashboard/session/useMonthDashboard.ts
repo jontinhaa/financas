@@ -1,20 +1,12 @@
-import { toLocalDate, type BudgetRow, type LocalDate, type YearMonth } from '@financas/core'
+import { toLocalDate, type LocalDate, type YearMonth } from '@financas/core'
 import { useCallback, useMemo } from 'react'
 
 import { useLoad } from '../../../lib/useLoad.ts'
 import { isCardAccount } from '../../card/session/useCardEntries.ts'
-import { ok, type LedgerErrorCode, type LedgerResult } from '../../ledger/domain/errors.ts'
-import type { Reimbursement, Transaction } from '../../ledger/domain/types.ts'
+import type { LedgerErrorCode } from '../../ledger/domain/errors.ts'
 import { useBalances, useLedgerData, useLedgerGateway } from '../../ledger/session/useLedger.ts'
-import { buildDashboard, dashboardRange, type Dashboard } from '../domain/buildDashboard.ts'
-
-interface Loaded {
-  transactions: Transaction[]
-  firstActivity: LocalDate | null
-  budgets: BudgetRow[]
-  reimbursements: Reimbursement[]
-  cardTransactions: Transaction[]
-}
+import { buildDashboard, type Dashboard } from '../domain/buildDashboard.ts'
+import { loadDashboardData } from './loadDashboard.ts'
 
 export type DashboardState =
   | { status: 'loading' }
@@ -35,28 +27,10 @@ export function useMonthDashboard(month: YearMonth, version = 0): DashboardState
     .map((a) => a.id)
     .join(',')
 
-  const load = useCallback(async (): Promise<LedgerResult<Loaded>> => {
-    const first = await gateway.firstTransactionDate()
-    if (!first.ok) return first
-    const range = dashboardRange(month, first.value)
-    const [transactions, budgets, reimbursements, cardTransactions] = await Promise.all([
-      gateway.listTransactionsBetween(range.first, range.until),
-      gateway.listBudgets(),
-      gateway.listReimbursements(),
-      gateway.listAccountTransactions(cardIds === '' ? [] : cardIds.split(',')),
-    ])
-    if (!transactions.ok) return transactions
-    if (!budgets.ok) return budgets
-    if (!reimbursements.ok) return reimbursements
-    if (!cardTransactions.ok) return cardTransactions
-    return ok({
-      transactions: transactions.value,
-      firstActivity: first.value,
-      budgets: budgets.value,
-      reimbursements: reimbursements.value,
-      cardTransactions: cardTransactions.value,
-    })
-  }, [gateway, month, cardIds])
+  const load = useCallback(
+    () => loadDashboardData(gateway, month, cardIds === '' ? [] : cardIds.split(',')),
+    [gateway, month, cardIds],
+  )
 
   const { result } = useLoad(`dashboard:${month}:${cardIds}:${String(version)}`, load)
 

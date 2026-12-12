@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { classifyText } from './classifyText.ts'
-import { aiQuestionSchema, parseFollowUp, parseQuestion, questionFromAi } from './question.ts'
+import { classifyText, looksLikeQuestion } from './classifyText.ts'
+import {
+  aiQuestionSchema,
+  parseFollowUp,
+  parseQuestion,
+  parseQuestionDetailed,
+  questionFromAi,
+  replyToClarify,
+} from './question.ts'
 
 const today = '2026-12-10'
 
@@ -212,5 +219,136 @@ describe('parseFollowUp (ADR 0021)', () => {
     })
     const balance = { intent: 'balance', month: '2026-12', categoryHint: null } as const
     expect(parseFollowUp('e com mercado?', balance, today)).toBeNull()
+  })
+})
+
+describe('perguntas novas e sobra (ADR 0023)', () => {
+  it('as frases do teste real', () => {
+    expect(parseQuestionDetailed('Qual a previsão de gastos para esse mes?', today)).toEqual({
+      question: { intent: 'forecast', month: '2026-12', categoryHint: null },
+      leftover: [],
+    })
+    expect(parseQuestionDetailed('Quanto eu gastei com a bia souza?', today)).toEqual({
+      question: { intent: 'spent_category', month: '2026-12', categoryHint: 'bia souza' },
+      leftover: [],
+    })
+  })
+
+  it('previsão, quanto posso gastar, lista e maior gasto', () => {
+    expect(parseQuestion('quanto vai sobrar no fim do mês?', today)).toMatchObject({
+      intent: 'forecast',
+    })
+    expect(parseQuestion('quanto ainda posso gastar com delivery?', today)).toEqual({
+      intent: 'safe_to_spend',
+      month: '2026-12',
+      categoryHint: 'delivery',
+    })
+    expect(parseQuestion('o que gastei com a bia em novembro?', today)).toEqual({
+      intent: 'list_transactions',
+      month: '2026-11',
+      categoryHint: 'bia',
+    })
+    expect(parseQuestion('mostra os lançamentos de delivery', today)).toMatchObject({
+      intent: 'list_transactions',
+      categoryHint: 'delivery',
+    })
+    expect(parseQuestion('qual foi meu maior gasto esse mês?', today)).toMatchObject({
+      intent: 'biggest_expenses',
+      categoryHint: null,
+    })
+    expect(parseQuestion('compra mais cara de mercado', today)).toMatchObject({
+      intent: 'biggest_expenses',
+      categoryHint: 'mercado',
+    })
+    // O plural continua sendo "onde mais gastei".
+    expect(parseQuestion('quais foram meus maiores gastos?', today)).toMatchObject({
+      intent: 'top_categories',
+    })
+  })
+
+  it('palavra que o parser não conhece fica na sobra', () => {
+    expect(parseQuestionDetailed('quanto gastei de média por semana?', today)).toMatchObject({
+      leftover: ['semana'],
+    })
+    expect(parseQuestionDetailed('quanto gastei com mercado esse mês?', today)?.leftover).toEqual(
+      [],
+    )
+  })
+})
+
+describe('classifyText sem valor (ADR 0023)', () => {
+  it('frase sem número é conversa, não lançamento', () => {
+    expect(classifyText('A minha namorada')).toBe('question')
+    expect(classifyText('mercado')).toBe('question')
+    expect(classifyText('almoço trinta reais')).toBe('entry')
+    expect(classifyText('uber 18')).toBe('entry')
+  })
+})
+
+describe('replyToClarify (ADR 0023)', () => {
+  const pending = {
+    intent: 'spent_category' as const,
+    month: '2026-12',
+    categoryHint: 'bia',
+    subject: { kind: 'text' as const, text: 'bia' },
+  }
+
+  it('resposta curta vira a mesma pergunta com o assunto novo', () => {
+    expect(replyToClarify('A minha namorada', pending, today)).toEqual({
+      intent: 'spent_category',
+      month: '2026-12',
+      categoryHint: 'A minha namorada',
+    })
+  })
+
+  it('lançamento, pergunta nova ou frase longa seguem o caminho normal', () => {
+    expect(replyToClarify('almoço 32 inter', pending, today)).toBeNull()
+    expect(replyToClarify('quanto gastei com mercado?', pending, today)).toBeNull()
+    expect(replyToClarify('saldo', pending, today)).toBeNull()
+    expect(
+      replyToClarify('olha eu queria saber uma coisa diferente agora', pending, today),
+    ).toBeNull()
+  })
+})
+
+describe('ajustes do pente-fino (ADR 0023)', () => {
+  it('categoria com nome comum ("compras") é o assunto, não o fim dele', () => {
+    expect(parseQuestion('quanto gastei com compras?', today)).toEqual({
+      intent: 'spent_category',
+      month: '2026-12',
+      categoryHint: 'compras',
+    })
+  })
+
+  it('continuação do mesmo assunto mantém o que o botão já resolveu', () => {
+    const picked = {
+      intent: 'spent_category' as const,
+      month: '2026-12',
+      categoryHint: 'Lazer › Namorada',
+      subject: { kind: 'category' as const, id: 'namorada' },
+    }
+    expect(parseFollowUp('e no mês passado?', picked, today)).toEqual({
+      ...picked,
+      month: '2026-11',
+    })
+    expect(parseFollowUp('e com mercado?', picked, today)).toEqual({
+      intent: 'spent_category',
+      month: '2026-12',
+      categoryHint: 'mercado',
+    })
+  })
+
+  it('continuação funciona nas intenções novas', () => {
+    const list = { intent: 'list_transactions' as const, month: '2026-12', categoryHint: 'mercado' }
+    expect(parseFollowUp('e com uber?', list, today)).toMatchObject({
+      intent: 'list_transactions',
+      categoryHint: 'uber',
+    })
+  })
+
+  it('cara de pergunta: "?" ou palavra de pergunta, não só a falta de valor', () => {
+    expect(looksLikeQuestion('almoço inter')).toBe(false)
+    expect(looksLikeQuestion('quanto gastei')).toBe(true)
+    expect(looksLikeQuestion('mercado?')).toBe(true)
   })
 })
