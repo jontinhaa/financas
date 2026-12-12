@@ -30,3 +30,8 @@ Object.defineProperty(navigator, 'clipboard', {
   value: { writeText: () => Promise.resolve() },
   configurable: true,
 })
+
+// O jsdom não rola a tela: o chat do Financin pede para ir até a última mensagem.
+Element.prototype.scrollIntoView = function scrollIntoView(): void {
+  // nada a rolar no jsdom
+}

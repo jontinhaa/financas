@@ -271,3 +271,32 @@ describe('renderAnswer', () => {
     }
   })
 })
+
+describe('onde mais gastei (ADR 0021)', () => {
+  it('só categorias de cima, da maior para a menor, com o total do mês', () => {
+    expect(ask({ intent: 'top_categories', month: '2026-12', categoryHint: null })).toEqual({
+      kind: 'top_categories',
+      month: '2026-12',
+      items: [
+        { categoryId: 'mercado', spentCents: 18500 },
+        { categoryId: 'casa', spentCents: 9000 },
+        { categoryId: 'delivery', spentCents: 4000 },
+      ],
+      spentCents: 31500,
+    })
+  })
+
+  it('texto: três linhas com valor e fatia do total', () => {
+    const text = render(ask({ intent: 'top_categories', month: '2026-12', categoryHint: null }))
+    expect(text).toBe(
+      'Dezembro, onde mais foi dinheiro:\n1. Mercado: R$ 185,00 (58%)\n2. Casa: R$ 90,00 (28%)\n3. Delivery: R$ 40,00 (12%)\nO painel do mês mostra o resto.',
+    )
+  })
+
+  it('mês sem gasto: diz que não tem, com o número', () => {
+    const text = render(ask({ intent: 'top_categories', month: '2026-10', categoryHint: null }))
+    expect(text).toBe(
+      'Em outubro, nenhum gasto com categoria ainda: R$ 0,00. Quando lançar, eu conto onde foi.',
+    )
+  })
+})

@@ -19,6 +19,7 @@ export const QUESTION_INTENTS = [
   'balance',
   'budget_status',
   'compare_last_month',
+  'top_categories',
 ] as const
 export type QuestionIntent = (typeof QUESTION_INTENTS)[number]
 
@@ -122,8 +123,11 @@ const CONNECTORS = new Set(['com', 'em', 'no', 'na', 'nos', 'nas', 'de', 'do', '
 const SPEND_WORDS = ['gastei', 'gasto', 'gastos', 'gastou', 'paguei', 'gastamos', 'despesa']
 const INCOME_WORDS = ['recebi', 'ganhei', 'receita', 'receitas', 'entrou', 'entrada', 'renda']
 
-/** O mês citado: "mês passado", "em março", "março de 2026"; sem nada, o atual. */
-function monthFrom(words: readonly string[], today: LocalDate): YearMonth | null {
+/**
+ * O mês que a pessoa citou: "mês passado", "em março", "março de 2026".
+ * `undefined` = não citou mês; null = citou um mês que não existe.
+ */
+function mentionedMonth(words: readonly string[], today: LocalDate): YearMonth | null | undefined {
   const current = monthOf(today)
   const text = ` ${words.join(' ')} `
   if (/ (mes passado|ultimo mes) /.test(text)) return shiftMonth(current, -1)
@@ -140,7 +144,14 @@ function monthFrom(words: readonly string[], today: LocalDate): YearMonth | null
     const thisYear = `${current.slice(0, 4)}-${mm}`
     return thisYear <= current ? thisYear : shiftMonth(thisYear, -12)
   }
-  return current
+  if (/ (esse|este|neste|nesse) mes | mes atual /.test(text)) return current
+  return undefined
+}
+
+/** O mês citado; sem nada, o atual. null = mês que não existe. */
+function monthFrom(words: readonly string[], today: LocalDate): YearMonth | null {
+  const month = mentionedMonth(words, today)
+  return month === undefined ? monthOf(today) : month
 }
 
 /** O que vem depois de "com", "no", "de" até uma palavra de período. */
@@ -170,11 +181,17 @@ function categoryFrom(words: readonly string[], after: number): string | null {
 const indexOfAny = (words: readonly string[], list: readonly string[]) =>
   words.findIndex((w) => list.includes(w))
 
-/** Entende as perguntas comuns, sem IA. null = não entendeu. */
-export function parseQuestion(text: string, today: LocalDate): Question | null {
-  const words = normalizeText(text)
+const wordsOf = (text: string) =>
+  normalizeText(text)
     .split(' ')
     .filter((w) => w !== '')
+
+/** "onde mais gastei", "maiores gastos", "em que gastei mais". */
+const TOP_WORDS = ['onde', 'mais', 'maior', 'maiores']
+
+/** Entende as perguntas comuns, sem IA. null = não entendeu. */
+export function parseQuestion(text: string, today: LocalDate): Question | null {
+  const words = wordsOf(text)
   if (words.length === 0) return null
   const month = monthFrom(words, today)
   if (month === null) return null
@@ -199,6 +216,12 @@ export function parseQuestion(text: string, today: LocalDate): Question | null {
     }
   }
 
+  if (spendAt !== -1 && indexOfAny(words, TOP_WORDS) !== -1) {
+    // "Onde mais gastei com mercado?" fala de uma categoria só: segue abaixo.
+    if (categoryFrom(words, spendAt + 1) === null)
+      return { intent: 'top_categories', month, categoryHint: null }
+  }
+
   const incomeAt = indexOfAny(words, INCOME_WORDS)
   if (incomeAt !== -1 && (spendAt === -1 || incomeAt < spendAt)) {
     return { intent: 'income_total', month, categoryHint: null }
@@ -211,4 +234,62 @@ export function parseQuestion(text: string, today: LocalDate): Question | null {
       : { intent: 'spent_category', month, categoryHint }
   }
   return null
+}
+
+const ARTICLES = new Set(['o', 'a', 'os', 'as'])
+
+/** Intenções em que trocar a categoria faz sentido numa continuação. */
+const CATEGORY_INTENTS = new Set<QuestionIntent>([
+  'spent_category',
+  'spent_total',
+  'budget_status',
+  'compare_last_month',
+])
+
+/**
+ * Continuação de conversa (ADR 0021): "e no mês passado?", "e com delivery?",
+ * "e em março?", "e o total?". Herda o que faltar da pergunta anterior, que
+ * fica só no aparelho; a IA nunca recebe a conversa. null = não é continuação
+ * (ou não dá para continuar), e a frase segue o caminho normal.
+ */
+export function parseFollowUp(text: string, previous: Question, today: LocalDate): Question | null {
+  const words = wordsOf(text)
+  if (words[0] !== 'e' || words.length < 2 || words.length > 8) return null
+  const rest = words.slice(1)
+
+  const month = mentionedMonth(rest, today)
+  if (month === null) return null
+  let intent = previous.intent
+  let categoryHint = previous.categoryHint
+  let changed = month !== undefined
+
+  const switchTo = (next: QuestionIntent, keepCategory: boolean) => {
+    intent = next
+    if (!keepCategory) categoryHint = null
+    changed = true
+  }
+  if (rest.includes('saldo')) switchTo('balance', false)
+  else if (INCOME_WORDS.some((w) => rest.includes(w))) switchTo('income_total', false)
+  else if (rest.some((w) => w === 'orcamento' || w === 'teto' || w === 'tetos'))
+    switchTo('budget_status', true)
+  else if (rest.includes('total') || rest.includes('geral') || rest.includes('tudo'))
+    switchTo(intent === 'spent_category' ? 'spent_total' : intent, false)
+  else {
+    // "e com delivery?", "e o mercado?" ou só "e delivery?".
+    const bare = rest.filter((w) => !ARTICLES.has(w))
+    const named =
+      categoryFrom(rest, 0) ??
+      // Nome curto demais ("e aí?") não acha categoria nenhuma: não é continuação.
+      (bare.join(' ').length < 3 || bare.some((w) => CONNECTORS.has(w) || STOP_WORDS.has(w))
+        ? null
+        : bare.join(' '))
+    if (named !== null) {
+      if (intent === 'spent_total' || intent === 'top_categories') intent = 'spent_category'
+      else if (!CATEGORY_INTENTS.has(intent)) return null
+      categoryHint = named.slice(0, HINT_MAX_LENGTH)
+      changed = true
+    }
+  }
+  if (!changed) return null
+  return { intent, month: month ?? previous.month, categoryHint }
 }

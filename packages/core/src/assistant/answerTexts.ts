@@ -22,6 +22,9 @@ export interface AnswerTextContext {
 /** Quantos tetos a resposta de orçamento cita. */
 const BUDGET_LINES = 3
 
+/** Quantas categorias a resposta "onde mais gastei" cita. */
+const TOP_LINES = 3
+
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 /** "dezembro" ou "dezembro de 2025" (fora do ano atual). */
@@ -76,6 +79,17 @@ export function renderAnswer(answer: Answer, ctx: AnswerTextContext): string {
             ? `São ${money(-diff)} a menos, mandou bem.`
             : 'Igualzinho.'
       return `Em ${now}, ${money(answer.currentCents)}${what}; em ${before}, ${money(answer.previousCents)}. ${verdict}`
+    }
+    case 'top_categories': {
+      const label = monthLabel(answer.month, ctx.today)
+      if (answer.items.length === 0)
+        return `Em ${label}, nenhum gasto com categoria ainda: ${money(0)}. Quando lançar, eu conto onde foi.`
+      const lines = answer.items.slice(0, TOP_LINES).map((item, index) => {
+        const share =
+          answer.spentCents > 0 ? Math.floor((item.spentCents * 100) / answer.spentCents) : 0
+        return `${String(index + 1)}. ${ctx.categoryName(item.categoryId)}: ${money(item.spentCents)} (${String(share)}%)`
+      })
+      return `${capitalize(label)}, onde mais foi dinheiro:\n${lines.join('\n')}\nO painel do mês mostra o resto.`
     }
     case 'category_not_found':
       return `Não achei a categoria "${answer.hint}". Com o nome igual ao de Categorias, eu acho.`

@@ -36,6 +36,7 @@ Documentos de origem (Claude Docs):
 - Receitas por origem (salário, freela, Pix recebido)
 - Vigias automáticos com personagens: diário (cobrança duplicada, gasto fora do padrão, teto do orçamento), quinzenal (tendências) e mensal (fechamento e previsão), com horário de silêncio
 - Perguntas em linguagem natural no app e no bot ("quanto gastei com mercado esse mês?"); a IA só traduz a pergunta e nunca vê valores
+- Financin: botão flutuante que abre um chat com as perguntas e os lançamentos do app, com continuações ("e no mês passado?") e "onde mais gastei" (ADR 0021)
 - Confirmar, editar ou desfazer lançamento por botões no Telegram; fila de revisão também pelo bot
 
 ## v2

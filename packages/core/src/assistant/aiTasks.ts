@@ -97,7 +97,7 @@ Responda só o JSON.`
 
 const QUESTION_PROMPT = `Você traduz uma pergunta em português do Brasil sobre finanças pessoais numa consulta em JSON. Você não sabe nenhum valor: só classifica.
 Campos:
-- intent: "spent_category" (gasto numa categoria), "spent_total" (gasto total), "income_total" (receita total), "balance" (saldo), "budget_status" (orçamento ou teto), "compare_last_month" (comparar com o mês anterior) ou "unknown".
+- intent: "spent_category" (gasto numa categoria), "spent_total" (gasto total), "income_total" (receita total), "balance" (saldo), "budget_status" (orçamento ou teto), "compare_last_month" (comparar com o mês anterior), "top_categories" (onde mais gastou, maiores gastos) ou "unknown".
 - period: "this_month" (padrão), "last_month" ou "month".
 - month: "AAAA-MM" quando period for "month"; senão null.
 - categoryHint: a categoria como a pessoa escreveu (ex.: "mercado", "delivery"); null se não citou.
