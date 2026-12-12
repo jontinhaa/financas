@@ -59,13 +59,37 @@ pnpm test:integration      # fluxo real contra o Supabase local
 
 5. Edge Functions:
 
+   > **Cuidado com o `secrets set` na pasta do projeto.** Rodado ali, o CLI lê o `supabase/config.jsonc` e manda junto os segredos de desenvolvimento do bloco `edge_runtime.secrets`: token falso do bot, segredo público do webhook, `TELEGRAM_API_BASE` e IA apontando para `127.0.0.1`. Com isso, o bot e a IA quebram em produção, e o segredo do webhook fica igual ao do repositório. Por isso, todo `secrets set` deste guia usa `--workdir` numa pasta sem `supabase/` e `--remote` com o ref do projeto. Os comandos continuam saindo da raiz do repositório, por causa do `pnpm`.
+
    ```bash
-   pnpm supabase secrets set ALLOWED_ORIGINS=https://<seu-app>
+   mkdir -p ~/supabase-segredos   # pasta vazia, só para isso
+   pnpm supabase --workdir ~/supabase-segredos secrets set --remote=<ref-do-projeto> ALLOWED_ORIGINS=https://<seu-app>
    MONITORS_SECRET=$(openssl rand -hex 32)
    echo "$MONITORS_SECRET"   # copie: vai de novo no Vault, logo abaixo
-   pnpm supabase secrets set MONITORS_SECRET="$MONITORS_SECRET"
+   pnpm supabase --workdir ~/supabase-segredos secrets set --remote=<ref-do-projeto> MONITORS_SECRET="$MONITORS_SECRET"
    pnpm supabase functions deploy mfa-recovery account-delete monitors
    ```
+
+   Confira com `pnpm supabase --workdir ~/supabase-segredos secrets list --remote=<ref-do-projeto>`. A lista mostra o nome e um hash de cada valor, nunca o valor. Ver os nomes não basta: os de dev usam os mesmos nomes da produção (`MONITORS_SECRET`, `TELEGRAM_*`, `LLM_CHAIN`, `ALLOWED_ORIGINS`). Este laço compara os hashes com os valores de dev do `config.jsonc` e avisa se algum deles foi para a produção:
+
+   ```bash
+   LISTA=$(pnpm supabase --workdir ~/supabase-segredos secrets list --remote=<ref-do-projeto>)
+   for v in local-only-fake-token local-only-telegram-secret local-only-monitors-secret local \
+            http://127.0.0.1:9 http://127.0.0.1:9/v1 local-only-fake-model \
+            http://localhost:5173,http://127.0.0.1:5173; do
+     h=$(printf '%s' "$v" | sha256sum | cut -d' ' -f1)
+     case "$LISTA" in *"$h"*) echo "valor de dev em produção: $v" ;; esac
+   done
+   ```
+
+   Sem saída, está tudo certo. Se você já rodou `secrets set` na pasta do projeto, ou se o laço avisar de algo, apague os nomes que só existem em dev:
+
+   ```bash
+   pnpm supabase --workdir ~/supabase-segredos secrets unset --remote=<ref-do-projeto> \
+     TELEGRAM_API_BASE LLM_LOCAL_BASE_URL LLM_LOCAL_MODEL
+   ```
+
+   Depois, regrave com valores novos os nomes válidos que levaram valor de dev: `ALLOWED_ORIGINS`, `MONITORS_SECRET` (e o Vault, logo abaixo), `TELEGRAM_BOT_TOKEN` e `TELEGRAM_WEBHOOK_SECRET` (e o `setWebhook`, no item 6). Se ainda não ligou o bot, apague esses dois do Telegram com `secrets unset`. Faça o mesmo com o `LLM_CHAIN` (item 7) se ainda não ligou a IA.
 
    `SUPABASE_URL`, `SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY` já existem nas funções hospedadas. A chave de serviço nunca vai para o app nem para variável `VITE_`.
 
@@ -87,27 +111,29 @@ pnpm test:integration      # fluxo real contra o Supabase local
 
       ```bash
       TELEGRAM_WEBHOOK_SECRET=$(openssl rand -hex 32)
-      pnpm supabase secrets set TELEGRAM_BOT_TOKEN='<token do BotFather>' TELEGRAM_WEBHOOK_SECRET="$TELEGRAM_WEBHOOK_SECRET"
+      read -rs TELEGRAM_BOT_TOKEN   # cole o token do BotFather e aperte Enter (não aparece na tela)
+      pnpm supabase --workdir ~/supabase-segredos secrets set --remote=<ref-do-projeto> \
+        TELEGRAM_BOT_TOKEN="$TELEGRAM_BOT_TOKEN" TELEGRAM_WEBHOOK_SECRET="$TELEGRAM_WEBHOOK_SECRET"
       pnpm supabase functions deploy telegram
       # A monitors usa o mesmo token para mandar os avisos dos vigias (fatia 7b).
       pnpm supabase functions deploy monitors
       ```
 
-   3. Diga ao Telegram para onde mandar as mensagens, com o mesmo segredo:
+   3. Diga ao Telegram para onde mandar as mensagens, com o mesmo segredo. Rode **no mesmo terminal** do passo anterior: o token e o segredo só existem nas variáveis dele, e num terminal novo o `curl` sai sem os dois.
 
       ```bash
-      curl -s "https://api.telegram.org/bot<token>/setWebhook" \
+      curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
         -d url="https://<ref-do-projeto>.supabase.co/functions/v1/telegram" \
         -d secret_token="$TELEGRAM_WEBHOOK_SECRET" \
         -d allowed_updates='["message","callback_query"]' \
         -d drop_pending_updates=true
       ```
 
-      Confira com `curl -s "https://api.telegram.org/bot<token>/getWebhookInfo"`: a `url` certa e nenhum `last_error_message`. Depois, apague essas linhas do histórico do terminal (`history -d` ou feche o terminal), porque o token ficou nelas.
+      Confira com `curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getWebhookInfo"`: a `url` certa e nenhum `last_error_message`. Como o token entrou pelo `read -s`, ele não fica no histórico; feche o terminal no fim para ele sair da memória.
    4. Na Vercel, ponha `VITE_TELEGRAM_BOT_USERNAME` com o nome do bot, sem `@`. Sem ela, Ajustes › Telegram diz que o bot não está configurado.
    5. No app, em Ajustes › Telegram, toque em "Vincular o Telegram", abra o link e toque em Iniciar.
 
-   Quem pode usar o bot é quem vinculou pelo app. Qualquer outra conversa é ignorada sem resposta. Para trocar o segredo do webhook, rode `secrets set` com o novo e o `setWebhook` de novo.
+   Quem pode usar o bot é quem vinculou pelo app. Qualquer outra conversa é ignorada sem resposta. Para trocar o segredo do webhook, rode `secrets set` (com `--workdir` e `--remote`, como acima) com o novo e o `setWebhook` de novo.
 
    No local, a função `telegram` sobe com um token falso e não fala com o Telegram (`supabase/config.jsonc`). Para testar no celular antes da produção, use um bot de teste:
    - sirva a função com um arquivo de ambiente fora do git (`pnpm supabase functions serve telegram --env-file <arquivo>`), com `TELEGRAM_BOT_TOKEN` do bot de teste e `TELEGRAM_API_BASE=https://api.telegram.org` (as funções só aceitam a API oficial ou um endereço local, porque o token vai na URL);
@@ -128,13 +154,16 @@ pnpm test:integration      # fluxo real contra o Supabase local
    2. Configure a cadeia e publique:
 
       ```bash
-      pnpm supabase secrets set LLM_CHAIN=groq,bedrock LLM_GROQ_API_KEY='<chave da Groq>' \
-        LLM_BEDROCK_API_KEY='<chave do Bedrock>' LLM_BEDROCK_REGION=us-east-1
+      read -rs LLM_GROQ_API_KEY      # cole a chave da Groq e aperte Enter
+      read -rs LLM_BEDROCK_API_KEY   # cole a chave do Bedrock e aperte Enter
+      pnpm supabase --workdir ~/supabase-segredos secrets set --remote=<ref-do-projeto> \
+        LLM_CHAIN=groq,bedrock LLM_GROQ_API_KEY="$LLM_GROQ_API_KEY" \
+        LLM_BEDROCK_API_KEY="$LLM_BEDROCK_API_KEY" LLM_BEDROCK_REGION=us-east-1
       pnpm supabase functions deploy assistant
       pnpm supabase functions deploy telegram
       ```
 
-      O modelo de cada uma pode ser trocado com `LLM_GROQ_MODEL` e `LLM_BEDROCK_MODEL`. Os nomes estão no `.env.example`.
+      No fim, feche o terminal, para as chaves saírem da memória. O modelo de cada uma pode ser trocado com `LLM_GROQ_MODEL` e `LLM_BEDROCK_MODEL`. Os nomes estão no `.env.example`.
    3. Para usar outro provedor no formato da OpenAI, dê um nome e diga a URL, a chave e o modelo. Exemplos:
       - um gateway seu (OmniRoute, LiteLLM): `LLM_CHAIN=meu,groq`, `LLM_MEU_BASE_URL=https://ia.seudominio.com/v1`, `LLM_MEU_API_KEY` e `LLM_MEU_MODEL`;
       - os presets prontos (`openrouter`, `cerebras`, `ollama`), que só precisam da chave e do modelo.
