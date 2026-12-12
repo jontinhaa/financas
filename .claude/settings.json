@@ -68,5 +68,19 @@
   },
   "env": {
     "ENABLE_COMMIT_REVIEW": "1"
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/escritorio/sincronizar.mjs\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
   }
 }
