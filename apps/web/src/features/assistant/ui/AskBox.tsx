@@ -9,7 +9,7 @@ import { formatBRL, formatShortDay } from '../../../lib/format.ts'
 import { transactionPath } from '../../auth/domain/authStep.ts'
 import { LEDGER_ERROR_MESSAGES } from '../../ledger/domain/errors.ts'
 import { useLedgerData, useLedgerGateway } from '../../ledger/session/useLedger.ts'
-import { ENTRY_EXAMPLE, QUESTION_EXAMPLE } from '../domain/texts.ts'
+import { answerNote, ENTRY_EXAMPLE, QUESTION_EXAMPLE } from '../domain/texts.ts'
 import { categoryLabel, useAssistant, type AskOutcome } from '../session/useAssistant.ts'
 
 type View =
@@ -145,15 +145,15 @@ function Result({
       return <p className="text-sm text-muted-foreground">Lendo…</p>
     case 'failure':
       return <p className="text-sm">{view.message}</p>
-    case 'answer':
+    case 'answer': {
+      const note = answerNote(view)
       return (
         <div className="flex flex-col gap-1">
           <p className="whitespace-pre-line text-sm">{view.text}</p>
-          {view.byAi && (
-            <p className="text-xs text-muted-foreground">Entendi a pergunta com a ajuda da IA.</p>
-          )}
+          {note !== null && <p className="text-xs text-muted-foreground">{note}</p>}
         </div>
       )
+    }
     case 'saved':
       return (
         <p className="text-sm">
