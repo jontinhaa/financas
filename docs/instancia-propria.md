@@ -4,11 +4,27 @@ Passo a passo para subir o app no seu próprio projeto Supabase (plano Free) com
 
 O desenho e os motivos estão em `docs/arquitetura.md` e nos ADRs 0011, 0012 e 0013.
 
+## 0. Com o Claude Code (opcional)
+
+O repositório já vem preparado para agentes: o `AGENTS.md` traz as regras (dinheiro em centavos, RLS em toda tabela, nada de segredo no git, IA com o mínimo de dados) e o `CLAUDE.md` liga essas regras ao Claude Code. Ao abrir uma sessão na pasta, um gancho traz a versão nova do GitHub quando é seguro (ADR 0022).
+
+Para montar a sua instância com a ajuda dele, clone, abra o Claude Code na pasta e peça algo como:
+
+```text
+Leia o AGENTS.md e o docs/instancia-propria.md e me guie para subir a minha instância, um passo por vez.
+Eu mesmo crio as contas e colo as chaves no .env e nos painéis; não leia nem escreva o .env.
+Antes de qualquer coisa que mexa em produção (migração, deploy de função, segredo), me mostre o comando e espere o meu ok.
+```
+
+As contas (Supabase, Vercel, Groq, bot do Telegram) e as chaves são suas: o agente explica onde clicar e quais comandos rodar, mas quem cola segredo é você. O resto deste guia é o mesmo passo a passo que ele vai seguir.
+
 ## 1. Local primeiro
 
-Precisa de Node 24, Docker Desktop ligado e o pnpm via Corepack.
+Precisa de Git, Node 24, Docker Desktop ligado e o pnpm via Corepack.
 
 ```bash
+git clone <endereço deste repositório> financas
+cd financas
 corepack enable pnpm
 pnpm install
 pnpm supabase start        # banco, Auth, Edge Functions e Mailpit em Docker
