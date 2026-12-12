@@ -10,6 +10,7 @@ import {
   classifyText,
   entryPartsFromAi,
   parseEntryPhrase,
+  parseFollowUp,
   parseQuestion,
   questionFromAi,
   questionRange,
@@ -34,7 +35,8 @@ import { aiNote, phraseFailureMessage, questionFailureMessage } from '../domain/
 
 export type AskOutcome =
   | { kind: 'entry'; entry: ParsedEntry; byAi: boolean }
-  | { kind: 'answer'; text: string; byAi: boolean }
+  /** `question` é o que foi respondido: o chat guarda para entender "e no mês passado?". */
+  | { kind: 'answer'; text: string; byAi: boolean; question: Question }
   | { kind: 'failure'; message: string }
 
 /** Falhas em que a IA pode ajudar: o parser não achou o valor ou o que foi. */
@@ -122,7 +124,18 @@ async function askQuestion(
       return { kind: 'failure', message: questionFailureMessage('not_understood') }
     byAi = true
   }
+  return answerFor(gateway, question, byAi, today, accounts, categories)
+}
 
+/** Lê o que a resposta precisa (com a RLS da pessoa) e o core calcula. */
+async function answerFor(
+  gateway: LedgerGateway,
+  question: Question,
+  byAi: boolean,
+  today: LocalDate,
+  accounts: readonly Account[],
+  categories: readonly Category[],
+): Promise<AskOutcome> {
   const range = questionRange(question)
   const [transactions, budgets, reimbursements, amounts] = await Promise.all([
     gateway.listTransactionsBetween(range.first, range.nextFirst),
@@ -153,15 +166,22 @@ async function askQuestion(
     money: formatBRL,
     categoryName: categoryLabel(categories),
   })
-  return { kind: 'answer', text: reply, byAi }
+  return { kind: 'answer', text: reply, byAi, question }
 }
 
+/**
+ * `previous` é a última pergunta respondida na conversa (só no chat do
+ * Financin, ADR 0021). Continuação como "e no mês passado?" herda dela, no
+ * aparelho: a IA nunca recebe a conversa.
+ */
 export function useAssistant() {
   const gateway = useLedgerGateway()
   const { accounts, categories } = useLedgerData()
   return useCallback(
-    (text: string): Promise<AskOutcome> => {
+    (text: string, previous: Question | null = null): Promise<AskOutcome> => {
       const today = toLocalDate(new Date())
+      const followUp = previous === null ? null : parseFollowUp(text, previous, today)
+      if (followUp !== null) return answerFor(gateway, followUp, false, today, accounts, categories)
       return classifyText(text) === 'question'
         ? askQuestion(gateway, text, today, accounts, categories)
         : askEntry(gateway, text, today, accounts, categories)

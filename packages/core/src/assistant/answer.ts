@@ -61,6 +61,13 @@ export type Answer =
       currentCents: Cents
       previousCents: Cents
     }
+  | {
+      kind: 'top_categories'
+      month: YearMonth
+      /** As categorias de cima, da que mais gastou para a que menos. */
+      items: { categoryId: string; spentCents: Cents }[]
+      spentCents: Cents
+    }
   | { kind: 'category_not_found'; hint: string }
   | { kind: 'category_ambiguous'; hint: string; categoryIds: string[] }
   | { kind: 'future_month'; month: YearMonth }
@@ -117,7 +124,11 @@ export function answerQuestion(question: Question, data: AnswerData): Answer {
   const parents = new Map(data.categories.map((c) => [c.id, c.parentId]))
 
   let categoryId: string | null = null
-  if (question.categoryHint !== null && question.intent !== 'balance') {
+  if (
+    question.categoryHint !== null &&
+    question.intent !== 'balance' &&
+    question.intent !== 'top_categories'
+  ) {
     const found = findCategory(question.categoryHint, data.categories)
     // Categoria que não existe é melhor dita do que ignorada; só os totais
     // gerais seguem sem ela.
@@ -160,6 +171,16 @@ export function answerQuestion(question: Question, data: AnswerData): Answer {
         (b) => categoryId === null || b.categoryId === categoryId,
       )
       return { kind: 'budget_status', month, items, categoryId }
+    }
+    case 'top_categories': {
+      // Só as categorias de cima: a subcategoria já soma na mãe
+      // (spendingByCategory), e listar as duas contaria duas vezes.
+      const flows = flowsOf(month, data)
+      const items = [...spendingByCategory(flows, parents)]
+        .filter(([id, cents]) => (parents.get(id) ?? null) === null && cents > 0)
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .map(([categoryId, spentCents]) => ({ categoryId, spentCents }))
+      return { kind: 'top_categories', month, items, spentCents: totalsOf(flows).spentCents }
     }
     case 'compare_last_month': {
       const spentIn = (m: YearMonth) => {

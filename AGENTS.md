@@ -115,6 +115,7 @@ docs/                  produto.md + adr/
 - [ ] 9. Produção: instância pessoal, backup criptografado semanal, ping anti-pausa, README de portfólio (ADR 0020)
   - [x] 9a. Código: backup conferido, ping, lembrete trimestral, política nova, README, licença
   - [ ] 9b. Montagem: repositórios público e privado, Supabase, Vercel, segredos e primeira rodada do backup
+- [ ] 10. Financin: botão flutuante com chat que responde pelos dados do app, sem RAG (pergunta estruturada + core), continuações e conversa locais, "onde mais gastei" (ADR 0021)
 
 ## Design system
 

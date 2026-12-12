@@ -180,7 +180,7 @@ function Result({
   }
 }
 
-function EntryPreview({
+export function EntryPreview({
   entry,
   byAi,
   saving,

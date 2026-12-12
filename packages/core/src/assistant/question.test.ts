@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { classifyText } from './classifyText.ts'
-import { aiQuestionSchema, parseQuestion, questionFromAi } from './question.ts'
+import { aiQuestionSchema, parseFollowUp, parseQuestion, questionFromAi } from './question.ts'
 
 const today = '2026-12-10'
 
@@ -115,5 +115,102 @@ describe('questionFromAi', () => {
     expect(aiQuestionSchema.safeParse({ ...base, extra: 1 }).success).toBe(false)
     expect(aiQuestionSchema.safeParse({ ...base, month: '2026-13' }).success).toBe(false)
     expect(aiQuestionSchema.safeParse({ ...base, intent: 'delete_all' }).success).toBe(false)
+  })
+})
+
+describe('onde mais gastei (ADR 0021)', () => {
+  it('vira top_categories, no mês citado', () => {
+    expect(parseQuestion('onde mais gastei esse mês?', today)).toEqual({
+      intent: 'top_categories',
+      month: '2026-12',
+      categoryHint: null,
+    })
+    expect(parseQuestion('quais foram meus maiores gastos no mês passado?', today)).toMatchObject({
+      intent: 'top_categories',
+      month: '2026-11',
+    })
+    expect(parseQuestion('em que eu gastei mais em outubro', today)).toMatchObject({
+      intent: 'top_categories',
+      month: '2026-10',
+    })
+  })
+
+  it('com categoria citada, continua sendo gasto na categoria', () => {
+    expect(parseQuestion('quanto gastei com mercado', today)?.intent).toBe('spent_category')
+  })
+})
+
+describe('parseFollowUp (ADR 0021)', () => {
+  const previous = { intent: 'spent_category', month: '2026-12', categoryHint: 'mercado' } as const
+
+  it('troca o mês e mantém o resto', () => {
+    expect(parseFollowUp('e no mês passado?', previous, today)).toEqual({
+      intent: 'spent_category',
+      month: '2026-11',
+      categoryHint: 'mercado',
+    })
+    expect(parseFollowUp('E em março?', previous, today)).toMatchObject({ month: '2026-03' })
+  })
+
+  it('troca a categoria e mantém o mês', () => {
+    const november = { ...previous, month: '2026-11' } as const
+    expect(parseFollowUp('e com delivery?', november, today)).toEqual({
+      intent: 'spent_category',
+      month: '2026-11',
+      categoryHint: 'delivery',
+    })
+    expect(parseFollowUp('e o lazer?', previous, today)).toMatchObject({ categoryHint: 'lazer' })
+  })
+
+  it('do total para uma categoria e de volta', () => {
+    const total = { intent: 'spent_total', month: '2026-12', categoryHint: null } as const
+    expect(parseFollowUp('e com mercado?', total, today)).toMatchObject({
+      intent: 'spent_category',
+      categoryHint: 'mercado',
+    })
+    expect(parseFollowUp('e no total?', previous, today)).toEqual({
+      intent: 'spent_total',
+      month: '2026-12',
+      categoryHint: null,
+    })
+  })
+
+  it('troca de assunto: orçamento, saldo e receita', () => {
+    expect(parseFollowUp('e o orçamento?', previous, today)).toMatchObject({
+      intent: 'budget_status',
+      categoryHint: 'mercado',
+    })
+    expect(parseFollowUp('e o saldo?', previous, today)).toMatchObject({
+      intent: 'balance',
+      categoryHint: null,
+    })
+    expect(parseFollowUp('e a receita do mês passado?', previous, today)).toEqual({
+      intent: 'income_total',
+      month: '2026-11',
+      categoryHint: null,
+    })
+  })
+
+  it('onde mais gastei, depois outro mês ou uma categoria', () => {
+    const top = { intent: 'top_categories', month: '2026-12', categoryHint: null } as const
+    expect(parseFollowUp('e no mês passado?', top, today)).toMatchObject({
+      intent: 'top_categories',
+      month: '2026-11',
+    })
+    expect(parseFollowUp('e com mercado?', top, today)).toMatchObject({
+      intent: 'spent_category',
+      categoryHint: 'mercado',
+    })
+  })
+
+  it('não é continuação: segue o caminho normal', () => {
+    expect(parseFollowUp('quanto gastei com mercado', previous, today)).toBeNull()
+    expect(parseFollowUp('e', previous, today)).toBeNull()
+    expect(parseFollowUp('e aí?', previous, today)).toBeNull()
+    expect(parseFollowUp('e em fevereiro de 2099?', previous, today)).toMatchObject({
+      month: '2099-02',
+    })
+    const balance = { intent: 'balance', month: '2026-12', categoryHint: null } as const
+    expect(parseFollowUp('e com mercado?', balance, today)).toBeNull()
   })
 })
