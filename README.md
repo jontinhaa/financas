@@ -93,7 +93,7 @@ pnpm test:db            # pgTAP
 pnpm test:integration   # fluxo real contra o Supabase local
 ```
 
-Usa o Claude Code? Ao abrir uma sessão na pasta, um gancho traz do GitHub a versão mais nova da branch, só quando é seguro, e avisa quando não dá (ADR 0022). As regras para o agente estão no [AGENTS.md](AGENTS.md).
+Usa o Claude Code? As regras para o agente estão no [AGENTS.md](AGENTS.md), e o [guia da instância própria](docs/instancia-propria.md#0-com-o-claude-code-opcional) traz um pedido pronto para ele te guiar na montagem. Ao abrir uma sessão na pasta, um gancho traz do GitHub a versão mais nova da branch, só quando é seguro, e avisa quando não dá (ADR 0022).
 
 Para subir a sua própria instância (Supabase, Vercel, bot, IA, backup), siga [docs/instancia-propria.md](docs/instancia-propria.md).
 
