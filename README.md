@@ -13,6 +13,7 @@ App de finanças pessoais que roda no PC e no celular (PWA). Você importa o ext
 - **Painel do mês**: linha de ritmo, orçamento flexível com alerta em 80%, previsão do saldo, comparativo por categoria, receitas por origem e reembolsos a receber.
 - **Vigias automáticos**: cobrança repetida, gasto fora do padrão, teto do orçamento, tendência da quinzena e fechamento do mês, com horário de silêncio e aviso pelo Telegram.
 - **Perguntas em linguagem natural** ("quanto gastei com mercado esse mês?"). A IA só traduz a pergunta, e quem calcula é o app: ela nunca vê um valor do banco.
+- **Financin**, o assistente do botão flutuante: uma conversa para perguntar ("onde mais gastei esse mês?", "e no mês passado?") e lançar, com as mesmas contas do painel. Sem RAG: a pergunta vira uma consulta estruturada e o cálculo fica no aparelho (ADR 0021).
 
 | Painel do mês | Fatura do cartão | Avisos dos vigias |
 | --- | --- | --- |
@@ -67,14 +68,16 @@ Toda regra de cálculo (parsers, fatura, parcelas, orçamento, previsão e vigia
 
 - **Frontend:** Vite, React 19, TypeScript estrito, Tailwind v4, componentes no estilo shadcn/ui, Recharts e vite-plugin-pwa.
 - **Backend:** Supabase (Postgres, Auth, RLS e Edge Functions em Deno), no plano Free.
-- **Testes:** Vitest (core e web), `deno test` (funções), pgTAP (RLS, grants e hook de cadastro) e integração contra o Supabase local.
+- **Testes:** Vitest (core, web e scripts), `deno test` (funções), pgTAP (RLS, grants e hook de cadastro) e integração contra o Supabase local.
 - **Monorepo:** pnpm workspaces, Node 24, ESLint e Prettier.
 
 ## Rodar no seu computador
 
-Precisa de Node 24, Docker Desktop ligado e o pnpm via Corepack.
+Precisa de Git, Node 24, Docker Desktop ligado e o pnpm via Corepack.
 
 ```bash
+git clone <endereço deste repositório> financas
+cd financas
 corepack enable pnpm
 pnpm install
 pnpm supabase start     # banco, Auth, funções e Mailpit em Docker
@@ -90,6 +93,8 @@ pnpm test:db            # pgTAP
 pnpm test:integration   # fluxo real contra o Supabase local
 ```
 
+Usa o Claude Code? Ao abrir uma sessão na pasta, um gancho traz do GitHub a versão mais nova da branch, só quando é seguro, e avisa quando não dá (ADR 0022). As regras para o agente estão no [AGENTS.md](AGENTS.md).
+
 Para subir a sua própria instância (Supabase, Vercel, bot, IA, backup), siga [docs/instancia-propria.md](docs/instancia-propria.md).
 
 ## Decisões
@@ -102,6 +107,7 @@ Cada decisão de arquitetura tem um ADR em [docs/adr/](docs/adr/), com o context
 - [0015 — Cartão, fatura e parcelas](docs/adr/0015-cartao-fatura-parcelas-transferencias.md)
 - [0019 — Roteador de IA](docs/adr/0019-roteador-de-ia.md)
 - [0020 — Produção, backup e ping](docs/adr/0020-producao-backup-e-ping.md)
+- [0021 — Financin, chat sem RAG](docs/adr/0021-financin-chat.md)
 
 ## Licença
 
