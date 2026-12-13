@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
+import { PWA_MANIFEST } from './src/features/pwa/manifest.ts'
+
 export default defineConfig({
   plugins: [
     react(),
@@ -12,43 +14,21 @@ export default defineConfig({
     // chamadas de dados e de login vão direto para a rede e nunca ficam salvas
     // no aparelho.
     VitePWA({
+      // Service worker próprio (src/sw/sw.ts): o compartilhar do Android chega por
+      // POST, e só um SW escrito à mão recebe POST (aditivo ao ADR 0013).
+      strategies: 'injectManifest',
+      srcDir: 'src/sw',
+      filename: 'sw.ts',
       // Versão nova não entra sozinha no meio do uso: o app pergunta (UpdatePrompt).
       registerType: 'prompt',
       // O registro é feito pelo UpdatePrompt (virtual:pwa-register/react), sem script inline.
       injectRegister: false,
       includeAssets: ['favicon.ico', 'apple-touch-icon-180x180.png', 'icon.svg'],
-      manifest: {
-        name: 'Finanças',
-        short_name: 'Finanças',
-        description: 'Suas finanças pessoais no celular e no PC.',
-        lang: 'pt-BR',
-        dir: 'ltr',
-        start_url: '/',
-        scope: '/',
-        display: 'standalone',
-        // Cores do tema claro (index.css): fundo e primária.
-        background_color: '#f6f4ee',
-        theme_color: '#0f4d44',
-        icons: [
-          { src: 'pwa-64x64.png', sizes: '64x64', type: 'image/png' },
-          { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
-          {
-            src: 'maskable-icon-512x512.png',
-            sizes: '512x512',
-            type: 'image/png',
-            purpose: 'maskable',
-          },
-        ],
-      },
-      workbox: {
+      manifest: PWA_MANIFEST,
+      injectManifest: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
         // A fonte vem em vários alfabetos; o app só usa o latino.
         globIgnores: ['**/*-{cyrillic,cyrillic-ext,greek,greek-ext,vietnamese}-*.woff2'],
-        navigateFallback: '/index.html',
-        cleanupOutdatedCaches: true,
-        // De propósito vazio: nenhuma resposta da API vai para o cache.
-        runtimeCaching: [],
       },
     }),
   ],

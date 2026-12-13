@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import { clearRuntimeCaches } from '../../../lib/clearRuntimeCaches.ts'
+import { forgetPendingShare } from '../../share/pendingShare.ts'
 import type { AuthGateway, SessionData } from '../data/authGateway.ts'
 import { deriveAuthStep } from '../domain/authStep.ts'
 import { ok, type Result } from '../domain/errors.ts'
@@ -22,11 +23,17 @@ export function AuthProvider({ gateway, children }: { gateway: AuthGateway; chil
   const [passwordRecovery, setPasswordRecovery] = useState(false)
   const [notice, setNotice] = useState<SignOutNotice | null>(null)
   const requestId = useRef(0)
+  const wasSignedIn = useRef(false)
 
   const applySession = useCallback((id: number, next: SessionData) => {
     // Só a resposta mais recente vale (duas atualizações podem se cruzar).
     if (id !== requestId.current) return
     setSession(next)
+    // A sessão caiu sem passar pelo Sair (outra aba, revogada, vencida): o
+    // texto compartilhado que esperava sai junto. Quem abre o app deslogado
+    // não perde o texto que acabou de compartilhar.
+    if (wasSignedIn.current && !next.signedIn) forgetPendingShare()
+    wasSignedIn.current = next.signedIn
     if (!next.signedIn) {
       // Qualquer saída limpa o cache do aparelho: botão Sair, outra aba,
       // conta excluída, sessão revogada ou vencida (ADR 0013).
@@ -58,7 +65,9 @@ export function AuthProvider({ gateway, children }: { gateway: AuthGateway; chil
       try {
         await gateway.signOut(scope)
       } finally {
-        // Mesmo se o servidor não responder, o aparelho fica limpo.
+        // Mesmo se o servidor não responder, o aparelho fica limpo, inclusive
+        // de um texto compartilhado que ainda não virou lançamento.
+        forgetPendingShare()
         await clearRuntimeCaches()
       }
       setNotice(why ?? null)

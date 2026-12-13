@@ -26,7 +26,7 @@ import {
   type YearMonth,
 } from '@financas/core'
 
-import type { LedgerGateway } from '../features/ledger/data/ledgerGateway.ts'
+import type { AiConsentKind, LedgerGateway } from '../features/ledger/data/ledgerGateway.ts'
 import {
   fail,
   ok,
@@ -889,11 +889,19 @@ export class FakeLedgerGateway implements LedgerGateway {
   /** Cada texto mandado à IA, para conferir que só a frase saiu. */
   aiCalls: { task: 'entry' | 'question'; text: string }[] = []
 
-  getAiEnabled = () => this.respond(() => ok(this.aiConsents.at(-1)?.granted === true))
+  /** Consentimentos da transcrição de áudio do bot (fatia 13). */
+  voiceConsents: { granted: boolean; policyVersion: string }[] = []
 
-  setAiEnabled = (enabled: boolean, policyVersion: string) =>
+  private consentsOf(kind: AiConsentKind) {
+    return kind === 'voice_transcription' ? this.voiceConsents : this.aiConsents
+  }
+
+  getAiEnabled = (kind: AiConsentKind = 'ai_processing') =>
+    this.respond(() => ok(this.consentsOf(kind).at(-1)?.granted === true))
+
+  setAiEnabled = (enabled: boolean, policyVersion: string, kind: AiConsentKind = 'ai_processing') =>
     this.respond((): LedgerResult<void> => {
-      this.aiConsents.push({ granted: enabled, policyVersion })
+      this.consentsOf(kind).push({ granted: enabled, policyVersion })
       return ok(undefined)
     })
 
