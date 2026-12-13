@@ -182,6 +182,13 @@ export const routes: RouteObject[] = [
             }),
           },
           {
+            path: PATHS.beforeBuying,
+            lazy: async () => ({
+              Component: (await import('../features/beforeBuying/ui/BeforeBuyingPage.tsx'))
+                .BeforeBuyingPage,
+            }),
+          },
+          {
             path: PATHS.alerts,
             lazy: async () => ({
               Component: (await import('../features/alerts/ui/AlertsPage.tsx')).AlertsPage,

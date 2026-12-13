@@ -57,7 +57,9 @@ import { DISABLED_LLM, type LlmRouter } from '../_shared/llm/index.ts'
 import { sameSecret, usableSecret } from '../_shared/secret.ts'
 import { DISABLED_STT, type Transcriber } from '../_shared/stt/index.ts'
 import { VOICE_MAX_BYTES, type TelegramApi, type TelegramFiles } from '../_shared/telegramApi.ts'
-import { decodeCallback, type Callback } from './callback.ts'
+import { parseBeforeBuying } from '../../../packages/core/src/purchase/phrase.ts'
+import { onBeforeBuying, onWishButton, onWishList, type PlannerSession } from './beforeBuying.ts'
+import { decodeCallback, decodeWishCallback, type Callback } from './callback.ts'
 import { money } from './format.ts'
 import {
   balancesText,
@@ -162,6 +164,18 @@ function editKeyboard(s: Session, messageId: number, keyboard: InlineKeyboard) {
     message_id: messageId,
     reply_markup: keyboard,
   })
+}
+
+/** A sessão do "antes de comprar" (ADR 0026) a partir da sessão do bot. */
+function plannerOf(s: Session): PlannerSession {
+  return {
+    store: s.store,
+    userId: s.userId,
+    today: s.today,
+    send: (text, keyboard) => send(s, text, keyboard),
+    edit: (messageId, text, keyboard) => edit(s, messageId, text, keyboard),
+    newId: () => crypto.randomUUID(),
+  }
 }
 
 function categoryNameOf(context: BotContext) {
@@ -307,6 +321,17 @@ function footerFor(byAi: boolean, voice: boolean): string {
 
 /** Lançamento ou pergunta, o mesmo caminho para texto digitado e ouvido. */
 async function onFreeText(s: Session, text: string) {
+  // "Posso comprar…" e "quero…" têm valor e virariam gasto pendente: são
+  // conferidas antes do lançamento (ADR 0026). A primeira leitura, sem as
+  // contas, só decide se vale buscar o contexto.
+  if (text.length <= PHRASE_MAX_LENGTH && parseBeforeBuying(text, []) !== null) {
+    const context = await s.store.context(s.userId)
+    const phrase = parseBeforeBuying(text, context.accounts)
+    if (phrase !== null) {
+      await onBeforeBuying(plannerOf(s), phrase, context)
+      return
+    }
+  }
   // Sem valor e sem cara de pergunta ("almoço inter"): só é pergunta se o
   // parser entender; senão é gasto sem valor, com a dica de lançamento (ADR 0023).
   if (
@@ -569,6 +594,9 @@ async function onMessage(deps: TelegramDeps, updateId: number, message: Telegram
       case 'revisar':
         await sendNextReview(s, null)
         return
+      case 'geladeira':
+        await onWishList(plannerOf(s))
+        return
       case 'sair':
         await store.unlinkChat(chatId)
         await send(s, TEXTS.unlinked)
@@ -704,11 +732,12 @@ async function onCallback(deps: TelegramDeps, updateId: number, query: TelegramC
 
   // Responde o toque já (some o "carregando" do botão); o resultado vem na edição.
   const cb = decodeCallback(query.data)
+  const wishCb = cb === null ? decodeWishCallback(query.data) : null
   await deps.api.call('answerCallbackQuery', {
     callback_query_id: query.id,
-    ...(cb === null ? { text: TEXTS.staleButton } : {}),
+    ...(cb === null && wishCb === null ? { text: TEXTS.staleButton } : {}),
   })
-  if (cb === null) return
+  if (cb === null && wishCb === null) return
 
   const s: Session = {
     store,
@@ -721,7 +750,8 @@ async function onCallback(deps: TelegramDeps, updateId: number, query: TelegramC
     today: toLocalDate(deps.now()),
   }
   try {
-    await onEntryButton(s, message.message_id, cb)
+    if (wishCb !== null) await onWishButton(plannerOf(s), message.message_id, wishCb)
+    else if (cb !== null) await onEntryButton(s, message.message_id, cb)
   } catch (error) {
     await send(s, TEXTS.error)
     throw error

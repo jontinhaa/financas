@@ -55,6 +55,12 @@ export const PERSONAS: Record<MonitorKey, Persona> = {
     emoji: '🐟',
     watches: 'No começo do mês, o fechamento do mês anterior e a média para o próximo.',
   },
+  wish_check: {
+    key: 'preguica',
+    name: 'Preguiça',
+    emoji: '🦥',
+    watches: 'Geladeira de desejos: depois de 7 dias, pergunta se você ainda quer.',
+  },
 }
 
 const MONTH_NAMES = [
@@ -96,11 +102,16 @@ export interface RenderContext {
   accountName?: (id: string) => string | undefined
   /** Descrição do lançamento, se a UI tiver carregado. */
   transactionLabel?: (id: string) => string | undefined
+  /** Nome do desejo da geladeira, se a UI tiver. */
+  wishLabel?: (id: string) => string | undefined
 }
 
 /** Para onde o aviso leva. A UI traduz em rota; o bot, em botão. */
 export type AlertAction =
-  { kind: 'transaction'; id: string } | { kind: 'budget' } | { kind: 'month'; month: YearMonth }
+  | { kind: 'transaction'; id: string }
+  | { kind: 'budget' }
+  | { kind: 'month'; month: YearMonth }
+  | { kind: 'wish'; id: string }
 
 export interface RenderedAlert {
   persona: Persona
@@ -247,6 +258,17 @@ function renderWithEmoji(payload: AlertPayload, ctx: RenderContext): RenderedAle
         title: `${capitalize(monthName(payload.month))} fechou`,
         body: `${parts.join(' ')} ${persona.emoji}`,
         action: { kind: 'month', month: payload.month },
+      }
+    }
+
+    case 'wish_check': {
+      const persona = PERSONAS.wish_check
+      const label = ctx.wishLabel?.(payload.wishId) ?? 'Um desejo'
+      return {
+        persona,
+        title: 'Ainda quer?',
+        body: `${capitalize(label)} de ${money(payload.amountCents)} está esperando na geladeira. Dá pra dizer que ainda quer, que desistiu ou que já comprou. ${persona.emoji}`,
+        action: { kind: 'wish', id: payload.wishId },
       }
     }
   }

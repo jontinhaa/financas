@@ -24,6 +24,13 @@ import {
 import { errorResponse, jsonResponse } from '../_shared/http.ts'
 import { sameSecret, usableSecret } from '../_shared/secret.ts'
 import { money } from '../telegram/format.ts'
+import { wishReminderKeyboard, type InlineKeyboard } from '../telegram/messages.ts'
+
+/**
+ * Lembretes da geladeira por rodada: cada um vai numa mensagem própria, com
+ * os botões (ADR 0026). O que passar disso vai no resumo, sem botão.
+ */
+export const MAX_WISH_MESSAGES = 3
 
 /** Avisos por chamada ao save_alerts (o banco recusa lote acima de 200). */
 export const SAVE_BATCH = 100
@@ -42,6 +49,8 @@ export interface ClaimedAlerts {
   categories: Record<string, string>
   accounts: Record<string, string>
   transactions: Record<string, string>
+  /** Nome dos desejos citados (geladeira, ADR 0026). */
+  wishes: Record<string, string>
 }
 
 export interface MonitorStore {
@@ -59,7 +68,7 @@ export interface MonitorStore {
 
 /** Manda uma mensagem de texto para um chat. Nunca lança: falha vira false. */
 export interface TelegramNotifier {
-  send(chatId: number, text: string): Promise<boolean>
+  send(chatId: number, text: string, keyboard?: InlineKeyboard): Promise<boolean>
 }
 
 export interface MonitorsDeps {
@@ -85,30 +94,62 @@ interface DeliveryCount {
 type SendResult = number | 'failed' | 'stuck'
 
 /** O texto do aviso usa os nomes reivindicados junto; o que sumiu ganha um nome neutro. */
-function digestOf(claimed: ClaimedAlerts): { ids: string[]; text: string } {
-  const alerts: DigestAlert[] = []
-  const ids: string[] = []
+function renderContext(claimed: ClaimedAlerts) {
+  return {
+    money,
+    categoryName: (id: string) => claimed.categories[id] ?? 'uma categoria',
+    accountName: (id: string) => claimed.accounts[id],
+    transactionLabel: (id: string) => claimed.transactions[id],
+    wishLabel: (id: string) => claimed.wishes[id],
+  }
+}
+
+interface Outgoing {
+  ids: string[]
+  text: string
+  keyboard?: InlineKeyboard
+}
+
+/**
+ * As mensagens de uma pessoa: cada lembrete da geladeira sozinho, com os
+ * botões (até MAX_WISH_MESSAGES), e o resto num resumo só.
+ */
+function messagesOf(claimed: ClaimedAlerts): Outgoing[] {
+  const ctx = renderContext(claimed)
+  const digest: { id: string; alert: DigestAlert }[] = []
+  const out: Outgoing[] = []
   for (const alert of claimed.alerts) {
     const parsed = alertPayloadSchema.safeParse(alert.payload)
     // Payload fora do formato não vai ao Telegram; o aviso continua no app.
     if (!parsed.success) continue
-    alerts.push({ payload: parsed.data })
-    ids.push(alert.id)
+    const payload = parsed.data
+    if (payload.type === 'wish_check' && out.length < MAX_WISH_MESSAGES) {
+      out.push({
+        ids: [alert.id],
+        text: renderTelegramDigest([{ payload }], ctx),
+        keyboard: wishReminderKeyboard(payload.wishId),
+      })
+      continue
+    }
+    digest.push({ id: alert.id, alert: { payload } })
   }
-  const text = renderTelegramDigest(alerts, {
-    money,
-    categoryName: (id) => claimed.categories[id] ?? 'uma categoria',
-    accountName: (id) => claimed.accounts[id],
-    transactionLabel: (id) => claimed.transactions[id],
-  })
-  return { ids, text }
+  if (digest.length > 0) {
+    out.push({
+      ids: digest.map((d) => d.id),
+      text: renderTelegramDigest(
+        digest.map((d) => d.alert),
+        ctx,
+      ),
+    })
+  }
+  return out.filter((m) => m.text !== '')
 }
 
 /**
- * Manda o resumo dos avisos já reivindicados. Se qualquer coisa falhar depois
- * do claim (texto, envio), os avisos voltam para a fila: aviso marcado como
- * enviado sem ter saído se perderia. Se a devolução também falhar, os avisos
- * ficam só no app ('stuck'), e o log conta quantas pessoas ficaram assim.
+ * Manda as mensagens dos avisos já reivindicados. O que falhar depois do claim
+ * (texto, envio) volta para a fila: aviso marcado como enviado sem ter saído
+ * se perderia. Se a devolução também falhar, os avisos ficam só no app
+ * ('stuck'), e o log conta quantas pessoas ficaram assim.
  */
 async function sendClaimed(
   store: MonitorStore,
@@ -116,17 +157,24 @@ async function sendClaimed(
   target: DeliveryTarget,
   claimed: ClaimedAlerts,
 ): Promise<SendResult> {
-  let ids = claimed.alerts.map((alert) => alert.id)
+  let pending = claimed.alerts.map((alert) => alert.id)
+  let sent = 0
   try {
-    const digest = digestOf(claimed)
-    ids = digest.ids
-    if (digest.text === '') return 0
-    if (await notifier.send(target.chatId, digest.text)) return ids.length
+    const messages = messagesOf(claimed)
+    // Payload fora do formato fica fora do Telegram, mas continua marcado
+    // (como antes): só volta à fila o que deveria ter saído.
+    pending = messages.flatMap((m) => m.ids)
+    for (const message of messages) {
+      if (!(await notifier.send(target.chatId, message.text, message.keyboard))) continue
+      sent += message.ids.length
+      pending = pending.filter((id) => !message.ids.includes(id))
+    }
+    if (pending.length === 0) return sent
   } catch {
     // Segue para a devolução abaixo.
   }
   try {
-    await store.releaseTelegramAlerts(target.userId, ids)
+    await store.releaseTelegramAlerts(target.userId, pending)
     return 'failed'
   } catch {
     return 'stuck'

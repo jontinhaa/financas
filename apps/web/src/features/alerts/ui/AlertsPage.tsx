@@ -51,7 +51,16 @@ function Alerts() {
     const ids = referencedTransactionIds(alerts.value)
     const transactions = ids.length === 0 ? ok([]) : await gateway.listTransactionsByIds(ids)
     if (!transactions.ok) return transactions
-    return ok({ alerts: alerts.value, transactions: transactions.value })
+    // O nome do desejo só existe no banco: lê a geladeira só se houver lembrete dela.
+    const wishes = alerts.value.some((a) => a.monitorKey === 'wish_check')
+      ? await gateway.listWishes()
+      : ok([])
+    if (!wishes.ok) return wishes
+    return ok({
+      alerts: alerts.value,
+      transactions: transactions.value,
+      wishes: wishes.value,
+    })
   }, [gateway])
   const { result, reload } = useLoad('alerts', load)
 
@@ -73,6 +82,7 @@ function Alerts() {
             categories,
             accounts,
             transactions: result.value.transactions,
+            wishes: result.value.wishes,
           }),
     [result, categories, accounts],
   )

@@ -5,7 +5,14 @@
  * supabaseLedgerGateway.ts; os testes de tela usam um falso, em memória.
  * Quem filtra por pessoa é a RLS do banco: nenhum método recebe user_id.
  */
-import type { BudgetRow, Cents, ImportFormat, LocalDate, YearMonth } from '@financas/core'
+import type {
+  BudgetRow,
+  Cents,
+  ImportFormat,
+  LocalDate,
+  WishStatus,
+  YearMonth,
+} from '@financas/core'
 
 import type { LedgerResult } from '../domain/errors.ts'
 import type {
@@ -32,6 +39,8 @@ import type {
   Transaction,
   TransactionInput,
   TransferInput,
+  Wish,
+  WishInput,
 } from '../domain/types.ts'
 
 /** IA de texto (ADR 0019) e transcrição de áudio do bot (fatia 13): consentimentos separados. */
@@ -163,6 +172,17 @@ export interface LedgerGateway {
   /** Volta para "em aberto" (desfaz o recebido). */
   reopenReimbursement: (id: string) => Promise<LedgerResult<void>>
   deleteReimbursement: (id: string) => Promise<LedgerResult<void>>
+
+  /** Geladeira de desejos (ADR 0026): abertos e decididos, do mais novo ao mais antigo. */
+  listWishes: () => Promise<LedgerResult<Wish[]>>
+  /** Guarda o desejo; a Preguiça pergunta em 7 dias (o banco marca o dia). */
+  createWish: (input: WishInput) => Promise<LedgerResult<Wish>>
+  /**
+   * Ainda quero, desisti ou comprei. O "Desfazer" do app volta para "ainda
+   * quero": a pergunta da Preguiça já passou, e o desejo fica aberto sem lembrete.
+   */
+  setWishStatus: (id: string, status: WishStatus) => Promise<LedgerResult<void>>
+  deleteWish: (id: string) => Promise<LedgerResult<void>>
 
   /** Avisos dos vigias (ADR 0009), do mais novo para o mais antigo, até `limit`. */
   listAlerts: (limit: number) => Promise<LedgerResult<AlertRecord[]>>

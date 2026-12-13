@@ -89,6 +89,7 @@ function Home() {
         <ReviewCard />
         <MonthPanel />
         <CardsCard />
+        <BeforeBuyingCard />
         <BalancesCard />
         <RecentCard />
       </Fragment>
@@ -116,6 +117,27 @@ function AlertsCard() {
         </p>
         <Button asChild>
           <Link to={PATHS.alerts}>Ver avisos</Link>
+        </Button>
+      </CardContent>
+    </Card>
+  )
+}
+
+/** Atalho para o "Cabe no bolso?" e a geladeira de desejos (ADR 0026). */
+function BeforeBuyingCard() {
+  return (
+    <Card aria-labelledby="antes-de-comprar">
+      <CardHeader>
+        <h2 id="antes-de-comprar" className="text-lg font-semibold tracking-tight">
+          Antes de comprar
+        </h2>
+      </CardHeader>
+      <CardContent className="flex flex-col items-start gap-4">
+        <p className="text-sm">
+          Veja se a compra cabe nas próximas faturas, ou guarde a vontade na geladeira por uns dias.
+        </p>
+        <Button asChild variant="outline">
+          <Link to={PATHS.beforeBuying}>Cabe no bolso?</Link>
         </Button>
       </CardContent>
     </Card>

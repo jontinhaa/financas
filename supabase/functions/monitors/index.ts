@@ -19,6 +19,8 @@ const claimedSchema = z.object({
   categories: names,
   accounts: names,
   transactions: names,
+  // Banco anterior à geladeira: sem o campo, nenhum nome de desejo.
+  wishes: names.default({}),
 })
 /** Só os ids, para devolver à fila o que o banco já marcou quando o resto não confere. */
 const claimedIdsSchema = z.object({ alerts: z.array(z.object({ id: z.uuid() })) })
@@ -31,11 +33,12 @@ const notifier: TelegramNotifier | null =
     : {
         // Texto puro, sem parse_mode: nome de categoria ou descrição nunca vira
         // marcação. Sem prévia: link numa descrição importada não vira cartão.
-        send: (chatId, text) =>
+        send: (chatId, text, keyboard) =>
           api.call('sendMessage', {
             chat_id: chatId,
             text,
             link_preview_options: { is_disabled: true },
+            ...(keyboard === undefined ? {} : { reply_markup: keyboard }),
           }),
       }
 
