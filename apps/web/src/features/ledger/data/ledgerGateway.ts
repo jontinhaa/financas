@@ -24,12 +24,16 @@ import type {
   Category,
   CategoryInput,
   CategoryRule,
+  Goal,
+  GoalAllocation,
   ImportOutcome,
   ImportRecord,
   ImportRowInput,
   InstallmentPurchaseInput,
   MonitorChannel,
   MonitorSetting,
+  MonthFocus,
+  PixProfile,
   TelegramLinkStatus,
   Reimbursement,
   ReimbursementInput,
@@ -242,4 +246,43 @@ export interface LedgerGateway {
    * leitura da IA ainda sem validar: quem confere é o core, fora da carga inicial.
    */
   interpretWithAi: (task: 'entry' | 'question', text: string) => Promise<LedgerResult<unknown>>
+
+  /**
+   * Chave Pix da própria pessoa, para o "Cobrar" (ADR 0028). Só o app lê:
+   * o bot e os vigias não. null = sem chave.
+   */
+  getPixProfile: () => Promise<LedgerResult<PixProfile | null>>
+  /** Grava a chave já normalizada pelo core; null apaga. */
+  setPixProfile: (profile: PixProfile | null) => Promise<LedgerResult<void>>
+
+  /** Metas, ativas e arquivadas, da mais antiga para a mais nova. */
+  listGoals: () => Promise<LedgerResult<Goal[]>>
+  createGoal: (name: string) => Promise<LedgerResult<Goal>>
+  /** A sobra anotada no mês (uma por mês); null = nada anotado. */
+  getGoalAllocation: (month: YearMonth) => Promise<LedgerResult<GoalAllocation | null>>
+  /** Anota a sobra; tocar de novo troca a meta e o valor, sem somar. */
+  setMonthGoal: (
+    goalId: string,
+    month: YearMonth,
+    amountCents: Cents,
+  ) => Promise<LedgerResult<void>>
+  /** O "Desfazer" da sobra. */
+  deleteGoalAllocation: (id: string) => Promise<LedgerResult<void>>
+
+  /** Vários tetos de uma vez, numa transação: tudo ou nada. */
+  setBudgets: (
+    month: YearMonth,
+    items: readonly { categoryId: string; plannedCents: Cents }[],
+  ) => Promise<LedgerResult<void>>
+
+  /** O foco do mês, se houver. */
+  getMonthFocus: (month: YearMonth) => Promise<LedgerResult<MonthFocus | null>>
+  /** Combina ou muda o foco do mês (um por mês). */
+  setMonthFocus: (
+    month: YearMonth,
+    categoryId: string,
+    maxCount: number,
+  ) => Promise<LedgerResult<void>>
+  /** O "Desfazer" do foco. */
+  deleteMonthFocus: (id: string) => Promise<LedgerResult<void>>
 }

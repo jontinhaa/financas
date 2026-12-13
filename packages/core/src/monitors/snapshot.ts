@@ -12,7 +12,7 @@ import { isCents } from '../money.ts'
 import { CADENCES } from '../recurring/series.ts'
 import { SERIES_STATUSES } from '../recurring/status.ts'
 import { isLocalDate } from '../time.ts'
-import { MONITOR_KEYS, type LocalClock, type MonitorInput } from './types.ts'
+import { BUILTIN_MONITOR_KEYS, type LocalClock, type MonitorInput } from './types.ts'
 
 const cents = z.number().refine(isCents, 'precisa ser um inteiro em centavos')
 const localDate = z.string().refine(isLocalDate, 'data inválida')
@@ -56,7 +56,7 @@ export const monitorSnapshotSchema = z.strictObject({
   rules: z.array(
     z.strictObject({
       id: z.uuid(),
-      monitorKey: z.enum(MONITOR_KEYS),
+      monitorKey: z.enum(BUILTIN_MONITOR_KEYS),
       dayOfMonth: z.number().int().min(1).max(28).nullable(),
       localTime: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/),
     }),
@@ -81,6 +81,9 @@ export const monitorSnapshotSchema = z.strictObject({
       }),
     )
     .default([]),
+  // Regras próprias (foco do mês, ADR 0028). O filtro é conferido no vigia,
+  // regra por regra: um filtro ruim não derruba a rodada.
+  customRules: z.array(z.strictObject({ id: z.uuid(), filter: z.unknown() })).default([]),
 })
 
 export type MonitorSnapshot = z.infer<typeof monitorSnapshotSchema>

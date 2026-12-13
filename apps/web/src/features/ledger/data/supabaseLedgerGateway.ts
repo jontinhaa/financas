@@ -35,11 +35,14 @@ import type {
   AmountRow,
   Category,
   CategoryRule,
+  Goal,
+  GoalAllocation,
   ImportRecord,
   MonitorSetting,
-  TelegramLinkStatus,
+  MonthFocus,
   Reimbursement,
   Tag,
+  TelegramLinkStatus,
   Transaction,
   TransactionSource,
   Wish,
@@ -295,6 +298,55 @@ const toSeries = (r: SeriesRow): StoredSeries => ({
   amountCents: r.amount_cents,
   transactionId: r.transaction_id,
 })
+
+interface GoalRow {
+  id: string
+  name: string
+  target_cents: number | null
+  archived_at: string | null
+}
+
+const toGoal = (r: GoalRow): Goal => ({
+  id: r.id,
+  name: r.name,
+  targetCents: r.target_cents,
+  archived: r.archived_at !== null,
+})
+
+interface AllocationRow {
+  id: string
+  goal_id: string
+  month: string
+  amount_cents: number
+}
+
+const toAllocation = (r: AllocationRow): GoalAllocation => ({
+  id: r.id,
+  goalId: r.goal_id,
+  month: r.month.slice(0, 7),
+  amountCents: r.amount_cents,
+})
+
+interface FocusRow {
+  id: string
+  filter: unknown
+}
+
+/**
+ * O filtro do foco vindo do banco (o check da tabela já garante o formato).
+ * Conferido à mão, sem o Zod, porque este arquivo entra na carga inicial.
+ */
+function toFocus(r: FocusRow): MonthFocus {
+  const f = r.filter as { month?: unknown; categoryId?: unknown; maxCount?: unknown } | null
+  if (
+    typeof f?.month !== 'string' ||
+    typeof f.categoryId !== 'string' ||
+    typeof f.maxCount !== 'number'
+  ) {
+    throw new Error('valor inesperado vindo do banco')
+  }
+  return { id: r.id, month: f.month, categoryId: f.categoryId, maxCount: f.maxCount }
+}
 
 interface AlertRow {
   id: string
@@ -1176,6 +1228,138 @@ export function createSupabaseLedgerGateway(supabase: AppSupabaseClient): Ledger
           return fail(assistantError(json, res.status))
         }
         return fail('network')
+      }),
+
+    getPixProfile: () =>
+      guard(async () => {
+        // Lista explícita: o perfil tem outras colunas que esta tela não usa.
+        const response = await supabase
+          .from('profiles')
+          .select('pix_key, pix_name, pix_city')
+          .maybeSingle()
+        if (response.error !== null) return fail(mapLedgerError(response.error))
+        const row = response.data
+        if (row?.pix_key == null || row.pix_name === null || row.pix_city === null) {
+          return ok(null)
+        }
+        return ok({ key: row.pix_key, name: row.pix_name, city: row.pix_city })
+      }),
+
+    setPixProfile: (profile) =>
+      guard(async () => {
+        const { data } = await supabase.auth.getSession()
+        const userId = data.session?.user.id
+        if (userId === undefined) return fail('session_expired')
+        // PATCH com a chave no corpo, nunca na URL (o log do servidor guarda a URL).
+        const response = await supabase
+          .from('profiles')
+          .update({
+            pix_key: profile?.key ?? null,
+            pix_name: profile?.name ?? null,
+            pix_city: profile?.city ?? null,
+          })
+          .eq('user_id', userId)
+          .select('user_id')
+        if (response.error !== null) return fail(mapLedgerError(response.error))
+        return response.data.length > 0 ? ok(undefined) : fail('not_found')
+      }),
+
+    listGoals: () =>
+      guard(async () => {
+        const response = await supabase
+          .from('goals')
+          .select('id, name, target_cents, archived_at')
+          .order('created_at')
+          .order('id')
+        return settle(response, (rows) => rows.map(toGoal))
+      }),
+
+    createGoal: (name) =>
+      guard(async () => {
+        const response = await supabase
+          .from('goals')
+          .insert({ name })
+          .select('id, name, target_cents, archived_at')
+          .single()
+        return settle(response, toGoal)
+      }),
+
+    getGoalAllocation: (month) =>
+      guard(async () => {
+        const response = await supabase
+          .from('goal_allocations')
+          .select('id, goal_id, month, amount_cents')
+          .eq('month', monthRange(month).first)
+          .maybeSingle()
+        if (response.error !== null) return fail(mapLedgerError(response.error))
+        try {
+          return ok(response.data === null ? null : toAllocation(response.data))
+        } catch {
+          return fail('unknown')
+        }
+      }),
+
+    setMonthGoal: (goalId, month, amountCents) =>
+      guard(async () => {
+        const { error } = await supabase.rpc('set_month_goal', {
+          p_goal_id: goalId,
+          p_month: monthRange(month).first,
+          p_amount_cents: amountCents,
+        })
+        return error === null ? ok(undefined) : fail(mapLedgerError(error))
+      }),
+
+    deleteGoalAllocation: (id) =>
+      guard(async () => {
+        const response = await supabase.from('goal_allocations').delete().eq('id', id).select('id')
+        return settleChange(response)
+      }),
+
+    setBudgets: (month, items) =>
+      guard(async () => {
+        const { error } = await supabase.rpc('set_budgets', {
+          p_month: monthRange(month).first,
+          p_items: items.map((i) => ({ categoryId: i.categoryId, plannedCents: i.plannedCents })),
+        })
+        return error === null ? ok(undefined) : fail(mapLedgerError(error))
+      }),
+
+    getMonthFocus: (month) =>
+      guard(async () => {
+        const response = await supabase
+          .from('alert_rules')
+          .select('id, filter')
+          .eq('kind', 'custom')
+          .eq('filter->>type', 'focus')
+          .eq('filter->>month', month)
+          .maybeSingle()
+        if (response.error !== null) return fail(mapLedgerError(response.error))
+        try {
+          return ok(response.data === null ? null : toFocus(response.data))
+        } catch {
+          return fail('unknown')
+        }
+      }),
+
+    setMonthFocus: (month, categoryId, maxCount) =>
+      guard(async () => {
+        const { error } = await supabase.rpc('set_month_focus', {
+          p_month: monthRange(month).first,
+          p_category_id: categoryId,
+          p_max_count: maxCount,
+        })
+        return error === null ? ok(undefined) : fail(mapLedgerError(error))
+      }),
+
+    deleteMonthFocus: (id) =>
+      guard(async () => {
+        const response = await supabase
+          .from('alert_rules')
+          .delete()
+          .eq('id', id)
+          .eq('kind', 'custom')
+          .select('id')
+        return settleChange(response)
       }),
   }
 }

@@ -8,6 +8,7 @@ import { budgetThresholds } from './budgetThreshold.ts'
 import { monitorContext, type MonitorContext } from './context.ts'
 import { duplicateCharges } from './duplicateCharge.ts'
 import { feesSpotted } from './feeSpotted.ts'
+import { monthFocusAlerts } from './monthFocus.ts'
 import { monthlyClose } from './monthlyClose.ts'
 import { alertPayloadSchema, type AlertPayload } from './payload.ts'
 import { recurringChanges } from './recurringChange.ts'
@@ -41,11 +42,14 @@ function findingsOf(input: MonitorInput, context: MonitorContext, rule: MonitorR
       return annualBills(input, rule)
     case 'fee_spotted':
       return feesSpotted(input)
+    // Regra própria: roda abaixo, pelas customRules.
+    case 'month_focus':
+      return []
   }
 }
 
 export function runMonitors(input: MonitorInput): AlertDraft[] {
-  if (input.rules.length === 0) return []
+  if (input.rules.length === 0 && (input.customRules ?? []).length === 0) return []
   const context = monitorContext(input)
   const drafts: AlertDraft[] = []
   for (const rule of input.rules) {
@@ -58,6 +62,14 @@ export function runMonitors(input: MonitorInput): AlertDraft[] {
         payload: alertPayloadSchema.parse(finding.payload),
       })
     }
+  }
+  for (const finding of monthFocusAlerts(input, context)) {
+    drafts.push({
+      ruleId: finding.ruleId,
+      monitorKey: 'month_focus',
+      dedupeKey: finding.dedupeKey,
+      payload: alertPayloadSchema.parse(finding.payload),
+    })
   }
   return drafts
 }

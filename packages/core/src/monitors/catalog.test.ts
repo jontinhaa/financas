@@ -108,6 +108,26 @@ const samples: AlertPayload[] = [
     amountCents: 2000,
     occurredOn: '2026-12-05',
   },
+  {
+    type: 'month_focus',
+    month: '2026-12',
+    categoryId: id('delivery'),
+    count: 4,
+    maxCount: 4,
+    spentCents: 16800,
+    stage: 'at',
+    daysLeft: 9,
+  },
+  {
+    type: 'month_focus',
+    month: '2026-12',
+    categoryId: id('delivery'),
+    count: 5,
+    maxCount: 4,
+    spentCents: 21200,
+    stage: 'over',
+    daysLeft: 3,
+  },
 ]
 
 describe('renderAlert', () => {
@@ -124,6 +144,8 @@ describe('renderAlert', () => {
       'Boto',
       'Formiga',
       'Morcego',
+      'Pirarucu',
+      'Pirarucu',
     ])
     expect(texts[0]?.body).toBe(
       'Netflix de R$ 55,90 apareceu duas vezes na conta Inter, em 03/12 e 04/12. Se foi engano, apague uma delas e fale com o banco. 🦉',
@@ -139,6 +161,16 @@ describe('renderAlert', () => {
       'Fone de R$ 300,00 está esperando na geladeira. Dá pra dizer que ainda quer, que desistiu ou que já comprou. 🦥',
     )
     expect(texts[6]?.action).toEqual({ kind: 'wish', id: id('fone') })
+    expect(texts[5]?.action).toEqual({ kind: 'closing', month: '2026-11' })
+    expect(texts[5]?.body).toContain('Dá pra fazer o fechamento no app')
+    expect(texts[10]?.title).toBe('Foco do mês no limite')
+    expect(texts[10]?.body).toBe(
+      'Delivery chegou a 4 de 4 vezes em dezembro, R$ 168,00 no total. Faltam 9 dias para o mês virar: dá pra segurar até lá ou rever o foco no app. 🐟',
+    )
+    expect(texts[10]?.action).toEqual({ kind: 'closing', month: '2026-11' })
+    expect(texts[11]?.title).toBe('Foco do mês passou')
+    expect(texts[11]?.body).toContain('foi a 5 vezes em dezembro, uma a mais que as 4 combinadas')
+    expect(texts[11]?.body).toContain('O fechamento de dezembro conta como foi')
   })
 
   it('segue as regras de voz: um emoji no máximo, sempre um número, nunca bronca', () => {
@@ -182,6 +214,22 @@ describe('renderAlert', () => {
       ctx,
     )
     expect(body).toContain('bateu o teto de R$ 300,00 certinho')
+  })
+
+  it('foco de 1 vez e último dia do mês falam no singular e sem "até lá"', () => {
+    const base = {
+      type: 'month_focus',
+      month: '2026-12',
+      categoryId: id('delivery'),
+      spentCents: 4500,
+      daysLeft: 0,
+    } as const
+    const at = renderAlert({ ...base, count: 1, maxCount: 1, stage: 'at' }, ctx)
+    expect(at.body).toContain('chegou ao limite de 1 vez em dezembro')
+    expect(at.body).toContain('Hoje é o último dia do mês: é só não gastar mais nisso hoje.')
+    expect(at.body).not.toContain('até lá')
+    const over = renderAlert({ ...base, count: 2, maxCount: 1, stage: 'over' }, ctx)
+    expect(over.body).toContain('uma a mais que a 1 combinada')
   })
 
   it('cada vigia tem um personagem com chave no formato da coluna persona', () => {

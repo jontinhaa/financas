@@ -82,11 +82,17 @@ export const PATHS = {
   beforeBuying: '/antes-de-comprar',
   recurring: '/contas-que-voltam',
   xray: '/raio-x',
+  closing: '/fechamento',
 } as const
 
 /** Painel do mês na tela inicial ("AAAA-MM"). */
 export function homePath(month: string): string {
   return `${PATHS.home}?mes=${encodeURIComponent(month)}`
+}
+
+/** Fechamento de um mês que acabou ("AAAA-MM"), ADR 0028. */
+export function closingPath(month: string): string {
+  return `${PATHS.closing}?mes=${encodeURIComponent(month)}`
 }
 
 /** Tetos do orçamento a partir de um mês ("AAAA-MM"). */
@@ -139,6 +145,7 @@ const ALLOWED: Record<Exclude<AuthStep, 'loading' | 'error'>, readonly string[]>
     PATHS.beforeBuying,
     PATHS.recurring,
     PATHS.xray,
+    PATHS.closing,
   ],
 }
 

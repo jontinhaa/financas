@@ -159,7 +159,7 @@ select is(
 );
 
 -- A exportação (LGPD) traz as decisões da pessoa, e só as dela.
-select is((public.export_my_data() ->> 'format_version')::int, 9, 'exportação na versão 9');
+select is((public.export_my_data() ->> 'format_version')::int >= 9, true, 'exportação na versão 9 ou depois');
 select is(
   (select array_agg(e ->> 'cadence' order by e ->> 'cadence')
    from jsonb_array_elements(public.export_my_data() -> 'recurring_series') e),

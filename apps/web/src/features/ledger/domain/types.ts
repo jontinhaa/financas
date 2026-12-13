@@ -13,6 +13,7 @@ import type {
   TransactionInput,
   TransactionKind,
   WishStatus,
+  YearMonth,
 } from '@financas/core'
 
 export type AccountKind = (typeof ACCOUNT_KINDS)[number]
@@ -224,6 +225,40 @@ export interface SeriesDecisionInput {
   anchorOn: LocalDate | null
   amountCents: Cents | null
   transactionId: string | null
+}
+
+/** A chave Pix da própria pessoa, para o "Cobrar" (ADR 0028). Já normalizada. */
+export interface PixProfile {
+  key: string
+  /** Nome que aparece no Pix (até 25, sem acento). */
+  name: string
+  /** Cidade (até 15, sem acento). */
+  city: string
+}
+
+/** Para onde vai a sobra (ADR 0028). */
+export interface Goal {
+  id: string
+  name: string
+  targetCents: Cents | null
+  archived: boolean
+}
+
+/** A sobra de um mês anotada numa meta: uma por mês. */
+export interface GoalAllocation {
+  id: string
+  goalId: string
+  /** O mês em que a sobra foi anotada (o fechamento de novembro anota em dezembro). */
+  month: YearMonth
+  amountCents: Cents
+}
+
+/** O foco do mês (regra própria do Pirarucu). */
+export interface MonthFocus {
+  id: string
+  month: YearMonth
+  categoryId: string
+  maxCount: number
 }
 
 /** Recebido por um lançamento de entrada, ou fora do app (dinheiro na mão) numa data. */
