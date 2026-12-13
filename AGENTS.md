@@ -143,7 +143,7 @@ Próximas (detalhes, ordem e porta de decisão em `docs/roadmap.md`):
 - [ ] 13. Entrada na hora: lançar por voz no Telegram e pelo compartilhar do Android
   - [x] 13a. Áudio no Telegram: transcrição com consentimento, teto de 30 s e cota diária
   - [x] 13b. Compartilhar do Android: share target só de texto, prévia sem gravar nada (ADR 0013)
-  - [ ] 13c. Notificações do banco (ADR 0025)
+  - [ ] 13c. Notificações do banco (ADR 0025, proposto: espera a amostra real)
 - [x] 14. Antes de comprar: "Cabe no bolso?" e geladeira de desejos, com a Preguiça (ADR 0026)
 - [x] 15. Detectores: contas que voltam e raio-X do dinheiro perdido (ADR 0027)
 - [x] 16. Ritual e cobrança: fechamento do mês em 5 minutos e cobrar com Pix (ADR 0028)
