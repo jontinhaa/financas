@@ -80,10 +80,19 @@ export function PrivacyPolicyPage() {
               simulação do "Cabe no bolso?" não grava nada.
             </li>
             <li>
+              Se você marcar uma conta que se repete como conta fixa ou mandar ignorar: um código
+              calculado a partir do nome e a sua escolha, para não perguntar de novo. O código não
+              mostra o nome, mas continua sendo um dado seu. Na conta do ano, também o dia e o valor
+              da última cobrança, para a Formiga avisar antes. Tudo isso fica até você tirar a conta
+              da lista ou excluir a sua conta, mesmo que apague o lançamento. O Raio-X e o plano
+              para sair das dívidas não gravam nada.
+            </li>
+            <li>
               Os avisos dos vigias (cobrança repetida, gasto fora do normal, teto do orçamento,
-              tendência da quinzena, fechamento do mês e lembrete da geladeira). Eles são calculados
-              no servidor do app, por regras, a partir dos seus lançamentos, sem IA. Cada aviso
-              guarda só ids, datas e valores, nunca a descrição nem o nome de quem te deve.
+              tendência da quinzena, fechamento do mês, lembrete da geladeira, assinatura mais cara
+              ou nova, conta do ano chegando e juros ou tarifa cobrados). Eles são calculados no
+              servidor do app, por regras, a partir dos seus lançamentos, sem IA. Cada aviso guarda
+              só ids, datas e valores, nunca a descrição nem o nome de quem te deve.
             </li>
             <li>
               Um histórico de segurança (ex.: códigos gerados, dados exportados), para você

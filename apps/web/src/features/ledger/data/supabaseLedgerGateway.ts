@@ -11,16 +11,21 @@
  */
 import {
   ACCOUNT_KINDS,
+  CADENCES,
   IMPORT_FORMATS,
   MONITOR_KEYS,
   monthRange,
+  SERIES_STATUSES,
+  seriesKeyHash,
   TRANSACTION_KINDS,
   WISH_STATUSES,
   type BudgetRow,
+  type StoredSeries,
 } from '@financas/core'
 
 import { FunctionsHttpError } from '@supabase/supabase-js'
 
+import { sha256Hex } from '../../../lib/importPlatform.ts'
 import type { AppSupabaseClient } from '../../../lib/supabaseTypes.ts'
 import { fail, ok, type LedgerErrorCode, type LedgerResult } from '../domain/errors.ts'
 import type {
@@ -66,6 +71,7 @@ const REIMBURSEMENT_COLUMNS =
   'id, expense_transaction_id, debtor_name, amount_cents, settled_on, settled_transaction_id, created_at'
 const WISH_COLUMNS =
   'id, title, amount_cents, installment_count, account_id, status, remind_on, decided_on, created_at'
+const SERIES_COLUMNS = 'id, series_key, cadence, status, anchor_on, amount_cents, transaction_id'
 /** Token do link de vínculo com o Telegram: 128 bits em base64url (ADR 0018). */
 const TELEGRAM_TOKEN = /^[A-Za-z0-9_-]{22}$/
 /** Ids por requisição em listTransactionsByIds (cada uuid ocupa 37 caracteres na URL). */
@@ -270,6 +276,26 @@ const toWish = (r: WishRow): Wish => ({
   createdAt: r.created_at,
 })
 
+interface SeriesRow {
+  id: string
+  series_key: string
+  cadence: string
+  status: string
+  anchor_on: string | null
+  amount_cents: number | null
+  transaction_id: string | null
+}
+
+const toSeries = (r: SeriesRow): StoredSeries => ({
+  id: r.id,
+  seriesKey: r.series_key,
+  cadence: oneOf(CADENCES, r.cadence),
+  status: oneOf(SERIES_STATUSES, r.status),
+  anchorOn: r.anchor_on,
+  amountCents: r.amount_cents,
+  transactionId: r.transaction_id,
+})
+
 interface AlertRow {
   id: string
   monitor_key: string
@@ -356,6 +382,14 @@ async function guard<T>(run: () => Promise<LedgerResult<T>>): Promise<LedgerResu
 export function createSupabaseLedgerGateway(supabase: AppSupabaseClient): LedgerGateway {
   const accountContext: ErrorContext = { duplicate: 'duplicate_account' }
   const categoryContext: ErrorContext = { duplicate: 'duplicate_category' }
+
+  /** O hash da chave com o id de quem está logado (ADR 0027). */
+  async function hashForSession(seriesKey: string): Promise<LedgerResult<string>> {
+    const { data } = await supabase.auth.getSession()
+    const userId = data.session?.user.id
+    if (userId === undefined) return fail('unknown')
+    return ok(await seriesKeyHash(userId, seriesKey, sha256Hex))
+  }
 
   return {
     listAccounts: () =>
@@ -943,6 +977,42 @@ export function createSupabaseLedgerGateway(supabase: AppSupabaseClient): Ledger
     deleteWish: (id) =>
       guard(async () => {
         const response = await supabase.from('wishes').delete().eq('id', id).select('id')
+        return settleChange(response)
+      }),
+
+    listSeriesDecisions: () =>
+      guard(async () => {
+        const rows = await fetchAllPages<SeriesRow>((from, to) =>
+          supabase.from('recurring_series').select(SERIES_COLUMNS).order('id').range(from, to),
+        )
+        if (!rows.ok) return rows
+        try {
+          return ok(rows.value.map(toSeries))
+        } catch {
+          return fail('unknown')
+        }
+      }),
+
+    hashSeriesKey: (seriesKey) => guard(() => hashForSession(seriesKey)),
+
+    createSeriesDecision: (input) =>
+      guard(async () => {
+        const hash = await hashForSession(input.seriesKey)
+        if (!hash.ok) return hash
+        const { error } = await supabase.from('recurring_series').insert({
+          series_key: hash.value,
+          cadence: input.cadence,
+          status: input.status,
+          anchor_on: input.anchorOn,
+          amount_cents: input.amountCents,
+          transaction_id: input.transactionId,
+        })
+        return error === null ? ok(undefined) : fail(mapLedgerError(error))
+      }),
+
+    deleteSeriesDecision: (id) =>
+      guard(async () => {
+        const response = await supabase.from('recurring_series').delete().eq('id', id).select('id')
         return settleChange(response)
       }),
 

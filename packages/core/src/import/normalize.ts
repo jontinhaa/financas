@@ -74,6 +74,11 @@ function stripPrefixes(words: string[]): string[] {
   }
 }
 
+/** As palavras do "quem", inteiras, sem os prefixos da operação. */
+export function operationWords(description: string): string[] {
+  return stripPrefixes(significantWords(description))
+}
+
 /**
  * Chave de regra de uma descrição: o "quem" da operação. "PIX ENVIADO
  * 05/11 Padaria Sol Nascente Belem BR" vira "padaria sol nascente". Devolve

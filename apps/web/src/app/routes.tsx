@@ -189,6 +189,18 @@ export const routes: RouteObject[] = [
             }),
           },
           {
+            path: PATHS.recurring,
+            lazy: async () => ({
+              Component: (await import('../features/recurring/ui/RecurringPage.tsx')).RecurringPage,
+            }),
+          },
+          {
+            path: PATHS.xray,
+            lazy: async () => ({
+              Component: (await import('../features/recurring/ui/XrayPage.tsx')).XrayPage,
+            }),
+          },
+          {
             path: PATHS.alerts,
             lazy: async () => ({
               Component: (await import('../features/alerts/ui/AlertsPage.tsx')).AlertsPage,
