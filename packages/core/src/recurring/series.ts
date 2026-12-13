@@ -1,0 +1,402 @@
+/**
+ * Contas que voltam (ADR 0027): acha no histórico o que se repete todo mês
+ * (assinatura, academia) e todo ano (IPVA, seguro, anuidade). Só por regras,
+ * sem IA, sobre os lançamentos que a pessoa já tem.
+ *
+ * Uma série é o mesmo "quem" (a chave das regras de categoria, ADR 0014, que
+ * ignora data, código e prefixo do banco), com valor parecido e intervalo
+ * regular. Compra avulsa no mesmo lugar no meio da série desfaz a série: o
+ * mercado da semana não é assinatura.
+ */
+import { normalizeText, operationWords, RULE_PATTERN_MIN_LENGTH } from '../import/normalize.ts'
+import { addMonthsClamped } from '../card/cycle.ts'
+import type { Cents } from '../money.ts'
+import { addDays, type LocalDate } from '../time.ts'
+
+export const CADENCES = ['monthly', 'yearly'] as const
+export type Cadence = (typeof CADENCES)[number]
+
+/** Intervalo de uma série mensal, em dias (fevereiro e fim de semana cabem). */
+export const MONTHLY_GAP = { min: 25, max: 35 } as const
+/** Intervalo de uma série anual, em dias. */
+export const YEARLY_GAP = { min: 330, max: 400 } as const
+/** Ocorrências para a série mensal valer (a "nova" tem duas). */
+export const MONTHLY_MIN_OCCURRENCES = 3
+/** Diferença aceita entre as cobranças da série, em % da mediana. */
+export const MONTHLY_TOLERANCE_PERCENT = 15
+export const YEARLY_TOLERANCE_PERCENT = 30
+/** Aumento que vale aviso: pelo menos 5% e pelo menos R$ 1,00. */
+export const PRICE_CHANGE_MIN_PERCENT = 5
+export const PRICE_CHANGE_MIN_CENTS = 100
+/** Mensal sem cobrança há mais que o intervalo + isto: parou (cancelou). */
+export const MONTHLY_GRACE_DAYS = 10
+/** Intervalo abaixo disto na mesma chave: hábito (Uber, iFood), não conta. */
+export const HABIT_GAP_DAYS = 20
+/** Pix e TED para pessoa: o valor quase não muda (aluguel, diarista). */
+export const PERSON_TOLERANCE_PERCENT = 5
+/**
+ * Histórico que a tela lê: 26 meses, para achar duas cobranças anuais a um
+ * ano de distância em qualquer ponto do ano. O vigia não precisa disso: a
+ * conta anual confirmada guarda a âncora (ADR 0027).
+ */
+export const SERIES_LOOKBACK_DAYS = 790
+/** Uma cobrança só com palavra de conta anual vale sugestão por este tempo. */
+export const YEARLY_KEYWORD_DAYS = 400
+/** Palavras de conta que vem uma vez por ano. */
+const YEARLY_WORDS = new Set(['ipva', 'iptu', 'licenciamento', 'seguro', 'anuidade', 'matricula'])
+/**
+ * Prefixos de quem processou o pagamento, não de quem recebeu: "PG *NETFLIX"
+ * e "NETFLIX.COM" são a mesma Netflix. Só valem aqui, para não mudar as
+ * regras de categoria (ADR 0014) nem a Coruja.
+ */
+const ACQUIRER_WORDS = new Set([
+  'pg',
+  'mp',
+  'paypal',
+  'ifd',
+  'ebanx',
+  'dl',
+  'pagseguro',
+  'mercadopago',
+  'sumup',
+])
+const SERIES_KEY_WORDS = 3
+
+export interface SeriesRow {
+  id: string
+  accountId: string
+  occurredOn: LocalDate
+  /** Negativo = saída. */
+  amountCents: Cents
+  description: string
+  transferId: string | null
+  installmentGroupId: string | null
+  /** A conta é cartão de crédito: "LOJA 02/10" é parcela, não data. */
+  onCard: boolean
+}
+
+export interface SeriesCharge {
+  id: string
+  accountId: string
+  occurredOn: LocalDate
+  /** Positivo. */
+  amountCents: Cents
+}
+
+export interface PriceChange {
+  from: SeriesCharge
+  to: SeriesCharge
+}
+
+export interface Series {
+  /** A chave das regras ("netflix", "detran pa"): guardada em recurring_series. */
+  seriesKey: string
+  cadence: Cadence
+  /** Da mais antiga à mais nova. */
+  charges: SeriesCharge[]
+  last: SeriesCharge
+  /** Mediana das cobranças da série. */
+  typicalCents: Cents
+  /** Quando a próxima deve vir. */
+  nextOn: LocalDate
+  /** Só mensal: a última subiu em relação à anterior. */
+  priceChange: PriceChange | null
+  /** Mensal com só duas cobranças, a primeira recente: "foi um teste grátis?". */
+  isNew: boolean
+  /** Anual achada só pela palavra ("IPVA"), com uma cobrança: só sugestão. */
+  fromKeyword: boolean
+  /** Pix ou TED para pessoa: nunca vira "nova" nem anual. */
+  toPerson: boolean
+}
+
+/**
+ * A chave da série: o "quem" sem o prefixo da operação nem o do adquirente,
+ * em até 3 palavras. null quando não sobra nada que identifique.
+ */
+export function seriesKeyOf(description: string): string | null {
+  let words = operationWords(description)
+  while (words.length > 0 && ACQUIRER_WORDS.has(words[0] ?? '')) words = words.slice(1)
+  const key = words.slice(0, SERIES_KEY_WORDS).join(' ')
+  return key.length >= RULE_PATTERN_MIN_LENGTH ? key : null
+}
+
+/** "LOJA X 02/10": a parcela 2 de 10 que veio sem o grupo de parcelas. */
+export function looksLikeInstallment(description: string): boolean {
+  for (const match of description.matchAll(/(?<!\d)(\d{1,2})\/(\d{1,2})(?![\d/])/g)) {
+    const n = Number(match[1])
+    const total = Number(match[2])
+    if (n >= 1 && n <= total && total >= 2 && total <= 24) return true
+  }
+  return false
+}
+
+function isPersonTransfer(description: string): boolean {
+  return /^(pix|ted|doc|transferencia|transf)\b/.test(normalizeText(description))
+}
+
+function hasYearlyWord(description: string): boolean {
+  return normalizeText(description)
+    .split(' ')
+    .some((w) => YEARLY_WORDS.has(w))
+}
+
+function dayNumber(date: LocalDate): number {
+  const [y = 0, m = 1, d = 1] = date.split('-').map(Number)
+  return Date.UTC(y, m - 1, d) / 86_400_000
+}
+
+function gap(a: SeriesCharge, b: SeriesCharge): number {
+  return dayNumber(b.occurredOn) - dayNumber(a.occurredOn)
+}
+
+function median(values: readonly number[]): number {
+  const sorted = [...values].sort((a, b) => a - b)
+  const mid = Math.floor(sorted.length / 2)
+  if (sorted.length % 2 === 1) return sorted[mid] ?? 0
+  // Inteiro: a média dos dois do meio, arredondada para baixo.
+  return Math.floor(((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2)
+}
+
+function within(charges: readonly SeriesCharge[], percent: number): boolean {
+  const mid = median(charges.map((c) => c.amountCents))
+  return charges.every((c) => Math.abs(c.amountCents - mid) * 100 <= mid * percent)
+}
+
+/** "Assinatura nova?" só com o mesmo valor (até 1%): duas idas ao mesmo restaurante não são. */
+const NEW_SERIES_TOLERANCE_PERCENT = 1
+
+/**
+ * Trechos de preço da cadeia: uma cobrança que muda mais que a tolerância em
+ * relação à anterior abre um trecho novo (o aumento da Netflix é um degrau).
+ */
+function priceSegments(chain: readonly SeriesCharge[], percent: number): SeriesCharge[][] {
+  const segments: SeriesCharge[][] = []
+  let previous: SeriesCharge | undefined
+  for (const charge of chain) {
+    const current = segments.at(-1)
+    if (
+      current === undefined ||
+      previous === undefined ||
+      Math.abs(charge.amountCents - previous.amountCents) * 100 > previous.amountCents * percent
+    ) {
+      segments.push([charge])
+    } else {
+      current.push(charge)
+    }
+    previous = charge
+  }
+  return segments
+}
+
+/**
+ * Série de preço estável com degraus: algum trecho tem 2 cobranças ou mais, e
+ * os do meio também. O primeiro pode ter uma só (o mês promocional) e o
+ * último também (o aumento que acabou de chegar). Valor que pula todo mês
+ * (posto, mercado) não fecha trecho nenhum.
+ */
+function stableWithSteps(chain: readonly SeriesCharge[], percent: number): boolean {
+  const segments = priceSegments(chain, percent)
+  return (
+    segments.some((segment) => segment.length >= 2) &&
+    segments.slice(1, -1).every((segment) => segment.length >= 2)
+  )
+}
+
+/**
+ * A cadeia mensal que termina na cobrança mais nova: cada uma 25 a 35 dias
+ * depois da anterior. Uma cobrança a mais logo antes da última (menos de 20
+ * dias) é hábito, não série; mais para trás, só encerra a cadeia (uma
+ * duplicata antiga não esconde a assinatura).
+ */
+function monthlyChain(charges: readonly SeriesCharge[]): SeriesCharge[] {
+  const chain: SeriesCharge[] = []
+  for (let i = charges.length - 1; i >= 0; i--) {
+    const current = charges[i]
+    if (current === undefined) break
+    const next = chain[0]
+    if (next === undefined) {
+      chain.unshift(current)
+      continue
+    }
+    const days = gap(current, next)
+    if (days < HABIT_GAP_DAYS && chain.length === 1) return [] // hábito: não é série
+    if (days < MONTHLY_GAP.min || days > MONTHLY_GAP.max) break
+    chain.unshift(current)
+  }
+  return chain
+}
+
+function priceChangeOf(chain: readonly SeriesCharge[]): PriceChange | null {
+  const to = chain.at(-1)
+  const from = chain.at(-2)
+  if (to === undefined || from === undefined) return null
+  const diff = to.amountCents - from.amountCents
+  if (diff < PRICE_CHANGE_MIN_CENTS) return null
+  if (diff * 100 < from.amountCents * PRICE_CHANGE_MIN_PERCENT) return null
+  return { from, to }
+}
+
+interface Group {
+  key: string
+  charges: SeriesCharge[]
+  toPerson: boolean
+  yearlyWord: boolean
+}
+
+function monthlySeries({ key, charges, toPerson }: Group, today: LocalDate): Series | null {
+  const chain = monthlyChain(charges)
+  const last = chain.at(-1)
+  if (last === undefined || chain.length < 2) return null
+  // O aumento não desfaz a série: ele abre um trecho de preço novo.
+  const tolerance = toPerson ? PERSON_TOLERANCE_PERCENT : MONTHLY_TOLERANCE_PERCENT
+  const isNew =
+    !toPerson &&
+    chain.length === 2 &&
+    charges.length === 2 &&
+    priceSegments(chain, NEW_SERIES_TOLERANCE_PERCENT).length === 1
+  if (!isNew && !stableWithSteps(chain, tolerance)) return null
+  if (chain.length < MONTHLY_MIN_OCCURRENCES && !isNew) return null
+  const nextOn = addMonthsClamped(last.occurredOn, 1)
+  if (dayNumber(today) > dayNumber(nextOn) + MONTHLY_GRACE_DAYS) return null
+  return {
+    seriesKey: key,
+    cadence: 'monthly',
+    charges: chain,
+    last,
+    typicalCents: median(chain.map((c) => c.amountCents)),
+    nextOn,
+    priceChange: priceChangeOf(chain),
+    isNew,
+    fromKeyword: false,
+    toPerson,
+  }
+}
+
+function yearlySeries(
+  { key, charges, toPerson, yearlyWord }: Group,
+  today: LocalDate,
+): Series | null {
+  if (toPerson) return null
+  const last = charges.at(-1)
+  if (last === undefined) return null
+  const nextOn = addMonthsClamped(last.occurredOn, 12)
+  if (nextOn < today) return null
+  const previous = charges.at(-2)
+  if (previous === undefined) {
+    if (!yearlyWord || last.occurredOn < addDays(today, -YEARLY_KEYWORD_DAYS)) return null
+    return {
+      seriesKey: key,
+      cadence: 'yearly',
+      charges: [last],
+      last,
+      typicalCents: last.amountCents,
+      nextOn,
+      priceChange: null,
+      isNew: false,
+      fromKeyword: true,
+      toPerson: false,
+    }
+  }
+  const days = gap(previous, last)
+  if (days < YEARLY_GAP.min || days > YEARLY_GAP.max) return null
+  const pair = [previous, last]
+  if (!within(pair, YEARLY_TOLERANCE_PERCENT)) return null
+  return {
+    seriesKey: key,
+    cadence: 'yearly',
+    charges: pair,
+    last,
+    typicalCents: last.amountCents,
+    nextOn,
+    priceChange: null,
+    isNew: false,
+    fromKeyword: false,
+    toPerson: false,
+  }
+}
+
+/**
+ * As séries de hoje, das mensais para as anuais, e por chave. `rows` deve
+ * cobrir pelo menos SERIES_LOOKBACK_DAYS antes de hoje.
+ */
+export function detectSeries(rows: readonly SeriesRow[], today: LocalDate): Series[] {
+  const from = addDays(today, -SERIES_LOOKBACK_DAYS)
+  const groups = new Map<string, Group>()
+  for (const row of rows) {
+    if (row.amountCents >= 0 || row.transferId !== null || row.installmentGroupId !== null) continue
+    if (row.occurredOn < from || row.occurredOn > today) continue
+    if (row.onCard && looksLikeInstallment(row.description)) continue
+    const key = seriesKeyOf(row.description)
+    if (key === null) continue
+    const charge = {
+      id: row.id,
+      accountId: row.accountId,
+      occurredOn: row.occurredOn,
+      amountCents: -row.amountCents,
+    }
+    const group = groups.get(key)
+    if (group === undefined) {
+      groups.set(key, {
+        key,
+        charges: [charge],
+        toPerson: isPersonTransfer(row.description),
+        yearlyWord: hasYearlyWord(row.description),
+      })
+    } else {
+      group.charges.push(charge)
+      group.toPerson ||= isPersonTransfer(row.description)
+      group.yearlyWord ||= hasYearlyWord(row.description)
+    }
+  }
+
+  const found: Series[] = []
+  for (const group of groups.values()) {
+    group.charges.sort(
+      (a, b) => a.occurredOn.localeCompare(b.occurredOn) || a.id.localeCompare(b.id),
+    )
+    const series = monthlySeries(group, today) ?? yearlySeries(group, today)
+    if (series !== null) found.push(series)
+  }
+  return found.sort(
+    (a, b) =>
+      CADENCES.indexOf(a.cadence) - CADENCES.indexOf(b.cadence) ||
+      a.seriesKey.localeCompare(b.seriesKey),
+  )
+}
+
+/**
+ * O próximo vencimento de uma conta do ano a partir da âncora (a última
+ * cobrança): âncora mais 1, 2... anos, o primeiro a partir de hoje.
+ */
+export function nextYearlyDue(anchorOn: LocalDate, today: LocalDate): LocalDate {
+  let years = 1
+  let due = addMonthsClamped(anchorOn, 12)
+  while (due < today && years < 100) {
+    years += 1
+    due = addMonthsClamped(anchorOn, 12 * years)
+  }
+  return due
+}
+
+/**
+ * Quanto guardar por mês para a conta chegar coberta: o valor dividido pelas
+ * viradas de mês até o vencimento (pelo menos 1), arredondado para cima.
+ */
+export function monthlyReserve(
+  amountCents: Cents,
+  dueOn: LocalDate,
+  today: LocalDate,
+): { months: number; monthlyCents: Cents } {
+  const [ty = 0, tm = 1] = today.split('-').map(Number)
+  const [ny = 0, nm = 1] = dueOn.split('-').map(Number)
+  const months = Math.max(1, (ny - ty) * 12 + (nm - tm))
+  return { months, monthlyCents: Math.ceil(amountCents / months) }
+}
+
+/** Quanto guardar por mês para a anual achada chegar coberta. */
+export function yearlyReserve(
+  series: Series,
+  today: LocalDate,
+): { months: number; monthlyCents: Cents } {
+  return monthlyReserve(series.typicalCents, series.nextOn, today)
+}

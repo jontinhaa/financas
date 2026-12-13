@@ -9,9 +9,12 @@ export type {
   MonitorTransaction,
   MonitorWish,
 } from './types.ts'
-export { alertPayloadSchema, MAX_ITEMS_PER_ALERT } from './payload.ts'
+export { ALERTED_FEE_KINDS, alertPayloadSchema, MAX_ITEMS_PER_ALERT } from './payload.ts'
 export type {
   AlertPayload,
+  AnnualBillPayload,
+  FeeSpottedPayload,
+  RecurringChangePayload,
   BudgetThresholdPayload,
   CategoryDelta,
   DuplicateChargePayload,
@@ -33,6 +36,8 @@ export { TRENDS_DAY, TRENDS_MIN_DIFF_CENTS, TRENDS_MIN_PERCENT } from './trends.
 export { MONTHLY_CLOSE_DEFAULT_DAY } from './monthlyClose.ts'
 export { WISH_CATCH_UP_DAYS } from './wishCheck.ts'
 export { runMonitors } from './runMonitors.ts'
+export { RECURRING_RECENT_DAYS, seriesRowsOf, withSeriesStatus } from './recurringChange.ts'
+export { ANNUAL_NOTICE_DAYS } from './annualBill.ts'
 export { monitorSnapshotSchema, toMonitorInput } from './snapshot.ts'
 export type { MonitorSnapshot } from './snapshot.ts'
 export { monthName, PERSONAS, renderAlert } from './catalog.ts'

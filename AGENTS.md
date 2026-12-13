@@ -145,7 +145,7 @@ Próximas (detalhes, ordem e porta de decisão em `docs/roadmap.md`):
   - [x] 13b. Compartilhar do Android: share target só de texto, prévia sem gravar nada (ADR 0013)
   - [ ] 13c. Notificações do banco (ADR 0025)
 - [x] 14. Antes de comprar: "Cabe no bolso?" e geladeira de desejos, com a Preguiça (ADR 0026)
-- [ ] 15. Detectores: contas que voltam e raio-X do dinheiro perdido
+- [x] 15. Detectores: contas que voltam e raio-X do dinheiro perdido (ADR 0027)
 - [ ] 16. Ritual e cobrança: fechamento do mês em 5 minutos e cobrar com Pix
 - [ ] 17. Nota fiscal item por item (NFC-e), começando por prova de conceito
 

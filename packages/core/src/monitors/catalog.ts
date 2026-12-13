@@ -61,6 +61,24 @@ export const PERSONAS: Record<MonitorKey, Persona> = {
     emoji: '🦥',
     watches: 'Geladeira de desejos: depois de 7 dias, pergunta se você ainda quer.',
   },
+  recurring_change: {
+    key: 'boto',
+    name: 'Boto',
+    emoji: '🐬',
+    watches: 'Contas que voltam: aumento de preço e assinatura nova.',
+  },
+  annual_bill: {
+    key: 'formiga',
+    name: 'Formiga',
+    emoji: '🐜',
+    watches: 'Contas do ano: avisa 30 dias antes, com o valor do ano passado.',
+  },
+  fee_spotted: {
+    key: 'morcego',
+    name: 'Morcego',
+    emoji: '🦇',
+    watches: 'Juros, multa, tarifa e anuidade, assim que aparecem.',
+  },
 }
 
 const MONTH_NAMES = [
@@ -87,6 +105,10 @@ const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 /** "2026-12-03" → "03/12". */
 const dayMonth = (date: LocalDate) => `${date.slice(8, 10)}/${date.slice(5, 7)}`
 
+/** "2027-01-03" → "3 de janeiro". */
+const dayLong = (date: LocalDate) =>
+  `${String(Number(date.slice(8, 10)))} de ${monthName(date.slice(0, 7))}`
+
 /** "a", "a e b", "a, b e c". */
 function joinList(items: readonly string[]): string {
   if (items.length <= 1) return items.join('')
@@ -112,6 +134,10 @@ export type AlertAction =
   | { kind: 'budget' }
   | { kind: 'month'; month: YearMonth }
   | { kind: 'wish'; id: string }
+  /** Contas que voltam (séries e contas do ano). */
+  | { kind: 'recurring' }
+  /** Raio-X do dinheiro perdido. */
+  | { kind: 'xray' }
 
 export interface RenderedAlert {
   persona: Persona
@@ -269,6 +295,59 @@ function renderWithEmoji(payload: AlertPayload, ctx: RenderContext): RenderedAle
         title: 'Ainda quer?',
         body: `${capitalize(label)} de ${money(payload.amountCents)} está esperando na geladeira. Dá pra dizer que ainda quer, que desistiu ou que já comprou. ${persona.emoji}`,
         action: { kind: 'wish', id: payload.wishId },
+      }
+    }
+
+    case 'recurring_change': {
+      const persona = PERSONAS.recurring_change
+      const label =
+        ctx.transactionLabel?.(payload.transactionId) ??
+        ctx.transactionLabel?.(payload.previousTransactionId)
+      if (payload.change === 'price') {
+        const diff = sumCents([payload.amountCents, -payload.previousAmountCents])
+        return {
+          persona,
+          title: 'Assinatura mais cara',
+          body: `${capitalize(label ?? 'Uma conta que se repete')} subiu de ${money(payload.previousAmountCents)} para ${money(payload.amountCents)} por mês, ${money(diff * 12)} a mais no ano. Se não compensa mais, dá pra trocar de plano ou cancelar. ${persona.emoji}`,
+          action: { kind: 'recurring' },
+        }
+      }
+      return {
+        persona,
+        title: 'Assinatura nova?',
+        body: `${capitalize(label ?? 'Uma cobrança')} cobrou ${money(payload.amountCents)} pela segunda vez, um mês depois da primeira. Se foi teste grátis, cancele antes de ${dayLong(payload.nextOn)}; se fica, marque como conta fixa no app. ${persona.emoji}`,
+        action: { kind: 'recurring' },
+      }
+    }
+
+    case 'annual_bill': {
+      const persona = PERSONAS.annual_bill
+      const label =
+        payload.transactionId === null ? undefined : ctx.transactionLabel?.(payload.transactionId)
+      return {
+        persona,
+        title: 'Conta do ano chegando',
+        body: `Da última vez, ${label ?? 'uma conta do ano'} veio em ${monthName(payload.lastOn.slice(0, 7))}: ${money(payload.amountCents)}. Deve vir lá por ${dayLong(payload.dueOn)}, então já dá pra separar esse valor. ${persona.emoji}`,
+        action: { kind: 'recurring' },
+      }
+    }
+
+    case 'fee_spotted': {
+      const persona = PERSONAS.fee_spotted
+      const amount = money(payload.amountCents)
+      const day = dayMonth(payload.occurredOn)
+      const body = {
+        fee: `Tarifa de ${amount} no dia ${day}. Dá pra pedir estorno no app do banco ou trocar para um pacote mais barato.`,
+        annual_fee: `Anuidade de ${amount} no dia ${day}. Vale pedir isenção no app do banco: tem cartão que tira a anuidade com um pedido ou com gasto mínimo.`,
+        fine: `Multa de ${amount} no dia ${day}. Vale pedir estorno pelo app do banco, principalmente se foi a primeira vez.`,
+        interest: `Juros de ${amount} no dia ${day}. Se foi rotativo, pagar a fatura inteira até o vencimento evita juros novos.`,
+        charges: `Encargos de ${amount} no dia ${day}. Se foi rotativo ou cheque especial, cobrir o saldo até o vencimento evita encargos novos.`,
+      }[payload.kind]
+      return {
+        persona,
+        title: 'Dinheiro que escapou',
+        body: `${body} ${persona.emoji}`,
+        action: { kind: 'xray' },
       }
     }
   }

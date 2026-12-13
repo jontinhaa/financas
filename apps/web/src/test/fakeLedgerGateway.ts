@@ -23,6 +23,7 @@ import {
   type ImportFormat,
   type LocalDate,
   type MonitorKey,
+  type StoredSeries,
   type WishStatus,
   type YearMonth,
 } from '@financas/core'
@@ -57,6 +58,7 @@ import type {
   Transaction,
   TransactionInput,
   TransferInput,
+  SeriesDecisionInput,
   Wish,
   WishInput,
 } from '../features/ledger/domain/types.ts'
@@ -91,6 +93,7 @@ export class FakeLedgerGateway implements LedgerGateway {
   budgets: BudgetRow[] = []
   reimbursements: Reimbursement[] = []
   wishes: Wish[] = []
+  seriesDecisions: StoredSeries[] = []
   alerts: AlertRecord[] = []
   dismissedAlerts: string[] = []
   monitors: MonitorSetting[] = MONITOR_KEYS.map((monitorKey) => ({
@@ -856,6 +859,43 @@ export class FakeLedgerGateway implements LedgerGateway {
     this.respond((): LedgerResult<void> => {
       if (!this.wishes.some((w) => w.id === id)) return fail('not_found')
       this.wishes = this.wishes.filter((w) => w.id !== id)
+      return ok(undefined)
+    })
+
+  /** No falso, o "hash" é legível: os testes conferem que o texto não vai cru. */
+  static seriesHash(seriesKey: string): string {
+    return `hash:${seriesKey}`
+  }
+
+  listSeriesDecisions = () => this.respond(() => ok(this.seriesDecisions.map((s) => ({ ...s }))))
+
+  hashSeriesKey = (seriesKey: string) =>
+    this.respond(() => ok(FakeLedgerGateway.seriesHash(seriesKey)))
+
+  createSeriesDecision = (input: SeriesDecisionInput) =>
+    this.respond((): LedgerResult<void> => {
+      const seriesKey = FakeLedgerGateway.seriesHash(input.seriesKey)
+      if (
+        this.seriesDecisions.some((s) => s.seriesKey === seriesKey && s.cadence === input.cadence)
+      ) {
+        return fail('unknown')
+      }
+      this.seriesDecisions.push({
+        id: crypto.randomUUID(),
+        seriesKey,
+        cadence: input.cadence,
+        status: input.status,
+        anchorOn: input.anchorOn,
+        amountCents: input.amountCents,
+        transactionId: input.transactionId,
+      })
+      return ok(undefined)
+    })
+
+  deleteSeriesDecision = (id: string) =>
+    this.respond((): LedgerResult<void> => {
+      if (!this.seriesDecisions.some((s) => s.id === id)) return fail('not_found')
+      this.seriesDecisions = this.seriesDecisions.filter((s) => s.id !== id)
       return ok(undefined)
     })
 

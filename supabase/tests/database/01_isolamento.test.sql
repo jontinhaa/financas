@@ -20,7 +20,7 @@ values
 
 select is((select count(*)::int from public.profiles where user_id = :a_id), 1, 'conta nova ganha perfil');
 select is((select count(*)::int from public.categories where user_id = :a_id), 15, 'conta nova ganha as categorias padrão');
-select is((select count(*)::int from public.alert_rules where user_id = :a_id and kind = 'builtin'), 6, 'conta nova ganha os 6 vigias');
+select is((select count(*)::int from public.alert_rules where user_id = :a_id and kind = 'builtin'), 9, 'conta nova ganha os 9 vigias');
 
 -- -----------------------------------------------------------------------------
 -- A, com 2FA, cria seus dados
@@ -71,7 +71,7 @@ select throws_ok(
   'A não cria vigia embutido'
 );
 delete from public.alert_rules where kind = 'builtin';
-select is((select count(*)::int from public.alert_rules where kind = 'builtin'), 6, 'A não apaga vigia embutido');
+select is((select count(*)::int from public.alert_rules where kind = 'builtin'), 9, 'A não apaga vigia embutido');
 update public.alert_rules set enabled = false where monitor_key = 'trends';
 select is((select enabled from public.alert_rules where monitor_key = 'trends'), false, 'A desliga um vigia');
 

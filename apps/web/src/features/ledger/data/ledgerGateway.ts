@@ -10,6 +10,7 @@ import type {
   Cents,
   ImportFormat,
   LocalDate,
+  StoredSeries,
   WishStatus,
   YearMonth,
 } from '@financas/core'
@@ -39,6 +40,7 @@ import type {
   Transaction,
   TransactionInput,
   TransferInput,
+  SeriesDecisionInput,
   Wish,
   WishInput,
 } from '../domain/types.ts'
@@ -183,6 +185,18 @@ export interface LedgerGateway {
    */
   setWishStatus: (id: string, status: WishStatus) => Promise<LedgerResult<void>>
   deleteWish: (id: string) => Promise<LedgerResult<void>>
+
+  /**
+   * Contas que voltam (ADR 0027): as decisões gravadas, com a chave em hash.
+   * O texto da chave nunca vai ao banco: o gateway calcula o hash com o id da
+   * sessão (seriesKeyHash do core).
+   */
+  listSeriesDecisions: () => Promise<LedgerResult<StoredSeries[]>>
+  /** O hash da chave para quem está logado, para casar com as decisões. */
+  hashSeriesKey: (seriesKey: string) => Promise<LedgerResult<string>>
+  createSeriesDecision: (input: SeriesDecisionInput) => Promise<LedgerResult<void>>
+  /** Desfazer e "Tirar da lista": apaga a decisão. */
+  deleteSeriesDecision: (id: string) => Promise<LedgerResult<void>>
 
   /** Avisos dos vigias (ADR 0009), do mais novo para o mais antigo, até `limit`. */
   listAlerts: (limit: number) => Promise<LedgerResult<AlertRecord[]>>

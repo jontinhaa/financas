@@ -21,7 +21,7 @@ values
 -- -----------------------------------------------------------------------------
 select is(
   (select jsonb_object_agg(monitor_key, persona) from public.alert_rules where user_id = :a_id),
-  '{"duplicate_charge":"coruja","unusual_spend":"onca","budget_threshold":"jabuti","trends":"arara","monthly_close":"pirarucu","wish_check":"preguica"}'::jsonb,
+  '{"duplicate_charge":"coruja","unusual_spend":"onca","budget_threshold":"jabuti","trends":"arara","monthly_close":"pirarucu","wish_check":"preguica","recurring_change":"boto","annual_bill":"formiga","fee_spotted":"morcego"}'::jsonb,
   'conta nova ganha os 5 vigias, cada um com o seu personagem'
 );
 select is(
@@ -89,7 +89,7 @@ select is(
   'do reembolso, só ids e valor'
 );
 select ok(position('Nome Secreto' in :'snap') = 0, 'o nome de quem deve nunca sai no retrato');
-select is(jsonb_array_length(:'snap'::jsonb -> 'rules'), 6, 'o retrato traz os vigias ligados');
+select is(jsonb_array_length(:'snap'::jsonb -> 'rules'), 9, 'o retrato traz os vigias ligados');
 select is(
   (select r ->> 'localTime' from jsonb_array_elements(:'snap'::jsonb -> 'rules') r where r ->> 'monitorKey' = 'unusual_spend'),
   '20:00',

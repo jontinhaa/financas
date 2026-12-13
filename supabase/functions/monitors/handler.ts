@@ -17,12 +17,14 @@ import {
   renderTelegramDigest,
   runMonitors,
   toMonitorInput,
+  withSeriesStatus,
   type AlertDraft,
   type DigestAlert,
   type LocalClock,
 } from '../../../packages/core/src/monitors/index.ts'
 import { errorResponse, jsonResponse } from '../_shared/http.ts'
 import { sameSecret, usableSecret } from '../_shared/secret.ts'
+import { sha256Hex } from '../_shared/sha256.ts'
 import { money } from '../telegram/format.ts'
 import { wishReminderKeyboard, type InlineKeyboard } from '../telegram/messages.ts'
 
@@ -233,7 +235,9 @@ export function createMonitorsHandler(deps: MonitorsDeps) {
       let failed = 0
       for (const userId of users) {
         try {
-          const input = toMonitorInput(await store.loadSnapshot(userId, window), clock)
+          const snapshot = toMonitorInput(await store.loadSnapshot(userId, window), clock)
+          // As decisões sobre as séries vêm em hash (ADR 0027): casa antes de rodar.
+          const input = await withSeriesStatus(snapshot, userId, sha256Hex)
           const drafts = runMonitors(input)
           for (let start = 0; start < drafts.length; start += SAVE_BATCH) {
             created += await store.saveAlerts(userId, drafts.slice(start, start + SAVE_BATCH))

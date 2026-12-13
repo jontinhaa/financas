@@ -57,7 +57,14 @@ export function referencedTransactionIds(records: readonly AlertRecord[]): strin
   for (const { payload } of parse(records)) {
     if (payload.type === 'duplicate_charge') {
       for (const t of payload.transactions) ids.add(t.id)
-    } else if (payload.type === 'unusual_spend') {
+    } else if (
+      payload.type === 'unusual_spend' ||
+      payload.type === 'recurring_change' ||
+      payload.type === 'fee_spotted'
+    ) {
+      ids.add(payload.transactionId)
+      if (payload.type === 'recurring_change') ids.add(payload.previousTransactionId)
+    } else if (payload.type === 'annual_bill' && payload.transactionId !== null) {
       ids.add(payload.transactionId)
     }
   }
@@ -76,6 +83,10 @@ function linkOf(action: AlertAction, transactions: ReadonlyMap<string, Transacti
       return { to: homePath(action.month), label: 'Ver o mês' }
     case 'wish':
       return { to: PATHS.beforeBuying, label: 'Ver a geladeira' }
+    case 'recurring':
+      return { to: PATHS.recurring, label: 'Ver contas que voltam' }
+    case 'xray':
+      return { to: PATHS.xray, label: 'Ver o Raio-X' }
   }
 }
 

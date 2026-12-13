@@ -90,6 +90,7 @@ function Home() {
         <MonthPanel />
         <CardsCard />
         <BeforeBuyingCard />
+        <RecurringCard />
         <BalancesCard />
         <RecentCard />
       </Fragment>
@@ -139,6 +140,32 @@ function BeforeBuyingCard() {
         <Button asChild variant="outline">
           <Link to={PATHS.beforeBuying}>Cabe no bolso?</Link>
         </Button>
+      </CardContent>
+    </Card>
+  )
+}
+
+/** Atalho para as contas que voltam e o Raio-X do dinheiro perdido (ADR 0027). */
+function RecurringCard() {
+  return (
+    <Card aria-labelledby="contas-e-taxas">
+      <CardHeader>
+        <h2 id="contas-e-taxas" className="text-lg font-semibold tracking-tight">
+          Contas e taxas
+        </h2>
+      </CardHeader>
+      <CardContent className="flex flex-col items-start gap-4">
+        <p className="text-sm">
+          Veja o que se repete todo mês e quanto foi embora em juros e tarifas.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link to={PATHS.recurring}>Contas que voltam</Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link to={PATHS.xray}>Raio-X</Link>
+          </Button>
+        </div>
       </CardContent>
     </Card>
   )
