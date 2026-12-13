@@ -10,6 +10,7 @@ import type {
   MonitorKey,
   TransactionInput,
   TransactionKind,
+  WishStatus,
 } from '@financas/core'
 
 export type AccountKind = (typeof ACCOUNT_KINDS)[number]
@@ -182,6 +183,32 @@ export interface ReimbursementInput {
   expenseTransactionId: string
   debtorName: string
   amountCents: Cents
+}
+
+/**
+ * Desejo guardado na geladeira (ADR 0026). O nome fica só no banco, no app e
+ * no chat da própria pessoa: nunca vai à IA, a aviso ou a log.
+ */
+export interface Wish {
+  id: string
+  title: string
+  amountCents: Cents
+  /** Como pretende pagar; null = não disse. */
+  installmentCount: number | null
+  accountId: string | null
+  status: WishStatus
+  /** Dia em que a Preguiça pergunta (Belém). */
+  remindOn: LocalDate
+  /** Dia da decisão (Belém); null = ainda aberto. */
+  decidedOn: LocalDate | null
+  createdAt: string
+}
+
+export interface WishInput {
+  title: string
+  amountCents: Cents
+  installmentCount: number | null
+  accountId: string | null
 }
 
 /** Recebido por um lançamento de entrada, ou fora do app (dinheiro na mão) numa data. */

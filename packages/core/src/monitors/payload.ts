@@ -78,12 +78,21 @@ const monthlyClose = z.strictObject({
   nextMonthEstimateCents: cents.nullable(),
 })
 
+const wishCheck = z.strictObject({
+  type: z.literal('wish_check'),
+  wishId: z.uuid(),
+  amountCents: positiveCents,
+  /** O dia em que a geladeira pergunta (também é a chave do aviso). */
+  remindOn: localDate,
+})
+
 export const alertPayloadSchema = z.discriminatedUnion('type', [
   duplicateCharge,
   unusualSpend,
   budgetThreshold,
   trends,
   monthlyClose,
+  wishCheck,
 ])
 
 export type AlertPayload = z.infer<typeof alertPayloadSchema>
@@ -92,3 +101,4 @@ export type UnusualSpendPayload = z.infer<typeof unusualSpend>
 export type BudgetThresholdPayload = z.infer<typeof budgetThreshold>
 export type TrendsPayload = z.infer<typeof trends>
 export type MonthlyClosePayload = z.infer<typeof monthlyClose>
+export type WishCheckPayload = z.infer<typeof wishCheck>

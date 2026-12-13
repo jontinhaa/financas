@@ -9,6 +9,7 @@ import { z } from 'zod'
 import { ACCOUNT_KINDS, TRANSACTION_KINDS } from '../../../packages/core/src/ledger/kinds.ts'
 import { isCents, type Cents } from '../../../packages/core/src/money.ts'
 import { isLocalDate, type LocalDate } from '../../../packages/core/src/time.ts'
+import { WISH_STATUSES, type WishDecision } from '../../../packages/core/src/purchase/wishes.ts'
 import {
   monitorSnapshotSchema,
   type MonitorSnapshot,
@@ -81,6 +82,84 @@ const reviewNextSchema = z.object({
 })
 export type ReviewNext = z.infer<typeof reviewNextSchema>
 
+const cardSnapshotSchema = z.array(
+  z.object({
+    id: z.uuid(),
+    name: text,
+    closingDay: z.number().int().min(1).max(31),
+    dueDay: z.number().int().min(1).max(31),
+    limitCents: cents.nullable(),
+    openingBalanceCents: cents,
+    entries: z.array(
+      z.object({
+        occurredOn: localDate,
+        amountCents: cents,
+        transferId: z.uuid().nullable(),
+        installmentGroupId: z.uuid().nullable(),
+        description: text.nullable(),
+      }),
+    ),
+  }),
+)
+export type BotCard = z.infer<typeof cardSnapshotSchema>[number]
+
+const wishStatus = z.enum(WISH_STATUSES)
+export const botWishSchema = z.object({
+  id: z.uuid(),
+  title: text,
+  amountCents: cents,
+  installmentCount: z.number().int().min(1).max(48).nullable(),
+  accountId: z.uuid().nullable(),
+  status: wishStatus,
+  remindOn: localDate,
+  decidedOn: localDate.nullable(),
+})
+export type BotWish = z.infer<typeof botWishSchema>
+
+const wishListSchema = z.array(
+  z.object({
+    id: z.uuid(),
+    title: text,
+    amountCents: cents,
+    status: wishStatus,
+    remindOn: localDate,
+    decidedOn: localDate.nullable(),
+  }),
+)
+export type BotWishLine = z.infer<typeof wishListSchema>[number]
+
+const createdWishSchema = z
+  .object({
+    id: z.uuid(),
+    title: text,
+    amountCents: cents,
+    remindOn: localDate,
+    status: wishStatus,
+  })
+  .nullable()
+
+const decidedWishSchema = z
+  .object({
+    changed: z.boolean(),
+    id: z.uuid(),
+    title: text,
+    amountCents: cents,
+    installmentCount: z.number().int().min(1).max(48).nullable(),
+    accountId: z.uuid().nullable(),
+    status: wishStatus,
+    decidedOn: localDate.nullable(),
+  })
+  .nullable()
+export type DecidedWish = NonNullable<z.infer<typeof decidedWishSchema>>
+
+export interface NewWish {
+  id: string
+  title: string
+  amountCents: Cents
+  installmentCount: number | null
+  accountId: string | null
+}
+
 export type LinkResult = 'linked' | 'invalid' | 'chat_in_use' | 'rate_limited'
 export type ConfirmResult = 'confirmed' | 'already' | 'missing' | 'invalid_category'
 export type UndoResult = 'deleted' | 'missing'
@@ -123,6 +202,17 @@ export interface BotStore {
    * recusado não conta. `seconds` vai de 1 a 30.
    */
   transcriptionAllowed(userId: string, seconds: number, charge: boolean): Promise<AiGate>
+
+  /** Cartões ativos com todos os lançamentos, para o "Cabe no bolso?" (ADR 0026). */
+  cardSnapshot(userId: string): Promise<BotCard[]>
+  /** Guarda o desejo; null = a conta não vale (ou o id já é de outra pessoa). */
+  createWish(userId: string, wish: NewWish): Promise<{ remindOn: LocalDate } | null>
+  wish(userId: string, wishId: string): Promise<BotWish | null>
+  /** Abertos e decididos nos últimos 400 dias. */
+  wishes(userId: string): Promise<BotWishLine[]>
+  undoWish(userId: string, wishId: string): Promise<UndoResult>
+  /** null = o desejo não existe (ou é de outra pessoa). */
+  decideWish(userId: string, wishId: string, status: WishDecision): Promise<DecidedWish | null>
 }
 
 /** Erro do banco vira exceção sem detalhe (o log da função só conta). */
@@ -245,6 +335,57 @@ export function supabaseBotStore(client: SupabaseClient): BotStore {
         }),
       )
       return aiGateSchema.parse(data)
+    },
+    async cardSnapshot(userId) {
+      const data = call(
+        'bot_card_snapshot',
+        await client.rpc('bot_card_snapshot', { p_user_id: userId }),
+      )
+      return cardSnapshotSchema.parse(data)
+    },
+    async createWish(userId, wish) {
+      const data = call(
+        'bot_create_wish',
+        await client.rpc('bot_create_wish', {
+          p_user_id: userId,
+          p_id: wish.id,
+          p_title: wish.title,
+          p_amount_cents: wish.amountCents,
+          p_installment_count: wish.installmentCount,
+          p_account_id: wish.accountId,
+        }),
+      )
+      const created = createdWishSchema.parse(data)
+      return created === null ? null : { remindOn: created.remindOn }
+    },
+    async wish(userId, wishId) {
+      const data = call(
+        'bot_wish',
+        await client.rpc('bot_wish', { p_user_id: userId, p_wish_id: wishId }),
+      )
+      return botWishSchema.nullable().parse(data)
+    },
+    async wishes(userId) {
+      const data = call('bot_wishes', await client.rpc('bot_wishes', { p_user_id: userId }))
+      return wishListSchema.parse(data)
+    },
+    async undoWish(userId, wishId) {
+      const data = call(
+        'bot_undo_wish',
+        await client.rpc('bot_undo_wish', { p_user_id: userId, p_wish_id: wishId }),
+      )
+      return undoResultSchema.parse(data)
+    },
+    async decideWish(userId, wishId, status) {
+      const data = call(
+        'bot_decide_wish',
+        await client.rpc('bot_decide_wish', {
+          p_user_id: userId,
+          p_wish_id: wishId,
+          p_status: status,
+        }),
+      )
+      return decidedWishSchema.parse(data)
     },
   }
 }

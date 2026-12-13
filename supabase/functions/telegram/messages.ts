@@ -9,7 +9,7 @@ import type { MonthSummary } from '../../../packages/core/src/dashboard/monthSum
 import { monthName } from '../../../packages/core/src/monitors/catalog.ts'
 import type { Cents } from '../../../packages/core/src/money.ts'
 import type { LocalDate } from '../../../packages/core/src/time.ts'
-import { encodeCallback, type CallbackMode } from './callback.ts'
+import { encodeCallback, encodeWishCallback, type CallbackMode } from './callback.ts'
 import { dayLabel, joinList, money, signedMoney } from './format.ts'
 
 export interface InlineButton {
@@ -39,9 +39,13 @@ export const TEXTS = {
     'Pergunta também: quanto gastei com mercado esse mês?',
     'Áudio também vale (até 30 segundos), se a transcrição estiver ligada em Ajustes › IA.',
     '',
+    'Antes de comprar: posso comprar um celular de 2400 em 10x no inter?',
+    'Bateu vontade? Guarda na geladeira: quero um fone de 300',
+    '',
     '/saldo: saldo de cada conta',
     '/mes: resumo do mês',
     '/revisar: fila de revisão, um por vez',
+    '/geladeira: seus desejos guardados',
     '/sair: desvincular este chat',
   ].join('\n'),
   unlinked: 'Desvinculado. Para voltar, gere um link novo no app, em Ajustes › Telegram.',
@@ -359,4 +363,41 @@ export function monthText(
     )
   }
   return lines.join('\n')
+}
+
+/** Botões do desejo recém-guardado (ADR 0026). */
+export function wishSavedKeyboard(wishId: string): InlineKeyboard {
+  return {
+    inline_keyboard: [
+      [
+        { text: 'Ver se cabe', callback_data: encodeWishCallback({ action: 'v', wishId }) },
+        { text: 'Desfazer', callback_data: encodeWishCallback({ action: 'u', wishId }) },
+      ],
+    ],
+  }
+}
+
+/** Botões do lembrete da Preguiça. */
+const wishButton = (wishId: string, text: string, action: 'q' | 'g' | 'c') => ({
+  text,
+  callback_data: encodeWishCallback({ action, wishId }),
+})
+
+export function wishReminderKeyboard(wishId: string): InlineKeyboard {
+  return {
+    inline_keyboard: [
+      [
+        wishButton(wishId, 'Ainda quero', 'q'),
+        wishButton(wishId, 'Desisti', 'g'),
+        wishButton(wishId, 'Comprei', 'c'),
+      ],
+    ],
+  }
+}
+
+/** Depois do "Ainda quero": o desejo segue aberto, e a decisão fica à mão. */
+export function wishDecideKeyboard(wishId: string): InlineKeyboard {
+  return {
+    inline_keyboard: [[wishButton(wishId, 'Desisti', 'g'), wishButton(wishId, 'Comprei', 'c')]],
+  }
 }
