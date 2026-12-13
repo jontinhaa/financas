@@ -13,7 +13,7 @@ O lançamento mais rápido é o que ninguém digita. No Android, o banco avisa c
   - **Formato:** um token por pessoa, `fnb_` seguido de 32 bytes aleatórios em base64url (256 bits). O prefixo ajuda o gitleaks e a pessoa a reconhecer o token.
   - **Envio:** vai no header `Authorization: Bearer`, nunca na URL.
   - **Guarda:** no banco fica só o SHA-256, com índice único. A alta entropia dispensa bcrypt.
-  - **Validação:** comparação em tempo constante. Token inexistente ou revogado recebe o mesmo `401`. Sem configuração, a função recusa tudo.
+  - **Validação:** comparação em tempo constante. Token inexistente ou revogado recebe o mesmo `401`. Sem o segredo de ambiente da função, ela recusa tudo.
 - **Gerar e revogar** ficam em Ajustes:
   - **Gerar:** exige `aal2` e TOTP feito há no máximo 10 minutos, a mesma regra do `account-delete`.
   - **Exibição:** o token aparece uma vez só.
@@ -28,7 +28,8 @@ O lançamento mais rápido é o que ninguém digita. No Android, o banco avisa c
   - **Por IP:** 30 tentativas com token inválido por hora.
   - **Valor:** de 1 centavo a R$ 50.000.
   - **Fila:** no máximo 200 pendentes vindos daqui por pessoa. Passou disso, a função responde `429` e grava o evento.
-- **Pior caso com o token vazado:** ruído na fila de revisão, nunca saldo alterado. A confirmação continua exigindo o app com `aal2` ou o chat vinculado do Telegram.
+- **Consentimento conferido a cada chamada:** a `capture_ingest` confere se o consentimento `bank_notification_capture` está vigente. Sem ele, responde como token inválido (`401`) e não grava. Desligar o recurso em Ajustes revoga o token.
+- **Pior caso com o token vazado:** ruído na fila de revisão, nunca saldo alterado (a confirmar na construção: o pendente não pode entrar em saldo nem previsão). A confirmação continua exigindo o app com `aal2` ou o chat vinculado do Telegram.
 
 ### Interpretação (`core/notification/`)
 - **Modelos por banco:** parser local, um modelo de texto por banco, com teste. O valor sai por `parseCsvAmount`, que já lê "1.234,56". A Edge Function só chama o core (regra 7).
@@ -42,10 +43,10 @@ O lançamento mais rápido é o que ninguém digita. No Android, o banco avisa c
 - **Sem `import_hash`:** ele depende do ordinal do lote, e a descrição e a data do aviso não batem com as do extrato.
 - **Recibos:** `private.bank_notification_receipts (user_id, key)`, com a chave `sha256(user_id | banco | texto normalizado | instante da notificação no minuto)`.
   - **Separada da transação:** quando o "é o mesmo" apaga o lançamento do aviso, um reenvio atrasado não o traz de volta.
-  - **Limpeza:** em 30 dias, como `private.telegram_updates`.
+  - **Limpeza:** em 30 dias, por pg_cron, no mesmo molde do `private.telegram_updates` (que limpa em 2 dias). A janela maior cobre o reenvio atrasado do celular.
   - **Reenvio:** a mesma chave responde `200` e não grava nada.
 - **A mesma compra avisada duas vezes com textos diferentes:** as duas entram pendentes e a pessoa apaga uma. Nada é descartado por suposição.
-- **Aviso e depois o OFX:** o `findLikelyManualDuplicates` (mesma conta, mesmo valor, até 3 dias) já sugere o par, e o "é o mesmo" fica com o importado (ADR 0014). Conferir se o filtro do `/revisar` do bot aceita o source novo.
+- **Aviso e depois o OFX:** o `findLikelyManualDuplicates` (mesma conta, mesmo valor, até 3 dias) já sugere o par, e o "é o mesmo" fica com o importado (ADR 0014). O item aparece também no `/revisar` do bot.
 - **Conta de destino:** `bank_notification_accounts (user_id, bank, account_id)`, com FK composta, diz onde cai cada banco. Sem mapeamento, o item vai sem conta para a revisão.
 
 ### Dados pessoais
@@ -60,7 +61,8 @@ O lançamento mais rápido é o que ninguém digita. No Android, o banco avisa c
   - os prazos;
   - como revogar;
   - nada disso vai para a IA.
-- **Retenção:** pendente sem revisão expira em 30 dias. O hash de um token revogado é apagado em 90 dias. A exclusão da conta apaga tudo por cascata, e o pgTAP prova isso.
+- **Retenção:** o hash de um token revogado é apagado em 90 dias. A exclusão da conta apaga tudo por cascata, e um teste pgTAP vai provar isso.
+- **A decidir com o Jhonatan:** se o pendente vindo daqui que ninguém revisou expira (por exemplo em 30 dias). Os ADRs 0014 e 0018 deixam o pendente na fila até a pessoa agir. Expirar alivia a fila, mas pode sumir com uma compra real, e aí é o OFX que fecha o mês.
 
 ## Riscos aceitos
 - **O token fica em texto puro no celular,** dentro da macro do MacroDroid. Quem tiver o aparelho desbloqueado, root, backup do app ou um export da macro lê o token.
@@ -81,5 +83,5 @@ O lançamento mais rápido é o que ninguém digita. No Android, o banco avisa c
 
 ## Consequências
 - Primeiro caminho de escrita sem sessão de usuário fora do Telegram. Ele entra no modelo de ameaças da `docs/arquitetura.md` e no teste de superfície da API.
-- Duas tabelas novas com RLS e `aal2`, uma tabela em `private`, um `source` e um `consents.kind` novos, e uma versão nova da política de privacidade.
+- Duas tabelas novas com RLS e `aal2`, uma tabela em `private`, um `source` novo (no `check` de `transactions.source` e nos grants por coluna), um `consents.kind` novo, e uma versão nova da política de privacidade.
 - Ficam para depois: estorno e parcelado pelo aviso, outros bancos, e o Tasker (a v1 documenta só o MacroDroid).
