@@ -82,3 +82,36 @@ export function questionFailureMessage(error: LedgerErrorCode | 'not_understood'
   const note = aiNote(error)
   return note === null ? base : `${base} ${note}`
 }
+
+/** Textos do compartilhar do Android (fatia 13b). Nada é lançado sem o toque. */
+export const SHARE_TEXTS = {
+  badge: 'Do compartilhar · ainda não lançado',
+  previewNote: 'Veio do compartilhar. Confira antes de lançar: nada foi gravado ainda.',
+  received: 'Ver o texto recebido',
+  adjust: 'Ajuste a frase e toque em Enviar.',
+  expired: 'O texto compartilhado expirou por segurança. Compartilhe de novo.',
+  linkOnly: `Recebi só um link, e link não vira lançamento. Escreva o gasto aqui: ${ENTRY_EXAMPLE}`,
+  empty: `Não chegou texto nenhum. Compartilhe de novo ou escreva aqui: ${ENTRY_EXAMPLE}`,
+  noAmount: `Não achei o valor nesse texto. Escreva o gasto aqui: ${ENTRY_EXAMPLE}`,
+  manyAmounts: `Achei mais de um valor nesse texto. Escreva o gasto aqui: ${ENTRY_EXAMPLE}`,
+  noAccounts:
+    'O texto que você compartilhou não foi lançado: cadastre uma conta e compartilhe de novo.',
+  signInTitle: 'Texto recebido',
+  signIn: 'Entre para conferir o que você compartilhou. Nada é lançado sem o seu toque.',
+  mfa: 'Confirme o código para ver o texto que você compartilhou.',
+} as const
+
+export function sharedFailureMessage(
+  reason: 'empty' | 'link_only' | 'no_amount' | 'many_amounts',
+): string {
+  switch (reason) {
+    case 'empty':
+      return SHARE_TEXTS.empty
+    case 'link_only':
+      return SHARE_TEXTS.linkOnly
+    case 'no_amount':
+      return SHARE_TEXTS.noAmount
+    case 'many_amounts':
+      return SHARE_TEXTS.manyAmounts
+  }
+}

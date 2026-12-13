@@ -34,6 +34,9 @@ import type {
   TransferInput,
 } from '../domain/types.ts'
 
+/** IA de texto (ADR 0019) e transcrição de áudio do bot (fatia 13): consentimentos separados. */
+export type AiConsentKind = 'ai_processing' | 'voice_transcription'
+
 export interface LedgerGateway {
   /** Ativas e arquivadas, em ordem de nome. */
   listAccounts: () => Promise<LedgerResult<Account[]>>
@@ -189,10 +192,17 @@ export interface LedgerGateway {
   /** Horário em que os avisos não vão ao Telegram ("HH:MM", Belém). Início = fim desliga. */
   setTelegramQuietHours: (start: string, end: string) => Promise<LedgerResult<void>>
 
-  /** Se a pessoa ligou a IA (ADR 0019): o consentimento mais recente. Sem nenhum, false. */
-  getAiEnabled: () => Promise<LedgerResult<boolean>>
-  /** Liga ou desliga a IA, registrando o consentimento na versão da política. */
-  setAiEnabled: (enabled: boolean, policyVersion: string) => Promise<LedgerResult<void>>
+  /**
+   * Se a pessoa ligou a IA (ADR 0019) ou a transcrição de áudio (fatia 13): o
+   * consentimento mais recente daquele tipo. Sem nenhum, false.
+   */
+  getAiEnabled: (kind?: AiConsentKind) => Promise<LedgerResult<boolean>>
+  /** Liga ou desliga, registrando o consentimento na versão da política. */
+  setAiEnabled: (
+    enabled: boolean,
+    policyVersion: string,
+    kind?: AiConsentKind,
+  ) => Promise<LedgerResult<void>>
   /**
    * Manda à função assistant o texto que o parser local não entendeu. Volta a
    * leitura da IA ainda sem validar: quem confere é o core, fora da carga inicial.

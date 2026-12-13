@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json && tsc -p src/sw/tsconfig.json"
   },
   "dependencies": {
     "@financas/core": "workspace:*",
@@ -22,6 +22,8 @@
     "react-router": "8.5.3",
     "recharts": "3.11.3",
     "tailwind-merge": "3.7.3",
+    "workbox-precaching": "7.4.1",
+    "workbox-routing": "7.4.1",
     "workbox-window": "7.4.1",
     "zod": "4.6.7"
   },

@@ -998,13 +998,13 @@ export function createSupabaseLedgerGateway(supabase: AppSupabaseClient): Ledger
         return response.data.length > 0 ? ok(undefined) : fail('not_found')
       }),
 
-    getAiEnabled: () =>
+    getAiEnabled: (kind = 'ai_processing') =>
       guard(async () => {
         // Registro só de inclusão: vale a linha mais recente (ADR 0019).
         const { data, error } = await supabase
           .from('consents')
           .select('granted')
-          .eq('kind', 'ai_processing')
+          .eq('kind', kind)
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle()
@@ -1012,11 +1012,11 @@ export function createSupabaseLedgerGateway(supabase: AppSupabaseClient): Ledger
         return ok(data?.granted === true)
       }),
 
-    setAiEnabled: (enabled, policyVersion) =>
+    setAiEnabled: (enabled, policyVersion, kind = 'ai_processing') =>
       guard(async () => {
         const { error } = await supabase
           .from('consents')
-          .insert({ kind: 'ai_processing', policy_version: policyVersion, granted: enabled })
+          .insert({ kind, policy_version: policyVersion, granted: enabled })
         return error === null ? ok(undefined) : fail(mapLedgerError(error))
       }),
 

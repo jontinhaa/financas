@@ -141,6 +141,9 @@ Próximas (detalhes, ordem e porta de decisão em `docs/roadmap.md`):
 
 - [ ] 12. Open Finance via MeuPluggy (depende da prova de conceito)
 - [ ] 13. Entrada na hora: lançar por voz no Telegram e pelo compartilhar do Android
+  - [x] 13a. Áudio no Telegram: transcrição com consentimento, teto de 30 s e cota diária
+  - [x] 13b. Compartilhar do Android: share target só de texto, prévia sem gravar nada (ADR 0013)
+  - [ ] 13c. Notificações do banco (ADR 0025)
 - [ ] 14. Antes de comprar: "Cabe no bolso?" e geladeira de desejos
 - [ ] 15. Detectores: contas que voltam e raio-X do dinheiro perdido
 - [ ] 16. Ritual e cobrança: fechamento do mês em 5 minutos e cobrar com Pix
