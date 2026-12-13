@@ -22,4 +22,6 @@ export const SECURITY_EVENT_LABELS: Record<string, string> = {
   recovery_code_failed: 'Tentativa com código de recuperação errado',
   telegram_code_created: 'Código de vínculo do Telegram gerado',
   data_exported: 'Dados exportados',
+  pix_key_changed: 'Chave Pix trocada',
+  pix_key_removed: 'Chave Pix apagada',
 }

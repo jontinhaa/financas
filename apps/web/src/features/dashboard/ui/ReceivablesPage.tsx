@@ -1,10 +1,13 @@
 import {
   addDays,
   debtorKey,
+  dismissedPairKey,
   isLocalDate,
+  settlementSuggestions,
   sumCents,
   toLocalDate,
   type LocalDate,
+  type SettlementSuggestion,
 } from '@financas/core'
 import { useCallback, useId, useState } from 'react'
 
@@ -17,6 +20,11 @@ import { formatBRL, formatNumericDay, formatShortDay } from '../../../lib/format
 import { useLoad } from '../../../lib/useLoad.ts'
 import { useOnline } from '../../../lib/useOnline.ts'
 import { PATHS } from '../../auth/domain/authStep.ts'
+import {
+  dismissSettlement,
+  readDismissedSettlements,
+} from '../../collect/session/dismissedSettlements.ts'
+import { CollectPanel } from '../../collect/ui/CollectPanel.tsx'
 import { ok, type LedgerErrorCode, type LedgerResult } from '../../ledger/domain/errors.ts'
 import type { Reimbursement, Transaction } from '../../ledger/domain/types.ts'
 import { useLedgerGateway } from '../../ledger/session/useLedger.ts'
@@ -61,6 +69,7 @@ export function ReceivablesPage() {
 function Receivables() {
   const gateway = useLedgerGateway()
   const [notice, setNotice] = useState<string | null>(null)
+  const [dismissed, setDismissed] = useState(readDismissedSettlements)
 
   const load = useCallback(async (): Promise<LedgerResult<Loaded>> => {
     const today = toLocalDate(new Date())
@@ -104,6 +113,31 @@ function Receivables() {
     .filter((r) => r.settledOn !== null)
     .slice(0, SETTLED_LIMIT)
 
+  const suggestions = settlementSuggestions(
+    open.flatMap((r) => {
+      const expense = result.value.transactions.get(r.expenseTransactionId)
+      return expense === undefined
+        ? []
+        : [
+            {
+              id: r.id,
+              debtorName: r.debtorName,
+              amountCents: r.amountCents,
+              expenseOn: expense.occurredOn,
+            },
+          ]
+    }),
+    result.value.incomes,
+    {
+      dismissed,
+      usedIncomeIds: new Set(
+        result.value.reimbursements.flatMap((r) =>
+          r.settledTransactionId === null ? [] : [r.settledTransactionId],
+        ),
+      ),
+    },
+  )
+
   // Agrupa por pessoa, na ordem de quem apareceu primeiro.
   const groups = new Map<string, Reimbursement[]>()
   for (const r of open) {
@@ -117,6 +151,31 @@ function Receivables() {
         <Alert role="status" aria-live="polite">
           {notice}
         </Alert>
+      )}
+      {suggestions.length > 0 && (
+        <Card aria-labelledby="baixas-sugeridas">
+          <CardHeader className="pb-2">
+            <h2 id="baixas-sugeridas" className="text-lg font-semibold tracking-tight">
+              Chegou dinheiro que parece reembolso
+            </h2>
+          </CardHeader>
+          <ul className="flex flex-col divide-y border-t">
+            {suggestions.map((s) => (
+              <li key={s.incomeId} className="px-6 py-4">
+                <SuggestedSettlement
+                  suggestion={s}
+                  income={result.value.incomes.find((t) => t.id === s.incomeId)}
+                  reimbursements={open}
+                  onDismiss={(pairs) => {
+                    for (const pair of pairs) dismissSettlement(pair)
+                    setDismissed(readDismissedSettlements())
+                  }}
+                  onDone={done}
+                />
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
       {open.length === 0 ? (
         <Card>
@@ -180,6 +239,104 @@ function Receivables() {
   )
 }
 
+/**
+ * "É o Pix da Bia?" (ADR 0028): uma entrada do mesmo valor depois do gasto.
+ * Com várias pessoas no mesmo valor, nada vem marcado: a pessoa escolhe.
+ */
+function SuggestedSettlement({
+  suggestion,
+  income,
+  reimbursements,
+  onDismiss,
+  onDone,
+}: {
+  suggestion: SettlementSuggestion
+  income: Transaction | undefined
+  reimbursements: readonly Reimbursement[]
+  onDismiss: (pairs: string[]) => void
+  onDone: (notice: string) => void
+}) {
+  const gateway = useLedgerGateway()
+  const online = useOnline()
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<LedgerErrorCode | null>(null)
+  const options = suggestion.reimbursementIds.flatMap((id) => {
+    const found = reimbursements.find((r) => r.id === id)
+    return found === undefined ? [] : [found]
+  })
+  if (income === undefined || options.length === 0) return null
+  const amount = formatBRL(income.amountCents)
+  const when = `Entrou ${amount} em ${formatNumericDay(income.occurredOn)} (${income.description}).`
+  const dismissAll = () => {
+    onDismiss(options.map((r) => dismissedPairKey(r.id, income.id)))
+  }
+
+  async function settle(r: Reimbursement) {
+    setPending(true)
+    setError(null)
+    const result = await gateway.settleReimbursement(r.id, { transactionId: income?.id ?? '' })
+    setPending(false)
+    if (!result.ok) {
+      setError(result.error)
+      return
+    }
+    onDone(`Baixa feita: ${r.debtorName} te pagou ${formatBRL(r.amountCents)}.`)
+  }
+
+  const [single] = options
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-sm break-words">
+        {options.length === 1 && single !== undefined
+          ? `É o Pix de ${single.debtorName}? ${when}`
+          : `De quem é esse Pix de ${amount}? ${when}`}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {options.length === 1 && single !== undefined ? (
+          <Button
+            type="button"
+            size="sm"
+            disabled={pending || !online}
+            aria-label={`Sim, dar baixa com o Pix de ${amount} de ${single.debtorName}`}
+            onClick={() => {
+              void settle(single)
+            }}
+          >
+            Sim, dar baixa
+          </Button>
+        ) : (
+          options.map((r) => (
+            <Button
+              key={r.id}
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={pending || !online}
+              aria-label={`${r.debtorName}: dar baixa com o Pix de ${amount}`}
+              onClick={() => {
+                void settle(r)
+              }}
+            >
+              {r.debtorName}
+            </Button>
+          ))
+        )}
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={pending}
+          aria-label={`${options.length === 1 ? 'Não é' : 'Nenhum'}: o Pix de ${amount} não é reembolso`}
+          onClick={dismissAll}
+        >
+          {options.length === 1 ? 'Não é' : 'Nenhum'}
+        </Button>
+      </div>
+      <LedgerError code={error} />
+    </div>
+  )
+}
+
 function expenseText(expense: Transaction | undefined): string {
   return expense === undefined
     ? 'Gasto de origem'
@@ -201,6 +358,7 @@ function OpenItem({
   const online = useOnline()
   const formId = useId()
   const [settling, setSettling] = useState(false)
+  const [collecting, setCollecting] = useState(false)
   const [how, setHow] = useState<'income' | 'cash'>(incomes.length > 0 ? 'income' : 'cash')
   // Sugere a primeira entrada que cobre o valor.
   const [incomeId, setIncomeId] = useState(
@@ -239,7 +397,15 @@ function OpenItem({
         </span>
         <span className="shrink-0 font-medium tabular-nums">{amount}</span>
       </div>
-      {!settling ? (
+      {collecting ? (
+        <CollectPanel
+          reimbursement={reimbursement}
+          expense={expense}
+          onClose={() => {
+            setCollecting(false)
+          }}
+        />
+      ) : !settling ? (
         <div className="flex flex-wrap gap-2">
           <Button
             type="button"
@@ -251,6 +417,18 @@ function OpenItem({
             }}
           >
             Recebi
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={!online}
+            aria-label={`Cobrar ${amount} de ${reimbursement.debtorName}`}
+            onClick={() => {
+              setCollecting(true)
+            }}
+          >
+            Cobrar
           </Button>
           <ConfirmAction
             label="Excluir"

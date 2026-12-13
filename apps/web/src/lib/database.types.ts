@@ -127,6 +127,40 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"goal_allocations": {
+                  Row: {
+                    "amount_cents": number,"created_at": string,"goal_id": string,"id": string,"month": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_cents": number,"created_at"?: string,"goal_id": string,"id"?: string,"month": string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "amount_cents"?: number,"created_at"?: string,"goal_id"?: string,"id"?: string,"month"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "goal_allocations_goal_id_user_id_fkey"
+      columns: ["goal_id","user_id"]
+isOneToOne: false
+      referencedRelation: "goals"
+      referencedColumns: ["id","user_id"]
+    }
+                  ]
+                },"goals": {
+                  Row: {
+                    "archived_at": string | null,"created_at": string,"id": string,"name": string,"target_cents": number | null,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "archived_at"?: string | null,"created_at"?: string,"id"?: string,"name": string,"target_cents"?: number | null,"updated_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "archived_at"?: string | null,"created_at"?: string,"id"?: string,"name"?: string,"target_cents"?: number | null,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"imports": {
                   Row: {
                     "account_id": string,"created_at": string,"first_date": string,"format": string,"id": string,"last_date": string,"rows_inserted": number,"rows_total": number,"user_id": string
@@ -163,14 +197,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "created_at": string,"display_name": string | null,"quiet_end": number,"quiet_start": number,"updated_at": string,"user_id": string
+                    "created_at": string,"display_name": string | null,"pix_city": string | null,"pix_key": string | null,"pix_name": string | null,"quiet_end": number,"quiet_start": number,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"display_name"?: string | null,"quiet_end"?: number,"quiet_start"?: number,"updated_at"?: string,"user_id": string
+                    "created_at"?: string,"display_name"?: string | null,"pix_city"?: string | null,"pix_key"?: string | null,"pix_name"?: string | null,"quiet_end"?: number,"quiet_start"?: number,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "created_at"?: string,"display_name"?: string | null,"quiet_end"?: number,"quiet_start"?: number,"updated_at"?: string,"user_id"?: string
+                    "created_at"?: string,"display_name"?: string | null,"pix_city"?: string | null,"pix_key"?: string | null,"pix_name"?: string | null,"quiet_end"?: number,"quiet_start"?: number,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     
@@ -468,6 +502,15 @@ isOneToOne: false
                            },
 "set_budget":
 { Args: { "p_category_id": string,"p_month": string,"p_planned_cents": number }; Returns: undefined
+                           },
+"set_budgets":
+{ Args: { "p_items": Json,"p_month": string }; Returns: number
+                           },
+"set_month_focus":
+{ Args: { "p_category_id": string,"p_max_count": number,"p_month": string }; Returns: string
+                           },
+"set_month_goal":
+{ Args: { "p_amount_cents": number,"p_goal_id": string,"p_month": string }; Returns: string
                            },
 "set_transaction_tags":
 { Args: { "p_tag_ids": (string)[],"p_transaction_id": string }; Returns: undefined

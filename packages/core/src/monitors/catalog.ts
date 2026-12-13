@@ -79,6 +79,13 @@ export const PERSONAS: Record<MonitorKey, Persona> = {
     emoji: '🦇',
     watches: 'Juros, multa, tarifa e anuidade, assim que aparecem.',
   },
+  // Quem combinou o foco no fechamento é quem acompanha (ADR 0028).
+  month_focus: {
+    key: 'pirarucu',
+    name: 'Pirarucu',
+    emoji: '🐟',
+    watches: 'Foco do mês: avisa quando chega no limite combinado e se passar.',
+  },
 }
 
 const MONTH_NAMES = [
@@ -138,6 +145,8 @@ export type AlertAction =
   | { kind: 'recurring' }
   /** Raio-X do dinheiro perdido. */
   | { kind: 'xray' }
+  /** Fechamento do mês (ADR 0028); `month` é o mês que fechou. */
+  | { kind: 'closing'; month: YearMonth }
 
 export interface RenderedAlert {
   persona: Persona
@@ -275,15 +284,13 @@ function renderWithEmoji(payload: AlertPayload, ctx: RenderContext): RenderedAle
         )
       }
       parts.push(
-        payload.overBudget.length > 0
-          ? 'Vale rever os tetos no Orçamento antes do mês correr.'
-          : 'Dá pra olhar o mês com calma e ajustar os tetos do próximo.',
+        'Dá pra fazer o fechamento no app: três decisões, uns 5 minutos, e cada uma tem desfazer.',
       )
       return {
         persona,
         title: `${capitalize(monthName(payload.month))} fechou`,
         body: `${parts.join(' ')} ${persona.emoji}`,
-        action: { kind: 'month', month: payload.month },
+        action: { kind: 'closing', month: payload.month },
       }
     }
 
@@ -348,6 +355,41 @@ function renderWithEmoji(payload: AlertPayload, ctx: RenderContext): RenderedAle
         title: 'Dinheiro que escapou',
         body: `${body} ${persona.emoji}`,
         action: { kind: 'xray' },
+      }
+    }
+
+    case 'month_focus': {
+      const persona = PERSONAS.month_focus
+      const category = categoryName(payload.categoryId)
+      const month = monthName(payload.month)
+      const total = money(payload.spentCents)
+      // O foco do mês M é combinado no fechamento de M - 1.
+      const action = { kind: 'closing' as const, month: shiftMonth(payload.month, -1) }
+      if (payload.stage === 'at') {
+        const reached =
+          payload.maxCount === 1
+            ? `${category} chegou ao limite de 1 vez em ${month}`
+            : `${category} chegou a ${String(payload.count)} de ${String(payload.maxCount)} vezes em ${month}`
+        const left =
+          payload.daysLeft === 0
+            ? 'Hoje é o último dia do mês: é só não gastar mais nisso hoje.'
+            : `${payload.daysLeft === 1 ? 'Falta 1 dia' : `Faltam ${String(payload.daysLeft)} dias`} para o mês virar: dá pra segurar até lá ou rever o foco no app.`
+        return {
+          persona,
+          title: 'Foco do mês no limite',
+          body: `${reached}, ${total} no total. ${left} ${persona.emoji}`,
+          action,
+        }
+      }
+      const extra = payload.count - payload.maxCount
+      const agreed =
+        payload.maxCount === 1 ? 'a 1 combinada' : `as ${String(payload.maxCount)} combinadas`
+      return {
+        persona,
+        title: 'Foco do mês passou',
+        // O fechamento de M (feito no começo de M + 1) é o que conta como foi.
+        body: `${category} foi a ${String(payload.count)} vezes em ${month}, ${extra === 1 ? 'uma' : String(extra)} a mais que ${agreed} (${total} no total). O fechamento de ${month} conta como foi; até lá, dá pra segurar ou ajustar o foco no app. ${persona.emoji}`,
+        action,
       }
     }
   }
