@@ -39,6 +39,8 @@ pnpm supabase stop
 pnpm test:db           # pgTAP: RLS, grants e hook de cadastro (Supabase ligado)
 pnpm test:integration  # fluxo real contra o Supabase local (Auth, Edge Functions, Mailpit)
 pnpm db:types          # regenera apps/web/src/lib/database.types.ts depois de mudar migration
+pnpm mcp:entrar        # conecta o MCP local à conta (senha + 2FA; guia em docs/mcp-local.md)
+pnpm mcp:sair          # desconecta e apaga a sessão do MCP deste PC
 ```
 
 Segredos (mesmo comando do CI, precisa do Docker):
@@ -63,6 +65,7 @@ O pente-fino roda estes comandos, nesta ordem, antes de entregar. Todos precisam
 
 ```
 apps/web/              PWA
+apps/mcp/              servidor MCP local (stdio) para o Claude Code do PC (ADR 0029)
 packages/core/         regras de negócio puras (sem banco, sem UI): parsers OFX/CSV,
                        parser de frase, fatura e parcelas, orçamento, previsão
 supabase/migrations/   schema + RLS versionados
@@ -119,6 +122,7 @@ docs/                  produto.md + adr/
 - [x] 11. Financin que conversa: assunto achado no aparelho (categoria, tag, conta ou descrição), pergunta de volta com botões, parser que admite o que não entendeu, previsão, "quanto posso gastar", lista e maiores gastos, destaque do mês ao abrir e próximas perguntas (ADR 0023)
   - [x] 11a. Resolvedor de assunto, pergunta de volta, sobra do parser e quatro intenções novas
   - [x] 11b. Destaque ao abrir, próximas perguntas e comparação com o mesmo ponto do mês anterior
+- [ ] 18. MCP local: o Claude Code do PC lê e lança no app como a própria pessoa (senha + 2FA uma vez, sessão fora do repo), 7 ferramentas pelo core, exclusão com confirmação (ADR 0029). Em revisão no PR; as fatias 12 a 17 estão na branch `noite/fatias-14-a-16`
 
 ## Design system
 
