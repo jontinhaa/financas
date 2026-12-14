@@ -947,15 +947,23 @@
             s: 'now',
             c: 'próxima',
           },
+          {
+            n: 18,
+            t: 'MCP local',
+            d: 'O Claude Code do PC lê e lança no app com o login da pessoa (senha + 2FA), 7 ferramentas pelo core, exclusão com confirmação (ADR 0029)',
+            s: 'review',
+            c: 'feat/mcp-local',
+          },
         ]
         const pill = {
           ok: '<span class="pill ok">pronta</span>',
           now: '<span class="pill half">próxima</span>',
+          review: '<span class="pill half">em revisão</span>',
           no: '<span class="pill no">falta</span>',
         }
         document.getElementById('slices').innerHTML = S.map(
           (x) =>
-            `<li class="${x.s === 'ok' ? 'done' : x.s === 'now' ? 'now' : ''}"><span class="n">${x.n}</span><span><span class="t">${x.t}</span><span class="d">${x.d}</span></span><span class="s">${pill[x.s]} ${x.s === 'ok' ? '<code>' + x.c + '</code>' : ''}</span></li>`,
+            `<li class="${x.s === 'ok' ? 'done' : x.s === 'now' || x.s === 'review' ? 'now' : ''}"><span class="n">${x.n}</span><span><span class="t">${x.t}</span><span class="d">${x.d}</span></span><span class="s">${pill[x.s]} ${x.s === 'ok' ? '<code>' + x.c + '</code>' : ''}</span></li>`,
         ).join('')
         const M = [
           [

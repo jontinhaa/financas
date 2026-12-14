@@ -16,6 +16,8 @@
     "test:db": "supabase test db",
     "db:types": "supabase gen types typescript --local --schema public > apps/web/src/lib/database.types.ts",
     "test:integration": "node scripts/with-local-supabase.mjs vitest run -c vitest.integration.config.ts",
+    "mcp:entrar": "node apps/mcp/bin/entrar.mjs",
+    "mcp:sair": "node apps/mcp/bin/entrar.mjs --sair",
     "test:functions": "deno test --config supabase/functions/deno.json supabase/functions",
     "check:functions": "deno check --config supabase/functions/deno.json supabase/functions && deno lint --config supabase/functions/deno.json supabase/functions",
     "build": "pnpm -r build",
