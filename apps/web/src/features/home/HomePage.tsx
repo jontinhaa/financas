@@ -1,4 +1,12 @@
-import { currentStatement, sumCents, toLocalDate } from '@financas/core'
+import {
+  currentStatement,
+  monthName,
+  monthOf,
+  shiftMonth,
+  sumCents,
+  toLocalDate,
+  type LocalDate,
+} from '@financas/core'
 import { ChevronRight } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
@@ -11,8 +19,9 @@ import { cn } from '../../lib/utils.ts'
 import { useUnreadAlerts } from '../alerts/session/unreadAlerts.ts'
 import { SHARE_TEXTS } from '../assistant/domain/texts.ts'
 import { AskBox } from '../assistant/ui/AskBox.tsx'
-import { cardStatementPath, PATHS } from '../auth/domain/authStep.ts'
+import { cardStatementPath, closingPath, PATHS } from '../auth/domain/authStep.ts'
 import { STATUS_CHIP, STATUS_LABELS } from '../card/domain/cardText.ts'
+import { CLOSING_REMINDER_LAST_DAY } from '../closing/session/closingData.ts'
 import {
   isCardAccount,
   statementInput,
@@ -86,6 +95,7 @@ function Home() {
       />
       <Fragment key={version}>
         <AlertsCard />
+        <ClosingCard />
         <ReviewCard />
         <MonthPanel />
         <CardsCard />
@@ -118,6 +128,53 @@ function AlertsCard() {
         </p>
         <Button asChild>
           <Link to={PATHS.alerts}>Ver avisos</Link>
+        </Button>
+      </CardContent>
+    </Card>
+  )
+}
+
+/** Do dia 1 ao 10, o convite para o fechamento do mês que acabou (ADR 0028). */
+function ClosingCard() {
+  const today = toLocalDate(new Date())
+  if (Number(today.slice(8, 10)) > CLOSING_REMINDER_LAST_DAY) return null
+  return <ClosingInvite today={today} />
+}
+
+/**
+ * "Fechamento feito" é derivado do que existe: a sobra anotada ou o foco do
+ * mês que começou. Feito, o convite some; em erro, ele fica.
+ */
+function ClosingInvite({ today }: { today: LocalDate }) {
+  const gateway = useLedgerGateway()
+  const current = monthOf(today)
+  const load = useCallback(async () => {
+    const [allocation, focus] = await Promise.all([
+      gateway.getGoalAllocation(current),
+      gateway.getMonthFocus(current),
+    ])
+    return {
+      ok: true as const,
+      value: (allocation.ok && allocation.value !== null) || (focus.ok && focus.value !== null),
+    }
+  }, [gateway, current])
+  const { result } = useLoad(`closing-done-${current}`, load)
+  if (result === null || (result.ok && result.value)) return null
+  const closed = shiftMonth(current, -1)
+  const name = monthName(closed)
+  return (
+    <Card aria-labelledby="fechamento-do-mes">
+      <CardHeader>
+        <h2 id="fechamento-do-mes" className="text-lg font-semibold tracking-tight">
+          Fechamento de {name}
+        </h2>
+      </CardHeader>
+      <CardContent className="flex flex-col items-start gap-4">
+        <p className="text-sm">
+          Leva uns 5 minutos: três decisões para {monthName(monthOf(today))} começar no rumo.
+        </p>
+        <Button asChild>
+          <Link to={closingPath(closed)}>Fazer o fechamento</Link>
         </Button>
       </CardContent>
     </Card>

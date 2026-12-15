@@ -88,11 +88,28 @@ export function PrivacyPolicyPage() {
               para sair das dívidas não gravam nada.
             </li>
             <li>
+              Se você cadastrar uma chave Pix para cobrar: a chave (que pode ser CPF, CNPJ, celular,
+              e-mail ou chave aleatória), o nome e a cidade que aparecem no Pix, para o botão Cobrar
+              montar o Pix copia e cola. Ela fica só na sua conta: nunca vai para a IA, para o bot
+              nem para os avisos. Trocar ou apagar a chave fica no histórico de segurança, sem o
+              valor dela. Fica até você apagar a chave ou excluir a conta. A mensagem de cobrança
+              não é gravada.
+            </li>
+            <li>
+              Se você fizer o fechamento do mês: as metas (nome como você escrever e valor alvo, se
+              quiser), quanto da sobra de cada mês você anotou em cada uma, e o foco do mês (a
+              categoria e o número máximo de vezes), para o Pirarucu avisar quando chegar lá. O app
+              só anota: nenhum dinheiro é movido. Na baixa sugerida de um reembolso (&quot;É o Pix
+              da Bia?&quot;), a comparação é feita no seu aparelho, e quando você responde &quot;Não
+              é&quot;, só o par de ids fica guardado nele, para não perguntar de novo.
+            </li>
+            <li>
               Os avisos dos vigias (cobrança repetida, gasto fora do normal, teto do orçamento,
               tendência da quinzena, fechamento do mês, lembrete da geladeira, assinatura mais cara
-              ou nova, conta do ano chegando e juros ou tarifa cobrados). Eles são calculados no
-              servidor do app, por regras, a partir dos seus lançamentos, sem IA. Cada aviso guarda
-              só ids, datas e valores, nunca a descrição nem o nome de quem te deve.
+              ou nova, conta do ano chegando, juros ou tarifa cobrados e foco do mês no limite).
+              Eles são calculados no servidor do app, por regras, a partir dos seus lançamentos, sem
+              IA. Cada aviso guarda só ids, datas e valores, nunca a descrição nem o nome de quem te
+              deve.
             </li>
             <li>
               Um histórico de segurança (ex.: códigos gerados, dados exportados), para você
@@ -114,7 +131,9 @@ export function PrivacyPolicyPage() {
           </ul>
           <p>
             Não pedimos CPF, telefone, endereço nem o número, a validade ou o código de segurança do
-            cartão. Não usamos cookies de rastreamento nem analytics.
+            cartão. A chave Pix pode ser um CPF ou um celular, mas só entra se você mesmo cadastrar
+            para cobrar, e a chave aleatória serve igual. Não usamos cookies de rastreamento nem
+            analytics.
           </p>
         </section>
 
@@ -144,7 +163,13 @@ export function PrivacyPolicyPage() {
               mandar, as respostas do bot (saldos e resumo do mês, quando você pede) e os avisos dos
               vigias marcados com &quot;Também no Telegram&quot;. Esses avisos chegam sozinhos, fora
               do horário de silêncio, e trazem valores, nomes de categoria e de conta e a descrição
-              dos lançamentos que eles citam.
+              dos lançamentos que eles citam. O aviso do foco do mês traz o nome da categoria.
+            </li>
+            <li>
+              O app que você escolher no compartilhar do celular (WhatsApp, por exemplo), quando
+              você toca em Enviar no Cobrar: a mensagem vai com o valor e o Pix copia e cola, que
+              leva a sua chave, o nome e a cidade. Dali em diante, ela fica com aquele app, fora do
+              controle do Finanças.
             </li>
             <li>
               IA, só se você ligar em Ajustes › IA (começa desligada, e desligar vale na hora):
