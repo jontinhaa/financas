@@ -186,6 +186,17 @@ pnpm test:integration      # fluxo real contra o Supabase local
 
       A cadeia aceita até 4 provedores, na ordem. A URL tem de ser `https`; `http` só vale em endereço local. O modelo precisa aceitar `response_format` com `json_schema` em modo `strict`.
    4. Confira no app: ligue em Ajustes › IA e escreva na caixa do Início uma frase que o parser não entende (por exemplo, "paguei trinta e dois no almoço ontem"). Nos logs da função, cada falha aparece com o provedor, o tipo e o status, sem o texto.
+   5. Áudio no Telegram (opcional, fatia 13). O bot transcreve áudios de voz de até 30 segundos com o Whisper da Groq, para quem ligar em Ajustes › IA › Áudio no Telegram. É um provedor só, sem reserva: o áudio vai inteiro e sem máscara, então ele só vai para o provedor que a política de privacidade cita.
+
+      ```bash
+      pnpm supabase --workdir ~/supabase-segredos secrets set --remote=<ref-do-projeto> STT_PROVIDER=groq
+      pnpm supabase functions deploy telegram
+      ```
+
+      No preset `groq`, a chave é a mesma `LLM_GROQ_API_KEY` do passo 2. Para outra conta ou outro provedor compatível com `/audio/transcriptions`, use `STT_API_KEY`, `STT_BASE_URL` e `STT_MODEL`.
+      - Na conta da Groq, em **Data Controls**, ligue a retenção zero (Zero Data Retention). Sem ela, a Groq pode guardar o que passa pela transcrição por até 30 dias, para investigar falhas ou abuso ([documentação](https://console.groq.com/docs/your-data), conferida em 2026-12-12).
+      - Se trocar o provedor de transcrição, ajuste a política de privacidade (`apps/web/src/features/legal/PrivacyPolicyPage.tsx`) e suba a versão em `policy.ts`: a política cita a Groq pelo nome.
+      - Cada pessoa tem até 300 segundos cobrados por dia (cada áudio conta pelo menos 10, o mínimo que a Groq cobra). O limite de gasto da conta da Groq (passo 1) continua valendo.
 
 ## 3. App na Vercel
 

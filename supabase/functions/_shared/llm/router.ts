@@ -15,7 +15,8 @@
 import type { AiTaskDefinition } from '../../../../packages/core/src/assistant/aiTasks.ts'
 import { redactForAi } from '../../../../packages/core/src/assistant/redact.ts'
 import type { ProviderConfig } from './config.ts'
-import { callChat, type FailureKind } from './openaiCompatible.ts'
+import { createCircuit } from './circuit.ts'
+import { callChat } from './openaiCompatible.ts'
 
 export type LlmResult<T> =
   { ok: true; value: T; provider: string } | { ok: false; reason: 'disabled' | 'exhausted' }
@@ -33,42 +34,23 @@ export interface LlmRouterDeps {
   log: (message: string) => void
 }
 
-/** Falhas seguidas de indisponibilidade que abrem o disjuntor. */
-export const FAILURES_TO_OPEN = 3
-export const UNAVAILABLE_COOLDOWN_MS = 2 * 60_000
-export const CONFIG_COOLDOWN_MS = 10 * 60_000
-export const DEFAULT_RATE_LIMIT_COOLDOWN_MS = 60_000
+export {
+  CONFIG_COOLDOWN_MS,
+  DEFAULT_RATE_LIMIT_COOLDOWN_MS,
+  FAILURES_TO_OPEN,
+  UNAVAILABLE_COOLDOWN_MS,
+} from './circuit.ts'
+
 /** Com menos que isso de prazo, nem tenta o próximo. */
 const MIN_ATTEMPT_MS = 1000
-
-interface Health {
-  failures: number
-  openUntil: number
-}
 
 export function createLlmRouter(deps: LlmRouterDeps): LlmRouter {
   const doFetch = deps.fetch ?? fetch
   const now = deps.now ?? Date.now
-  const health = new Map<string, Health>(
-    deps.providers.map((p) => [p.name, { failures: 0, openUntil: 0 }]),
+  const circuit = createCircuit(
+    deps.providers.map((p) => p.name),
+    now,
   )
-
-  function trip(name: string, kind: FailureKind, retryAfterMs: number | null) {
-    const h = health.get(name)
-    if (h === undefined) return
-    const at = now()
-    if (kind === 'rate_limited') {
-      h.openUntil = at + (retryAfterMs ?? DEFAULT_RATE_LIMIT_COOLDOWN_MS)
-    } else if (kind === 'auth' || kind === 'bad_request') {
-      h.openUntil = at + CONFIG_COOLDOWN_MS
-    } else if (kind === 'unavailable') {
-      h.failures += 1
-      if (h.failures >= FAILURES_TO_OPEN) {
-        h.openUntil = at + UNAVAILABLE_COOLDOWN_MS
-        h.failures = 0
-      }
-    }
-  }
 
   return {
     enabled: deps.providers.length > 0,
@@ -77,9 +59,8 @@ export function createLlmRouter(deps: LlmRouterDeps): LlmRouter {
       const deadline = now() + deadlineMs
       const user = redactForAi(text)
       for (const provider of deps.providers) {
-        const h = health.get(provider.name)
         const start = now()
-        if (h !== undefined && h.openUntil > start) continue
+        if (circuit.isOpen(provider.name)) continue
         const left = deadline - start
         if (left < MIN_ATTEMPT_MS) break
         const outcome = await callChat(
@@ -95,7 +76,7 @@ export function createLlmRouter(deps: LlmRouterDeps): LlmRouter {
         if (outcome.ok) {
           const parsed = task.schema.safeParse(outcome.json)
           if (parsed.success) {
-            if (h !== undefined) h.failures = 0
+            circuit.succeed(provider.name)
             deps.log(`llm: ${provider.name} ok em ${ms}ms`)
             return { ok: true, value: parsed.data, provider: provider.name }
           }
@@ -110,7 +91,7 @@ export function createLlmRouter(deps: LlmRouterDeps): LlmRouter {
               ? ' (confira o modelo)'
               : ''
         deps.log(`llm: ${provider.name} ${outcome.kind} ${status} em ${ms}ms${hint}`)
-        trip(provider.name, outcome.kind, outcome.retryAfterMs)
+        circuit.trip(provider.name, outcome.kind, outcome.retryAfterMs)
       }
       return { ok: false, reason: 'exhausted' }
     },

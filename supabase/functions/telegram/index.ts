@@ -1,6 +1,7 @@
 import { llmRouterFromEnv } from '../_shared/llm/index.ts'
 import { adminClient } from '../_shared/supabase.ts'
-import { telegramApiFromEnv } from '../_shared/telegramApi.ts'
+import { transcriberFromEnv } from '../_shared/stt/index.ts'
+import { telegramApiFromEnv, telegramFilesFromEnv } from '../_shared/telegramApi.ts'
 import { createTelegramHandler, type TelegramApi } from './handler.ts'
 import { supabaseBotStore } from './store.ts'
 
@@ -22,5 +23,7 @@ Deno.serve(
     now: () => new Date(),
     log,
     llm: llmRouterFromEnv(log),
+    stt: transcriberFromEnv(log),
+    files: telegramFilesFromEnv(log),
   }),
 )

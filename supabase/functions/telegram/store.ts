@@ -117,6 +117,12 @@ export interface BotStore {
   undoEntry(userId: string, transactionId: string): Promise<UndoResult>
   /** Consentimento da IA + limite do dia (ADR 0019); conta uma chamada quando 'ok'. */
   aiAllowed(userId: string): Promise<AiGate>
+  /**
+   * Consentimento da transcrição + segundos do dia (fatia 13). Com `charge`,
+   * conta o áudio (no mínimo 10 s) quando 'ok'; sem, só confere. Pedido
+   * recusado não conta. `seconds` vai de 1 a 30.
+   */
+  transcriptionAllowed(userId: string, seconds: number, charge: boolean): Promise<AiGate>
 }
 
 /** Erro do banco vira exceção sem detalhe (o log da função só conta). */
@@ -227,6 +233,17 @@ export function supabaseBotStore(client: SupabaseClient): BotStore {
     },
     async aiAllowed(userId) {
       const data = call('bot_ai_allowed', await client.rpc('bot_ai_allowed', { p_user_id: userId }))
+      return aiGateSchema.parse(data)
+    },
+    async transcriptionAllowed(userId, seconds, charge) {
+      const data = call(
+        'bot_transcription_allowed',
+        await client.rpc('bot_transcription_allowed', {
+          p_user_id: userId,
+          p_seconds: seconds,
+          p_charge: charge,
+        }),
+      )
       return aiGateSchema.parse(data)
     },
   }

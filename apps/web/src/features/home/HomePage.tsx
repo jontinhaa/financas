@@ -1,6 +1,6 @@
 import { currentStatement, sumCents, toLocalDate } from '@financas/core'
 import { ChevronRight } from 'lucide-react'
-import { Fragment, useCallback, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 
 import { Button } from '../../components/ui/button.tsx'
@@ -9,6 +9,7 @@ import { formatBRL, formatShortDay } from '../../lib/format.ts'
 import { useLoad } from '../../lib/useLoad.ts'
 import { cn } from '../../lib/utils.ts'
 import { useUnreadAlerts } from '../alerts/session/unreadAlerts.ts'
+import { SHARE_TEXTS } from '../assistant/domain/texts.ts'
 import { AskBox } from '../assistant/ui/AskBox.tsx'
 import { cardStatementPath, PATHS } from '../auth/domain/authStep.ts'
 import { STATUS_CHIP, STATUS_LABELS } from '../card/domain/cardText.ts'
@@ -24,6 +25,7 @@ import { useBalances, useLedgerData, useLedgerGateway } from '../ledger/session/
 import { Balance } from '../ledger/ui/Amount.tsx'
 import { LedgerGate } from '../ledger/ui/LedgerGate.tsx'
 import { TransactionRow } from '../ledger/ui/TransactionRow.tsx'
+import { forgetPendingShare, readPendingShare } from '../share/pendingShare.ts'
 
 /**
  * Início: a caixa "Lance ou pergunte" (ADR 0019), os avisos novos dos vigias
@@ -46,6 +48,11 @@ function Home() {
   const active = accounts.filter((a) => a.archivedAt === null)
   // Lançou pela caixa: o resto da tela relê (saldo, painel, recentes).
   const [version, setVersion] = useState(0)
+  // Texto do compartilhar (fatia 13b): lido uma vez e apagado do storage.
+  const [shared] = useState(readPendingShare)
+  useEffect(() => {
+    if (shared.state !== 'none') forgetPendingShare()
+  }, [shared])
 
   if (active.length === 0) {
     return (
@@ -60,6 +67,7 @@ function Home() {
             Cadastre onde o seu dinheiro fica (banco, cartão, carteira) com o saldo de hoje. Depois
             é só lançar gastos e receitas, ou importar o extrato do banco.
           </p>
+          {shared.state === 'fresh' && <p className="text-sm">{SHARE_TEXTS.noAccounts}</p>}
           <Button asChild>
             <Link to={PATHS.accounts}>Cadastrar conta</Link>
           </Button>
@@ -71,6 +79,7 @@ function Home() {
   return (
     <>
       <AskBox
+        shared={shared}
         onSaved={() => {
           setVersion((v) => v + 1)
         }}

@@ -67,7 +67,7 @@ const fail = (
   retryAfterMs: retry,
 })
 
-function classify(status: number): FailureKind {
+export function classify(status: number): FailureKind {
   if (status === 429) return 'rate_limited'
   if (status === 401 || status === 403) return 'auth'
   if (status === 400 || status === 404 || status === 422) return 'bad_request'

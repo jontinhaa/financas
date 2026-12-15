@@ -37,6 +37,7 @@ export const TEXTS = {
     'O lançamento entra pendente: toque em Confirmar, ou ele espera na fila de revisão do app.',
     '',
     'Pergunta também: quanto gastei com mercado esse mês?',
+    'Áudio também vale (até 30 segundos), se a transcrição estiver ligada em Ajustes › IA.',
     '',
     '/saldo: saldo de cada conta',
     '/mes: resumo do mês',
@@ -45,7 +46,7 @@ export const TEXTS = {
   ].join('\n'),
   unlinked: 'Desvinculado. Para voltar, gere um link novo no app, em Ajustes › Telegram.',
   unknownCommand: 'Não conheço esse comando. Manda /ajuda para ver o que eu sei.',
-  notText: 'Por enquanto só entendo texto. Manda /ajuda para ver como.',
+  notText: 'Entendo texto e áudio. Manda /ajuda para ver como.',
   error: 'Deu um tropeço aqui. Tenta de novo daqui a pouco.',
   invalidEntry: `Não consegui lançar essa. Tenta assim: ${EXAMPLE}`,
   accountGone: 'Essa conta não está mais ativa. Manda de novo com outra conta.',
@@ -55,6 +56,45 @@ export const TEXTS = {
   emptyQueue: 'Nada na fila de revisão. Tudo em dia 🎉',
   queueDone: 'Fila zerada 🎉',
 } as const
+
+/** Teto do áudio de voz, em segundos (aditivo ao ADR 0019). */
+export const VOICE_MAX_SECONDS = 30
+/** Teto de segundos cobrados por dia (mesmo valor da migration de transcrição). */
+export const VOICE_DAILY_SECONDS = 300
+const VOICE_EXAMPLE = 'açaí 40 no inter'
+
+/** "1 min 05 s" ou "45 s". */
+function durationLabel(seconds: number): string {
+  if (seconds < 60) return `${String(seconds)} s`
+  const min = Math.floor(seconds / 60)
+  const sec = seconds % 60
+  return `${String(min)} min ${String(sec).padStart(2, '0')} s`
+}
+
+/** Respostas ao áudio. A voz é a neutra do app: personagem é dos vigias. */
+export const VOICE_TEXTS = {
+  off: `Para eu ouvir áudio, liga a transcrição no app, em Ajustes › IA › Áudio no Telegram. Por texto já dá: ${EXAMPLE}`,
+  notConfigured: `Este bot ainda não ouve áudio. Manda por texto: ${EXAMPLE}`,
+  tooShort: `Esse áudio ficou curtinho demais. Segura o microfone e fala o gasto: ${VOICE_EXAMPLE}`,
+  silent: `Não consegui ouvir nada nesse áudio 🤔 Tenta num lugar mais quieto ou manda por texto: ${EXAMPLE}`,
+  tooLongText: `Ouvi um áudio comprido. Fala só o gasto, em poucas palavras: ${VOICE_EXAMPLE}`,
+  rateLimited: `Hoje já ouvi o limite de áudio do dia. Amanhã volto a ouvir; por texto continua valendo: ${EXAMPLE}`,
+  unavailable: `Não consegui ouvir agora: a transcrição não respondeu. Tenta daqui a pouco ou manda por texto: ${EXAMPLE}`,
+  downloadFailed: 'Não consegui baixar esse áudio. Manda de novo daqui a pouco.',
+  forwarded: `Áudio encaminhado eu não ouço: pode ter a voz de outra pessoa. Grava um seu aqui ou manda por texto: ${EXAMPLE}`,
+  audioFile: `Arquivo de áudio eu não abro. Segura o microfone e grava aqui, até ${String(VOICE_MAX_SECONDS)} segundos.`,
+  videoNote: `Vídeo eu não assisto 😅 Grava em áudio, segurando o microfone, ou manda por texto: ${EXAMPLE}`,
+} as const
+
+export function voiceTooLongText(seconds: number): string {
+  return `Esse áudio tem ${durationLabel(seconds)}, e eu ouço até ${String(VOICE_MAX_SECONDS)} segundos. Fala só o gasto, tipo: ${VOICE_EXAMPLE}`
+}
+
+/** Mostra o que foi ouvido antes da resposta: deixa claro por que lançou (ou não). */
+export function heardLine(transcript: string): string {
+  const text = transcript.length > 200 ? `${transcript.slice(0, 199)}…` : transcript
+  return `Ouvi: "${text}"`
+}
 
 export function phraseFailureText(reason: PhraseFailure, accountNames: readonly string[]): string {
   const list = joinList(accountNames)
@@ -140,6 +180,8 @@ export function entryCard(view: EntryView, today: LocalDate, footer: string): st
 export const FOOTERS = {
   pending: 'Confere e toca em Confirmar.',
   pendingAi: 'Li com a ajuda da IA. Confere e toca em Confirmar.',
+  pendingVoice: 'Confere o que eu ouvi e toca em Confirmar.',
+  pendingVoiceAi: 'Ouvi e li com a ajuda da IA. Confere e toca em Confirmar.',
   confirmed: 'Confirmado ✅',
   already: 'Esse já estava confirmado.',
   pickCategory: 'Escolhe a categoria:',

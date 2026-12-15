@@ -168,12 +168,32 @@ describe('IA nos Ajustes', () => {
       { granted: true, policyVersion: PRIVACY_POLICY_VERSION },
       { granted: false, policyVersion: PRIVACY_POLICY_VERSION },
     ])
+    expect(ledger.voiceConsents).toEqual([])
+  })
+
+  it('o áudio do Telegram tem consentimento próprio, que não liga a IA de texto', async () => {
+    const ledger = new FakeLedgerGateway()
+    const { user } = renderSignedIn(PATHS.settings, ledger)
+    const region = await screen.findByRole('region', { name: 'IA' }, LOAD)
+    const section = within(region)
+    const toggle = await section.findByRole('checkbox', { name: VOICE_LABEL }, LOAD)
+    expect(toggle).not.toBeChecked()
+    expect(section.getByText(/O áudio vai inteiro para a Groq/)).toBeInTheDocument()
+
+    await user.click(toggle)
+    await waitChecked(region, true, VOICE_LABEL)
+    expect(ledger.voiceConsents).toEqual([{ granted: true, policyVersion: PRIVACY_POLICY_VERSION }])
+    expect(ledger.aiConsents).toEqual([])
+    expect(section.getByRole('checkbox', { name: AI_LABEL })).not.toBeChecked()
   })
 })
 
-async function waitChecked(region: HTMLElement, checked: boolean) {
+const AI_LABEL = 'Usar IA quando o app não entender'
+const VOICE_LABEL = 'Transcrever meus áudios no Telegram'
+
+async function waitChecked(region: HTMLElement, checked: boolean, name = AI_LABEL) {
   await waitFor(() => {
-    const box = within(region).getByRole('checkbox', { name: 'Usar IA quando o app não entender' })
+    const box = within(region).getByRole('checkbox', { name })
     if (checked) expect(box).toBeChecked()
     else expect(box).not.toBeChecked()
   })
