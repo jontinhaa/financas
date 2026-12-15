@@ -12,7 +12,7 @@ Documentos de origem (Claude Docs):
 | 2 | Ritual | Revisar sempre que der → fila de revisão no centro da tela inicial |
 | 3 | Orçamento | Flexível: teto por categoria com alerta. Modelo de dados preparado para base zero no futuro |
 | 4 | Entrada de dados | OFX/CSV no MVP; Open Finance via MeuPluggy só como prova de conceito depois |
-| 5 | IA | Modelo aberto via API barata (Groq; reserva Amazon Nova). Nada de DeepSeek (dados na China) |
+| 5 | IA | Modelo aberto via API barata (Groq; reserva gpt-oss no Amazon Bedrock, ADR 0019). Nada de DeepSeek (dados na China) |
 | 6 | Gastos fora do extrato | Lançar por frase no Telegram e no chat do app |
 | 7 | Repositório | Público com dados fictícios; instância pessoal separada |
 | 8 | Extras | Reembolsos a receber, receitas por origem, divisão de conta (v2) |
@@ -40,25 +40,26 @@ Documentos de origem (Claude Docs):
 - Financin que conversa: acha o assunto por categoria, tag, conta ou nome na descrição ("quanto gastei com a Bia?"), pergunta de volta com botões quando não tem certeza, responde previsão, "quanto ainda posso gastar", lista e maiores gastos, e abre com um destaque do mês (ADR 0023)
 - Confirmar, editar ou desfazer lançamento por botões no Telegram; fila de revisão também pelo bot
 
-## v2
+## Próximas fatias
 
-- Divisão de conta entre pessoas
-- Recorrentes e assinaturas detectadas + calendário de contas
-- Objetivos com prazo e valor mensal
-- Despesas anuais provisionadas (IPVA, presentes)
-- Revisão do mês em cartões + diagrama Sankey
+As ideias aprovadas, a ordem e o porquê ficam só em [`docs/roadmap.md`](roadmap.md).
+
+## v2 (o que ainda não entrou no roadmap)
+
+- Divisão de conta entre pessoas (o "cobrar com Pix" do roadmap é o primeiro passo)
+- Objetivos com prazo e valor mensal (a fatia 16 do roadmap entrega só metas simples, "para onde vai a sobra")
+- Diagrama Sankey do mês
 - Patrimônio líquido e investimentos
-- Rotinas próprias ("toda segunda, quanto gastei com delivery"), com a tabela de regras já preparada na fatia 2
+- Rotinas próprias ("toda segunda, quanto gastei com delivery"), com a tabela de regras já preparada na fatia 2. O motor que avalia essas regras nasce no "fechamento em 5 minutos" do roadmap
 
 ## Avaliar depois
 
-- Simulação de cenário ("e se eu cortar X?")
+- Simulação de cenário ("e se eu cortar X?"); a parte de compras parceladas virou o "Cabe no bolso?" do roadmap
 - Idade do Dinheiro (só faz sentido no modo base zero)
-- Open Finance automático (MeuPluggy)
 
 ## Fora do escopo
 
-- Pagar boletos ou executar compras
+- Pagar boletos ou executar compras, inclusive por agente de IA. Reavaliado em 2026-12-12: exige autorização do Banco Central como Iniciador de Transação de Pagamento (ITP), ou um cartão próprio; uma IA que move dinheiro vira alvo; o ganho é pequeno (ver roadmap)
 - Multiusuário (casal/família): dividir os mesmos dados entre pessoas. Cada conta é isolada (ADR 0012), então várias pessoas podem usar a mesma instância, cada uma só com os próprios dados, mas ninguém compartilha nada
 
 ## Inspiração Pierre — o que fica de fora
@@ -72,9 +73,9 @@ Vantagem sobre o Pierre (crítica da loja dele): planejamento de receitas e desp
 
 ## Pendências
 
-- Celular do usuário: iPhone ou Android? (no iPhone, push só funciona com o PWA instalado pelo Safari; Telegram é o canal principal de alertas)
-- Conferir limites atuais do plano grátis da Groq na página Limits do console antes da fatia 8
-- Confirmar se a fatura do cartão Inter exporta OFX/CSV ou só PDF: hoje só entra fatura em OFX (ADR 0015)
-- Importar uma fatura real em OFX e conferir a data das parcelas: se o banco datar a parcela 3/10 com o dia da compra original, ela cai numa fatura antiga (ADR 0015)
+- ~~Celular do usuário: iPhone ou Android?~~ Android (2026-12-12): Web Share Target, leitura de QR pelo Chrome e push do PWA funcionam
+- ~~Conferir limites atuais do plano grátis da Groq antes da fatia 8~~ (fatia 8 concluída; o roteador do ADR 0019 cobre a falta de cota)
+- Confirmar se a fatura do cartão Inter exporta OFX/CSV ou só PDF: hoje só entra fatura em OFX (ADR 0015). A prova do Open Finance (roadmap, fatia 12) pode tornar isso desnecessário
+- Conferir a data das parcelas numa fatura real: se o banco datar a parcela 3/10 com o dia da compra original, ela cai numa fatura antiga (ADR 0015). A prova do Open Finance mede isso
 - Testar a importação com um extrato real do Itaú e do Inter: as fixtures da fatia 4 são inventadas a partir do layout conhecido (ADR 0014)
 - ~~Nomes e falas dos personagens dos vigias~~: bichos da Amazônia (Coruja, Onça, Jabuti, Arara e Pirarucu), definidos em 2026-12-08 (ADR 0009)

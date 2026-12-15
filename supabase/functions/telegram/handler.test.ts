@@ -1,10 +1,23 @@
 import type { MonitorSnapshot } from '../../../packages/core/src/monitors/snapshot.ts'
 import { assertEquals, errorCode } from '../_shared/testing.ts'
-import { decodeCallback, encodeCallback } from './callback.ts'
+import { decodeCallback, encodeCallback, shortId as shortIdOf } from './callback.ts'
 import { createTelegramHandler, type TelegramDeps } from './handler.ts'
-import type { InlineKeyboard } from './messages.ts'
-import type { AiGate, BotContext, BotEntry, BotStore, LinkResult, NewEntry } from './store.ts'
+import { FOOTERS, VOICE_TEXTS, type InlineKeyboard } from './messages.ts'
+import type {
+  AiGate,
+  BotCard,
+  BotContext,
+  BotEntry,
+  BotStore,
+  BotWish,
+  LinkResult,
+  NewEntry,
+  NewWish,
+} from './store.ts'
+import type { WishDecision } from '../../../packages/core/src/purchase/wishes.ts'
 import { createLlmRouter } from '../_shared/llm/router.ts'
+import type { Transcriber } from '../_shared/stt/index.ts'
+import type { TelegramFiles } from '../_shared/telegramApi.ts'
 
 const SECRET = 'segredo-do-webhook-de-teste'
 const ANA = '0b8f3d6e-2c1a-4f5e-9d7b-1a2b3c4d5e6f'
@@ -78,6 +91,18 @@ class FakeStore implements BotStore {
     return Promise.resolve(this.aiGate.get(userId) ?? 'off')
   }
 
+  /** Transcrição por pessoa (sem entrada = desligada) e os segundos pedidos. */
+  sttGate = new Map<string, AiGate>()
+  /** Segundos cobrados (só os pedidos com cobrança) e quantas conferências. */
+  sttAsks: number[] = []
+  sttChecks = 0
+
+  transcriptionAllowed(userId: string, seconds: number, charge: boolean): Promise<AiGate> {
+    if (charge) this.sttAsks.push(seconds)
+    else this.sttChecks += 1
+    return Promise.resolve(this.sttGate.get(userId) ?? 'off')
+  }
+
   claimUpdate(updateId: number) {
     if (this.updates.has(updateId)) return Promise.resolve(false)
     this.updates.add(updateId)
@@ -130,7 +155,68 @@ class FakeStore implements BotStore {
       budgets: [{ categoryId: MERCADO, month: '2026-12', plannedCents: 50000 }],
       reimbursements: [],
       rules: [],
+      wishes: [],
+      cardAccountIds: [],
+      recurringSeries: [],
+      customRules: [],
     })
+  }
+
+  /** Cartões do "Cabe no bolso?" e desejos da geladeira, por pessoa. */
+  cards: BotCard[] = [
+    {
+      id: CARD,
+      name: 'Cartão Inter',
+      closingDay: 3,
+      dueDay: 10,
+      limitCents: 500000,
+      openingBalanceCents: 0,
+      entries: [],
+    },
+  ]
+  wishRows: (BotWish & { userId: string })[] = []
+
+  cardSnapshot(userId: string): Promise<BotCard[]> {
+    return Promise.resolve(userId === ANA ? this.cards : [])
+  }
+  createWish(userId: string, wish: NewWish) {
+    if (wish.accountId !== null && ![INTER, CARD].includes(wish.accountId)) {
+      return Promise.resolve(null)
+    }
+    this.wishRows.push({
+      ...wish,
+      userId,
+      status: 'waiting',
+      remindOn: '2026-12-15',
+      decidedOn: null,
+    })
+    return Promise.resolve({ remindOn: '2026-12-15' })
+  }
+  wish(userId: string, wishId: string) {
+    const row = this.wishRows.find((w) => w.id === wishId && w.userId === userId)
+    return Promise.resolve(row ?? null)
+  }
+  wishes(userId: string) {
+    return Promise.resolve(this.wishRows.filter((w) => w.userId === userId))
+  }
+  undoWish(userId: string, wishId: string) {
+    const index = this.wishRows.findIndex(
+      (w) => w.id === wishId && w.userId === userId && w.status === 'waiting',
+    )
+    if (index < 0) return Promise.resolve('missing' as const)
+    this.wishRows.splice(index, 1)
+    return Promise.resolve('deleted' as const)
+  }
+  decideWish(userId: string, wishId: string, status: WishDecision) {
+    const row = this.wishRows.find((w) => w.id === wishId && w.userId === userId)
+    if (row === undefined) return Promise.resolve(null)
+    const open = row.status === 'waiting' || row.status === 'still_want'
+    const changed = open && row.status !== status
+    if (changed) {
+      row.status = status
+      row.decidedOn = status === 'still_want' ? null : '2026-12-08'
+    }
+    return Promise.resolve({ changed, ...row })
   }
   entry(userId: string, transactionId: string): Promise<BotEntry | null> {
     const row = this.rows.find((r) => r.id === transactionId && r.userId === userId)
@@ -903,5 +989,426 @@ Deno.test('/saldo por pergunta soma as contas pelo core', async () => {
   assertEquals(
     textOf(sent(calls)[0]),
     'Somando 2 contas, o saldo é R$ 1.000,00. Cartão entra negativo, com o que está em aberto.',
+  )
+})
+
+// ---------------------------------------------------------------------------
+// Áudio (fatia 13, aditivo ao ADR 0019)
+// ---------------------------------------------------------------------------
+
+const OGG = new Uint8Array([0x4f, 0x67, 0x67, 0x53, 1, 2, 3])
+
+/** Telegram e transcrição falsos: contam downloads e transcrições. */
+function voiceDeps(transcript: string | null, audio: Uint8Array<ArrayBuffer> | null = OGG) {
+  const counts = { downloads: 0, transcriptions: 0 }
+  const files: TelegramFiles = {
+    fetchVoice: () => {
+      counts.downloads += 1
+      return Promise.resolve(audio)
+    },
+  }
+  const stt: Transcriber = {
+    enabled: true,
+    transcribe: () => {
+      counts.transcriptions += 1
+      return Promise.resolve(
+        transcript === null
+          ? { ok: false as const, reason: 'unavailable' as const }
+          : { ok: true as const, text: transcript },
+      )
+    },
+  }
+  return { files, stt, counts }
+}
+
+function voiceUpdate(
+  chatId: number,
+  voice: Record<string, unknown> = { file_id: 'AwACAgEAAxkBAAI', duration: 4 },
+  extra: Record<string, unknown> = {},
+  updateId = ++updateSeq,
+) {
+  return {
+    update_id: updateId,
+    message: { message_id: 50 + updateId, chat: { id: chatId, type: 'private' }, voice, ...extra },
+  }
+}
+
+Deno.test('áudio: ouve, lança pendente e responde ao áudio com "Ouvi:"', async () => {
+  const v = voiceDeps('Gastei R$ 40,00 no açaí, no Inter.')
+  const { handler, store, calls, logs } = setup({ stt: v.stt, files: v.files })
+  store.sttGate.set(ANA, 'ok')
+  const update = voiceUpdate(ANA_CHAT)
+  await handler(hook(update))
+  assertEquals(store.rows.length, 1)
+  assertEquals(store.rows[0]?.amountCents, -4000)
+  assertEquals(store.rows[0]?.description, 'Açaí')
+  assertEquals(store.rows[0]?.status, 'pending_review')
+  const card = sent(calls).at(-1)
+  assertEquals(textOf(card).startsWith('Ouvi: "Gastei R$ 40,00 no açaí, no Inter."\n'), true)
+  assertEquals(textOf(card).endsWith(FOOTERS.pendingVoice), true)
+  assertEquals(card?.params.reply_parameters, {
+    message_id: update.message.message_id,
+    allow_sending_without_reply: true,
+  })
+  assertEquals(
+    calls.some((c) => c.method === 'sendChatAction'),
+    true,
+  )
+  assertEquals(store.sttAsks, [4])
+  // O log não traz o que foi ouvido.
+  assertEquals(
+    logs.some((l) => l.includes('açaí') || l.includes('40')),
+    false,
+  )
+})
+
+Deno.test('áudio: número por extenso vira valor', async () => {
+  const v = voiceDeps('quarenta reais no açaí no inter')
+  const { handler, store } = setup({ stt: v.stt, files: v.files })
+  store.sttGate.set(ANA, 'ok')
+  await handler(hook(voiceUpdate(ANA_CHAT)))
+  assertEquals(store.rows[0]?.amountCents, -4000)
+})
+
+Deno.test('áudio: recusas sem custo não baixam, não transcrevem nem contam cota', async () => {
+  const cases: [Record<string, unknown> | undefined, Record<string, unknown>, string][] = [
+    [undefined, { forward_origin: { type: 'user' } }, VOICE_TEXTS.forwarded],
+    [undefined, { forward_date: 1765000000 }, VOICE_TEXTS.forwarded],
+    [{ file_id: 'abc', duration: 0 }, {}, VOICE_TEXTS.tooShort],
+    [{ file_id: 'abc', duration: 65 }, {}, 'Esse áudio tem 1 min 05 s'],
+    [{ file_id: 'abc', duration: 5, file_size: 5_000_000 }, {}, 'Esse áudio tem 5 s'],
+  ]
+  for (const [voice, extra, expected] of cases) {
+    const v = voiceDeps('almoço 32 inter')
+    const { handler, store, calls } = setup({ stt: v.stt, files: v.files })
+    store.sttGate.set(ANA, 'ok')
+    await handler(hook(voiceUpdate(ANA_CHAT, voice, extra)))
+    assertEquals(textOf(sent(calls).at(-1)).startsWith(expected), true, expected)
+    assertEquals(v.counts, { downloads: 0, transcriptions: 0 })
+    assertEquals(store.sttAsks, [])
+    assertEquals(store.sttChecks, 0)
+    assertEquals(store.rows.length, 0)
+  }
+})
+
+Deno.test('áudio: arquivo de áudio e vídeo-nota recebem dica, sem abrir', async () => {
+  for (const [extra, expected] of [
+    [{ audio: { file_id: 'x', duration: 3 } }, VOICE_TEXTS.audioFile],
+    [{ video_note: { file_id: 'x', duration: 3 } }, VOICE_TEXTS.videoNote],
+  ] as const) {
+    const v = voiceDeps('almoço 32 inter')
+    const { handler, calls } = setup({ stt: v.stt, files: v.files })
+    await handler(
+      hook({
+        update_id: ++updateSeq,
+        message: { message_id: 9, chat: { id: ANA_CHAT, type: 'private' }, ...extra },
+      }),
+    )
+    assertEquals(textOf(sent(calls).at(-1)), expected)
+    assertEquals(v.counts.downloads, 0)
+  }
+})
+
+Deno.test('áudio: transcrição desligada, sem configuração ou sem cota', async () => {
+  const off = voiceDeps('almoço 32 inter')
+  const a = setup({ stt: off.stt, files: off.files })
+  await a.handler(hook(voiceUpdate(ANA_CHAT)))
+  assertEquals(textOf(sent(a.calls).at(-1)), VOICE_TEXTS.off)
+  assertEquals(off.counts.downloads, 0)
+
+  const b = setup()
+  b.store.sttGate.set(ANA, 'ok')
+  await b.handler(hook(voiceUpdate(ANA_CHAT)))
+  assertEquals(textOf(sent(b.calls).at(-1)), VOICE_TEXTS.notConfigured)
+  assertEquals(b.store.sttAsks, [])
+
+  const limit = voiceDeps('almoço 32 inter')
+  const c = setup({ stt: limit.stt, files: limit.files })
+  c.store.sttGate.set(ANA, 'rate_limited')
+  await c.handler(hook(voiceUpdate(ANA_CHAT)))
+  assertEquals(textOf(sent(c.calls).at(-1)), VOICE_TEXTS.rateLimited)
+  assertEquals(limit.counts.downloads, 0)
+})
+
+Deno.test('áudio: download que falha não cobra cota', async () => {
+  const v = voiceDeps('almoço 32 inter', null)
+  const { handler, store, calls } = setup({ stt: v.stt, files: v.files })
+  store.sttGate.set(ANA, 'ok')
+  await handler(hook(voiceUpdate(ANA_CHAT)))
+  assertEquals(textOf(sent(calls).at(-1)), VOICE_TEXTS.downloadFailed)
+  assertEquals(store.sttChecks, 1)
+  assertEquals(store.sttAsks, [])
+})
+
+Deno.test('áudio: duração declarada curta não vale contra o tamanho do arquivo', async () => {
+  // 200 KB a 8 KB/s dariam 25 s: cobra 25, não os 4 declarados.
+  const v = voiceDeps('almoço 32 inter', new Uint8Array(200_000))
+  const { handler, store } = setup({ stt: v.stt, files: v.files })
+  store.sttGate.set(ANA, 'ok')
+  await handler(hook(voiceUpdate(ANA_CHAT)))
+  assertEquals(store.sttAsks, [25])
+
+  // 400 KB dariam 50 s: acima do teto, nem transcreve nem cobra.
+  const big = voiceDeps('almoço 32 inter', new Uint8Array(400_000))
+  const b = setup({ stt: big.stt, files: big.files })
+  b.store.sttGate.set(ANA, 'ok')
+  await b.handler(hook(voiceUpdate(ANA_CHAT)))
+  assertEquals(textOf(sent(b.calls).at(-1)).startsWith('Esse áudio tem 50 s'), true)
+  assertEquals(big.counts.transcriptions, 0)
+  assertEquals(b.store.sttAsks, [])
+})
+
+Deno.test('áudio: download ou transcrição falham, ou é ruído', async () => {
+  const cases: [ReturnType<typeof voiceDeps>, string][] = [
+    [voiceDeps('almoço 32 inter', null), VOICE_TEXTS.downloadFailed],
+    [voiceDeps(null), VOICE_TEXTS.unavailable],
+    [voiceDeps('Obrigado por assistir.'), VOICE_TEXTS.silent],
+    [voiceDeps(`almoço 32 inter ${'bla '.repeat(100)}`), VOICE_TEXTS.tooLongText],
+  ]
+  for (const [v, expected] of cases) {
+    const ai = fakeLlm({})
+    const { handler, store, calls } = setup({ stt: v.stt, files: v.files, llm: ai.llm })
+    store.sttGate.set(ANA, 'ok')
+    store.aiGate.set(ANA, 'ok')
+    await handler(hook(voiceUpdate(ANA_CHAT)))
+    assertEquals(textOf(sent(calls).at(-1)), expected)
+    assertEquals(store.rows.length, 0)
+    assertEquals(ai.bodies.length, 0)
+  }
+})
+
+Deno.test('áudio: reenvio do mesmo update não transcreve de novo', async () => {
+  const v = voiceDeps('almoço 32 inter')
+  const { handler, store } = setup({ stt: v.stt, files: v.files })
+  store.sttGate.set(ANA, 'ok')
+  const update = voiceUpdate(ANA_CHAT)
+  await handler(hook(update))
+  await handler(hook(update))
+  assertEquals(v.counts.transcriptions, 1)
+  assertEquals(store.sttAsks.length, 1)
+  assertEquals(store.rows.length, 1)
+})
+
+Deno.test('áudio: chat sem vínculo não baixa nada nem responde', async () => {
+  const v = voiceDeps('almoço 32 inter')
+  const { handler, calls } = setup({ stt: v.stt, files: v.files })
+  await handler(hook(voiceUpdate(STRANGER_CHAT)))
+  assertEquals(calls.length, 0)
+  assertEquals(v.counts.downloads, 0)
+})
+
+Deno.test('áudio: CPF falado é mascarado antes de virar descrição ou ir à IA', async () => {
+  const v = voiceDeps('almoço 32 inter cpf 123.456.789-09')
+  const { handler, store, calls } = setup({ stt: v.stt, files: v.files })
+  store.sttGate.set(ANA, 'ok')
+  await handler(hook(voiceUpdate(ANA_CHAT)))
+  assertEquals(
+    calls.some((c) => String(c.params.text ?? '').includes('123.456')),
+    false,
+  )
+  assertEquals(
+    store.rows.some((r) => r.description.includes('123')),
+    false,
+  )
+})
+
+Deno.test('áudio sem nenhum número não vai à IA', async () => {
+  const v = voiceDeps('almoço no inter')
+  const ai = fakeLlm({})
+  const { handler, store, calls } = setup({ stt: v.stt, files: v.files, llm: ai.llm })
+  store.sttGate.set(ANA, 'ok')
+  store.aiGate.set(ANA, 'ok')
+  await handler(hook(voiceUpdate(ANA_CHAT)))
+  assertEquals(ai.bodies.length, 0)
+  assertEquals(textOf(sent(calls).at(-1)).startsWith('Ouvi: "almoço no inter"'), true)
+})
+
+Deno.test('áudio com pergunta vira pergunta', async () => {
+  const v = voiceDeps('quanto gastei com mercado esse mês?')
+  const { handler, store, calls } = setup({ stt: v.stt, files: v.files })
+  store.sttGate.set(ANA, 'ok')
+  await handler(hook(voiceUpdate(ANA_CHAT)))
+  const reply = textOf(sent(calls).at(-1))
+  assertEquals(reply.startsWith('Ouvi: "quanto gastei com mercado esse mês?"\n'), true)
+  assertEquals(store.rows.length, 0)
+})
+
+// ---------------------------------------------------------------------------
+// Antes de comprar (ADR 0026)
+// ---------------------------------------------------------------------------
+
+Deno.test('"posso comprar" simula e não lança nada', async () => {
+  const { handler, store, calls } = setup()
+  await handler(hook(textUpdate(ANA_CHAT, 'posso comprar um fone de 300 em 3x no cartão inter?')))
+  assertEquals(store.rows.length, 0)
+  const reply = textOf(sent(calls)[0])
+  assertEquals(reply.startsWith('Fone de R$ 300,00 em 3x de R$ 100,00 no Cartão Inter:'), true)
+  // Sem histórico de receita: olha só o limite.
+  assertEquals(reply.includes('cabe no limite'), true)
+  assertEquals(emojiCount(reply) <= 1, true)
+})
+
+Deno.test(
+  'simulação sem preço ou com 49x pede de novo; parcelado sem cartão pergunta',
+  async () => {
+    const { handler, store, calls } = setup()
+    await handler(hook(textUpdate(ANA_CHAT, 'posso comprar um celular?')))
+    await handler(hook(textUpdate(ANA_CHAT, 'posso comprar um celular de 2400 em 49x?')))
+    await handler(hook(textUpdate(ANA_CHAT, 'posso comprar um celular de 2400 em 10x no inter')))
+    const replies = sent(calls).map(textOf)
+    assertEquals(replies[0]?.startsWith('Faltou o preço.'), true)
+    assertEquals(replies[1], 'Simulo até 48x. Manda com menos parcelas.')
+    // "inter" acha o "Cartão Inter" e a conta "Inter": a conta corrente tem o nome exato.
+    assertEquals(replies[2]?.startsWith('Inter é conta, não cartão.'), true)
+    assertEquals(store.rows.length, 0)
+  },
+)
+
+Deno.test('"quero" guarda na geladeira com Ver se cabe e Desfazer', async () => {
+  const { handler, store, calls } = setup()
+  await handler(hook(textUpdate(ANA_CHAT, 'quero um fone de 300')))
+  assertEquals(store.rows.length, 0)
+  assertEquals(store.wishRows.length, 1)
+  assertEquals(store.wishRows[0]?.title, 'fone')
+  assertEquals(store.wishRows[0]?.amountCents, 30000)
+  const reply = sent(calls)[0]
+  assertEquals(
+    textOf(reply),
+    'Guardei fone de R$ 300,00 na geladeira. Sem pressa: volto a perguntar no dia 15/12. 🦥',
+  )
+  await handler(hook(buttonUpdate(ANA_CHAT, buttonData(reply, 'Ver se cabe'))))
+  assertEquals(textOf(sent(calls)[1]).startsWith('Fone de R$ 300,00 à vista:'), true)
+  await handler(hook(buttonUpdate(ANA_CHAT, buttonData(reply, 'Desfazer'))))
+  assertEquals(store.wishRows.length, 0)
+  const edits = calls.filter((c) => c.method === 'editMessageText')
+  assertEquals(textOf(edits.at(-1)), 'Tirei fone da geladeira. Nada guardado.')
+})
+
+Deno.test(
+  'lembrete: Desisti soma no placar; toque repetido ou de outra pessoa não muda nada',
+  async () => {
+    const { handler, store, calls } = setup()
+    const wishId = 'aa000000-0000-4000-8000-000000000001'
+    store.wishRows.push({
+      id: wishId,
+      userId: ANA,
+      title: 'tênis',
+      amountCents: 45000,
+      installmentCount: null,
+      accountId: null,
+      status: 'waiting',
+      remindOn: '2026-12-08',
+      decidedOn: null,
+    })
+    const data = `wg:${shortIdOf(wishId)}`
+    await handler(hook(buttonUpdate(BIA_CHAT, data)))
+    assertEquals(store.wishRows[0]?.status, 'waiting')
+    await handler(hook(buttonUpdate(ANA_CHAT, data)))
+    assertEquals(store.wishRows[0]?.status, 'gave_up')
+    const edits = calls.filter((c) => c.method === 'editMessageText').map(textOf)
+    assertEquals(
+      edits.at(-1),
+      'Desejo esfriou: R$ 450,00 ficam com você. Este ano já são R$ 450,00. 🦥',
+    )
+    // Toque repetido no mesmo botão: a mesma resposta, sem perder o placar.
+    await handler(hook(buttonUpdate(ANA_CHAT, data)))
+    assertEquals(
+      calls
+        .filter((c) => c.method === 'editMessageText')
+        .map(textOf)
+        .at(-1),
+      'Desejo esfriou: R$ 450,00 ficam com você. Este ano já são R$ 450,00. 🦥',
+    )
+    await handler(hook(buttonUpdate(ANA_CHAT, `wc:${shortIdOf(wishId)}`)))
+    assertEquals(store.wishRows[0]?.status, 'gave_up')
+    assertEquals(
+      calls
+        .filter((c) => c.method === 'editMessageText')
+        .map(textOf)
+        .at(-1),
+      'Esse desejo já foi resolvido. Manda /geladeira para ver os outros.',
+    )
+  },
+)
+
+Deno.test('/geladeira lista os desejos abertos e o placar', async () => {
+  const { handler, store, calls } = setup()
+  store.wishRows.push(
+    {
+      id: 'aa000000-0000-4000-8000-000000000002',
+      userId: ANA,
+      title: 'fone',
+      amountCents: 30000,
+      installmentCount: null,
+      accountId: null,
+      status: 'waiting',
+      remindOn: '2026-12-15',
+      decidedOn: null,
+    },
+    {
+      id: 'aa000000-0000-4000-8000-000000000003',
+      userId: ANA,
+      title: 'jaqueta',
+      amountCents: 94000,
+      installmentCount: null,
+      accountId: null,
+      status: 'gave_up',
+      remindOn: '2026-11-01',
+      decidedOn: '2026-11-02',
+    },
+  )
+  await handler(hook(textUpdate(ANA_CHAT, '/geladeira')))
+  assertEquals(
+    textOf(sent(calls)[0]),
+    'Na geladeira (1 desejo, R$ 300,00):\n1. fone · R$ 300,00 · pergunto em 15/12\nEste ano você deixou de gastar R$ 940,00.',
+  )
+})
+
+Deno.test('"Ainda quero" simula uma vez e deixa Desisti e Comprei à mão', async () => {
+  const { handler, store, calls } = setup()
+  const wishId = 'aa000000-0000-4000-8000-000000000004'
+  store.wishRows.push({
+    id: wishId,
+    userId: ANA,
+    title: 'tênis',
+    amountCents: 45000,
+    installmentCount: null,
+    accountId: null,
+    status: 'waiting',
+    remindOn: '2026-12-08',
+    decidedOn: null,
+  })
+  const data = `wq:${shortIdOf(wishId)}`
+  await handler(hook(buttonUpdate(ANA_CHAT, data)))
+  await handler(hook(buttonUpdate(ANA_CHAT, data)))
+  assertEquals(store.wishRows[0]?.status, 'still_want')
+  const edit = calls.filter((c) => c.method === 'editMessageText').at(-1)
+  assertEquals(textOf(edit).startsWith('Tênis (R$ 450,00): ainda quer.'), true)
+  const buttons = JSON.stringify(edit?.params.reply_markup)
+  assertEquals(buttons.includes('Desisti') && buttons.includes('Comprei'), true)
+  // A simulação vai uma vez só, mesmo com o toque repetido.
+  assertEquals(sent(calls).filter((c) => textOf(c).startsWith('Tênis de R$ 450,00')).length, 1)
+})
+
+Deno.test('frase de desejo não vai à IA, nem com a IA ligada (regra 5)', async () => {
+  const ai = fakeLlm({})
+  const { handler, store } = setup({ llm: ai.llm })
+  store.aiGate.set(ANA, 'ok')
+  await handler(hook(textUpdate(ANA_CHAT, 'quero um fone de 300')))
+  await handler(
+    hook(textUpdate(ANA_CHAT, 'posso comprar um celular de 2400 em 10x no cartão inter?')),
+  )
+  assertEquals(ai.bodies.length, 0)
+  assertEquals(store.wishRows.length, 1)
+})
+
+Deno.test('parcela abaixo de 1 centavo pede para conferir o valor', async () => {
+  const { handler, calls } = setup()
+  await handler(
+    hook(textUpdate(ANA_CHAT, 'posso comprar um chiclete de 0,30 em 48x no cartão inter?')),
+  )
+  assertEquals(
+    textOf(sent(calls)[0]),
+    'Com esse preço, a parcela fica abaixo de 1 centavo. Confere o valor e as parcelas?',
   )
 })

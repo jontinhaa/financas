@@ -15,7 +15,7 @@
 import {
   MAX_CARD_INSTALLMENTS,
   MIN_CARD_INSTALLMENTS,
-  MONITOR_KEYS,
+  BUILTIN_MONITOR_KEYS,
   monthRange,
   transactionInputSchema,
   type BudgetRow,
@@ -23,10 +23,12 @@ import {
   type ImportFormat,
   type LocalDate,
   type MonitorKey,
+  type StoredSeries,
+  type WishStatus,
   type YearMonth,
 } from '@financas/core'
 
-import type { LedgerGateway } from '../features/ledger/data/ledgerGateway.ts'
+import type { AiConsentKind, LedgerGateway } from '../features/ledger/data/ledgerGateway.ts'
 import {
   fail,
   ok,
@@ -40,22 +42,29 @@ import type {
   Category,
   CategoryInput,
   CategoryRule,
+  Goal,
+  GoalAllocation,
   ImportOutcome,
   ImportRecord,
   ImportRowInput,
   InstallmentPurchaseInput,
   MonitorChannel,
   MonitorSetting,
-  TelegramLinkStatus,
+  MonthFocus,
+  PixProfile,
   Reimbursement,
   ReimbursementInput,
   ReimbursementSettlement,
   ReviewConfirmation,
   RuleLesson,
+  SeriesDecisionInput,
   Tag,
+  TelegramLinkStatus,
   Transaction,
   TransactionInput,
   TransferInput,
+  Wish,
+  WishInput,
 } from '../features/ledger/domain/types.ts'
 
 const DEFAULT_CATEGORIES: [string, Category['kind']][] = [
@@ -65,6 +74,9 @@ const DEFAULT_CATEGORIES: [string, Category['kind']][] = [
   ['Salário', 'income'],
   ['Freela', 'income'],
 ]
+
+/** "Hoje" das decisões da geladeira no falso (o banco usa a data de Belém). */
+const FAKE_TODAY = '2026-12-10'
 
 const sameName = (a: string, b: string) =>
   a.toLocaleLowerCase('pt-BR') === b.toLocaleLowerCase('pt-BR')
@@ -84,9 +96,17 @@ export class FakeLedgerGateway implements LedgerGateway {
   tags: Tag[] = []
   budgets: BudgetRow[] = []
   reimbursements: Reimbursement[] = []
+  wishes: Wish[] = []
+  seriesDecisions: StoredSeries[] = []
+  pix: PixProfile | null = null
+  goals: Goal[] = []
+  goalAllocations: GoalAllocation[] = []
+  focuses: MonthFocus[] = []
+  /** Quantas vezes o lote de tetos foi gravado (tudo ou nada). */
+  budgetBatches = 0
   alerts: AlertRecord[] = []
   dismissedAlerts: string[] = []
-  monitors: MonitorSetting[] = MONITOR_KEYS.map((monitorKey) => ({
+  monitors: MonitorSetting[] = BUILTIN_MONITOR_KEYS.map((monitorKey) => ({
     id: crypto.randomUUID(),
     monitorKey,
     enabled: true,
@@ -791,6 +811,104 @@ export class FakeLedgerGateway implements LedgerGateway {
       return ok(undefined)
     })
 
+  /** Desejo pronto para os testes, sem passar pelas conferências. */
+  addWish(input: Partial<Wish> & Pick<Wish, 'title' | 'amountCents'>): Wish {
+    const wish: Wish = {
+      id: crypto.randomUUID(),
+      installmentCount: null,
+      accountId: null,
+      status: 'waiting',
+      remindOn: '2026-12-15',
+      decidedOn: null,
+      createdAt: new Date(Date.UTC(2026, 11, 1) + this.clock++ * 1000).toISOString(),
+      ...input,
+    }
+    this.wishes.push(wish)
+    return wish
+  }
+
+  listWishes = () =>
+    this.respond(() =>
+      ok(
+        [...this.wishes]
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+          .map((w) => ({ ...w })),
+      ),
+    )
+
+  createWish = (input: WishInput) =>
+    this.respond((): LedgerResult<Wish> => {
+      const title = input.title.trim()
+      if (
+        title.length === 0 ||
+        title.length > 80 ||
+        input.amountCents <= 0 ||
+        (input.installmentCount !== null &&
+          (input.installmentCount < 1 || input.installmentCount > 48))
+      ) {
+        return fail('invalid_input')
+      }
+      if (input.accountId !== null && !this.accounts.some((a) => a.id === input.accountId)) {
+        return fail('not_found')
+      }
+      return ok({ ...this.addWish({ ...input, title }) })
+    })
+
+  setWishStatus = (id: string, status: WishStatus) =>
+    this.respond((): LedgerResult<void> => {
+      const wish = this.wishes.find((w) => w.id === id)
+      if (wish === undefined) return fail('not_found')
+      // Como o trigger do banco: a data acompanha o status.
+      if (status === 'waiting' || status === 'still_want') wish.decidedOn = null
+      else if (wish.status !== status) wish.decidedOn = FAKE_TODAY
+      wish.status = status
+      return ok(undefined)
+    })
+
+  deleteWish = (id: string) =>
+    this.respond((): LedgerResult<void> => {
+      if (!this.wishes.some((w) => w.id === id)) return fail('not_found')
+      this.wishes = this.wishes.filter((w) => w.id !== id)
+      return ok(undefined)
+    })
+
+  /** No falso, o "hash" é legível: os testes conferem que o texto não vai cru. */
+  static seriesHash(seriesKey: string): string {
+    return `hash:${seriesKey}`
+  }
+
+  listSeriesDecisions = () => this.respond(() => ok(this.seriesDecisions.map((s) => ({ ...s }))))
+
+  hashSeriesKey = (seriesKey: string) =>
+    this.respond(() => ok(FakeLedgerGateway.seriesHash(seriesKey)))
+
+  createSeriesDecision = (input: SeriesDecisionInput) =>
+    this.respond((): LedgerResult<void> => {
+      const seriesKey = FakeLedgerGateway.seriesHash(input.seriesKey)
+      if (
+        this.seriesDecisions.some((s) => s.seriesKey === seriesKey && s.cadence === input.cadence)
+      ) {
+        return fail('unknown')
+      }
+      this.seriesDecisions.push({
+        id: crypto.randomUUID(),
+        seriesKey,
+        cadence: input.cadence,
+        status: input.status,
+        anchorOn: input.anchorOn,
+        amountCents: input.amountCents,
+        transactionId: input.transactionId,
+      })
+      return ok(undefined)
+    })
+
+  deleteSeriesDecision = (id: string) =>
+    this.respond((): LedgerResult<void> => {
+      if (!this.seriesDecisions.some((s) => s.id === id)) return fail('not_found')
+      this.seriesDecisions = this.seriesDecisions.filter((s) => s.id !== id)
+      return ok(undefined)
+    })
+
   /** Aviso pronto para os testes (no app real, só o servidor cria). */
   addAlert(input: {
     monitorKey: MonitorKey
@@ -889,11 +1007,19 @@ export class FakeLedgerGateway implements LedgerGateway {
   /** Cada texto mandado à IA, para conferir que só a frase saiu. */
   aiCalls: { task: 'entry' | 'question'; text: string }[] = []
 
-  getAiEnabled = () => this.respond(() => ok(this.aiConsents.at(-1)?.granted === true))
+  /** Consentimentos da transcrição de áudio do bot (fatia 13). */
+  voiceConsents: { granted: boolean; policyVersion: string }[] = []
 
-  setAiEnabled = (enabled: boolean, policyVersion: string) =>
+  private consentsOf(kind: AiConsentKind) {
+    return kind === 'voice_transcription' ? this.voiceConsents : this.aiConsents
+  }
+
+  getAiEnabled = (kind: AiConsentKind = 'ai_processing') =>
+    this.respond(() => ok(this.consentsOf(kind).at(-1)?.granted === true))
+
+  setAiEnabled = (enabled: boolean, policyVersion: string, kind: AiConsentKind = 'ai_processing') =>
     this.respond((): LedgerResult<void> => {
-      this.aiConsents.push({ granted: enabled, policyVersion })
+      this.consentsOf(kind).push({ granted: enabled, policyVersion })
       return ok(undefined)
     })
 
@@ -902,5 +1028,106 @@ export class FakeLedgerGateway implements LedgerGateway {
       this.aiCalls.push({ task, text })
       if (this.aiConsents.at(-1)?.granted !== true) return fail('ai_off')
       return this.aiReplies.shift() ?? fail('ai_unavailable')
+    })
+
+  getPixProfile = () => this.respond(() => ok(this.pix === null ? null : { ...this.pix }))
+
+  setPixProfile = (profile: PixProfile | null) =>
+    this.respond((): LedgerResult<void> => {
+      this.pix = profile === null ? null : { ...profile }
+      return ok(undefined)
+    })
+
+  listGoals = () => this.respond(() => ok(this.goals.map((g) => ({ ...g }))))
+
+  createGoal = (name: string) =>
+    this.respond((): LedgerResult<Goal> => {
+      const trimmed = name.trim()
+      if (trimmed.length === 0 || trimmed.length > 40) return fail('invalid_input')
+      const goal: Goal = {
+        id: crypto.randomUUID(),
+        name: trimmed,
+        targetCents: null,
+        archived: false,
+      }
+      this.goals.push(goal)
+      return ok({ ...goal })
+    })
+
+  getGoalAllocation = (month: YearMonth) =>
+    this.respond(() => {
+      const found = this.goalAllocations.find((a) => a.month === month)
+      return ok(found === undefined ? null : { ...found })
+    })
+
+  setMonthGoal = (goalId: string, month: YearMonth, amountCents: Cents) =>
+    this.respond((): LedgerResult<void> => {
+      if (!this.goals.some((g) => g.id === goalId && !g.archived)) return fail('not_found')
+      if (!Number.isSafeInteger(amountCents) || amountCents <= 0) return fail('invalid_input')
+      const found = this.goalAllocations.find((a) => a.month === month)
+      if (found === undefined) {
+        this.goalAllocations.push({ id: crypto.randomUUID(), goalId, month, amountCents })
+      } else {
+        found.goalId = goalId
+        found.amountCents = amountCents
+      }
+      return ok(undefined)
+    })
+
+  deleteGoalAllocation = (id: string) =>
+    this.respond((): LedgerResult<void> => {
+      if (!this.goalAllocations.some((a) => a.id === id)) return fail('not_found')
+      this.goalAllocations = this.goalAllocations.filter((a) => a.id !== id)
+      return ok(undefined)
+    })
+
+  setBudgets = (month: YearMonth, items: readonly { categoryId: string; plannedCents: Cents }[]) =>
+    this.respond((): LedgerResult<void> => {
+      if (items.length === 0 || items.length > 50) return fail('invalid_input')
+      // Tudo ou nada, como a transação do banco.
+      for (const item of items) {
+        const category = this.categories.find((c) => c.id === item.categoryId)
+        if (category?.kind !== 'expense') return fail('not_found')
+        if (!Number.isSafeInteger(item.plannedCents) || item.plannedCents < 0) {
+          return fail('invalid_input')
+        }
+      }
+      for (const item of items) {
+        const found = this.budgets.find(
+          (b) => b.categoryId === item.categoryId && b.month === month,
+        )
+        if (found === undefined) this.budgets.push({ ...item, month })
+        else found.plannedCents = item.plannedCents
+      }
+      this.budgetBatches += 1
+      return ok(undefined)
+    })
+
+  getMonthFocus = (month: YearMonth) =>
+    this.respond(() => {
+      const found = this.focuses.find((f) => f.month === month)
+      return ok(found === undefined ? null : { ...found })
+    })
+
+  setMonthFocus = (month: YearMonth, categoryId: string, maxCount: number) =>
+    this.respond((): LedgerResult<void> => {
+      const category = this.categories.find((c) => c.id === categoryId)
+      if (category?.kind !== 'expense') return fail('not_found')
+      if (!Number.isInteger(maxCount) || maxCount < 1 || maxCount > 31) return fail('invalid_input')
+      const found = this.focuses.find((f) => f.month === month)
+      if (found === undefined) {
+        this.focuses.push({ id: crypto.randomUUID(), month, categoryId, maxCount })
+      } else {
+        found.categoryId = categoryId
+        found.maxCount = maxCount
+      }
+      return ok(undefined)
+    })
+
+  deleteMonthFocus = (id: string) =>
+    this.respond((): LedgerResult<void> => {
+      if (!this.focuses.some((f) => f.id === id)) return fail('not_found')
+      this.focuses = this.focuses.filter((f) => f.id !== id)
+      return ok(undefined)
     })
 }

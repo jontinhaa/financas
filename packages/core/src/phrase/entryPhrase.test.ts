@@ -282,3 +282,54 @@ describe('resolveEntryParts (a frase lida pela IA)', () => {
     expect(reason(resolveEntryParts(parts({ description: 'x'.repeat(201) }), ctx))).toBe('too_long')
   })
 })
+
+describe('parseEntryPhrase — "mil" e frase falada (fatia 13)', () => {
+  it.each([
+    ['aluguel 2 mil reais inter', -200000],
+    ['notebook 1,5 mil inter', -150000],
+    ['carro 12 mil inter', -1200000],
+  ])('"mil" depois do valor multiplica em inteiro: "%s"', (text, cents) => {
+    const parsed = entry(parseEntryPhrase(text, ctx))
+    expect(parsed.amountCents).toBe(cents)
+    expect(parsed.description).not.toMatch(/mil/i)
+  })
+
+  it('"mil" que passa do teto não vira valor', () => {
+    expect(reason(parseEntryPhrase('casa 99999999 mil inter', ctx))).toBe('no_amount')
+  })
+
+  it('tira o verbo de abertura e o meio de pagamento solto no fim', () => {
+    const parsed = entry(
+      parseEntryPhrase('Gastei R$ 40,00 no açaí, no débito.', {
+        ...ctx,
+        fallbackAccountId: 'inter',
+      }),
+    )
+    expect(parsed).toMatchObject({ amountCents: -4000, description: 'Açaí' })
+    expect(entry(parseEntryPhrase('paguei 50 conto na farmácia inter', ctx)).description).toBe(
+      'Farmácia',
+    )
+    expect(entry(parseEntryPhrase('comprei pão 8 inter no pix', ctx)).description).toBe('Pão')
+  })
+
+  it('meio de pagamento no começo continua na descrição', () => {
+    expect(entry(parseEntryPhrase('pix da Bia +40 inter', ctx)).description).toBe('Pix da Bia')
+  })
+
+  it('meio de pagamento que é a descrição inteira fica', () => {
+    expect(entry(parseEntryPhrase('pix 50 inter', ctx)).description).toBe('Pix')
+    expect(entry(parseEntryPhrase('dinheiro 20 inter', ctx)).description).toBe('Dinheiro')
+    expect(entry(parseEntryPhrase('açaí 40 inter no cartão de crédito', ctx)).description).toBe(
+      'Açaí',
+    )
+  })
+
+  it('verbo sozinho não vira descrição', () => {
+    expect(reason(parseEntryPhrase('gastei 40 inter', ctx))).toBe('no_description')
+  })
+
+  it('valor com ponto decimal e valor em formato estrangeiro', () => {
+    expect(entry(parseEntryPhrase('R$40.00 uber inter', ctx)).amountCents).toBe(-4000)
+    expect(reason(parseEntryPhrase('R$ 1,234.56 uber inter', ctx))).toBe('no_amount')
+  })
+})

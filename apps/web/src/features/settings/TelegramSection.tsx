@@ -62,6 +62,16 @@ export function TelegramSection({
             Vinculado desde {formatDateTime(result.value.linkedAt)}. Manda /ajuda no bot para ver o
             que ele faz.
           </p>
+          <p className="text-sm">
+            Quer mandar gasto por áudio? Ligue em{' '}
+            <a
+              href="#ia"
+              className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline"
+            >
+              Ajustes › IA
+            </a>
+            .
+          </p>
           <QuietHoursForm
             start={result.value.quietStart}
             end={result.value.quietEnd}

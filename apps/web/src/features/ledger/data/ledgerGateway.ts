@@ -5,7 +5,15 @@
  * supabaseLedgerGateway.ts; os testes de tela usam um falso, em memória.
  * Quem filtra por pessoa é a RLS do banco: nenhum método recebe user_id.
  */
-import type { BudgetRow, Cents, ImportFormat, LocalDate, YearMonth } from '@financas/core'
+import type {
+  BudgetRow,
+  Cents,
+  ImportFormat,
+  LocalDate,
+  StoredSeries,
+  WishStatus,
+  YearMonth,
+} from '@financas/core'
 
 import type { LedgerResult } from '../domain/errors.ts'
 import type {
@@ -16,12 +24,16 @@ import type {
   Category,
   CategoryInput,
   CategoryRule,
+  Goal,
+  GoalAllocation,
   ImportOutcome,
   ImportRecord,
   ImportRowInput,
   InstallmentPurchaseInput,
   MonitorChannel,
   MonitorSetting,
+  MonthFocus,
+  PixProfile,
   TelegramLinkStatus,
   Reimbursement,
   ReimbursementInput,
@@ -32,7 +44,13 @@ import type {
   Transaction,
   TransactionInput,
   TransferInput,
+  SeriesDecisionInput,
+  Wish,
+  WishInput,
 } from '../domain/types.ts'
+
+/** IA de texto (ADR 0019) e transcrição de áudio do bot (fatia 13): consentimentos separados. */
+export type AiConsentKind = 'ai_processing' | 'voice_transcription'
 
 export interface LedgerGateway {
   /** Ativas e arquivadas, em ordem de nome. */
@@ -161,6 +179,29 @@ export interface LedgerGateway {
   reopenReimbursement: (id: string) => Promise<LedgerResult<void>>
   deleteReimbursement: (id: string) => Promise<LedgerResult<void>>
 
+  /** Geladeira de desejos (ADR 0026): abertos e decididos, do mais novo ao mais antigo. */
+  listWishes: () => Promise<LedgerResult<Wish[]>>
+  /** Guarda o desejo; a Preguiça pergunta em 7 dias (o banco marca o dia). */
+  createWish: (input: WishInput) => Promise<LedgerResult<Wish>>
+  /**
+   * Ainda quero, desisti ou comprei. O "Desfazer" do app volta para "ainda
+   * quero": a pergunta da Preguiça já passou, e o desejo fica aberto sem lembrete.
+   */
+  setWishStatus: (id: string, status: WishStatus) => Promise<LedgerResult<void>>
+  deleteWish: (id: string) => Promise<LedgerResult<void>>
+
+  /**
+   * Contas que voltam (ADR 0027): as decisões gravadas, com a chave em hash.
+   * O texto da chave nunca vai ao banco: o gateway calcula o hash com o id da
+   * sessão (seriesKeyHash do core).
+   */
+  listSeriesDecisions: () => Promise<LedgerResult<StoredSeries[]>>
+  /** O hash da chave para quem está logado, para casar com as decisões. */
+  hashSeriesKey: (seriesKey: string) => Promise<LedgerResult<string>>
+  createSeriesDecision: (input: SeriesDecisionInput) => Promise<LedgerResult<void>>
+  /** Desfazer e "Tirar da lista": apaga a decisão. */
+  deleteSeriesDecision: (id: string) => Promise<LedgerResult<void>>
+
   /** Avisos dos vigias (ADR 0009), do mais novo para o mais antigo, até `limit`. */
   listAlerts: (limit: number) => Promise<LedgerResult<AlertRecord[]>>
   countUnreadAlerts: () => Promise<LedgerResult<number>>
@@ -189,13 +230,59 @@ export interface LedgerGateway {
   /** Horário em que os avisos não vão ao Telegram ("HH:MM", Belém). Início = fim desliga. */
   setTelegramQuietHours: (start: string, end: string) => Promise<LedgerResult<void>>
 
-  /** Se a pessoa ligou a IA (ADR 0019): o consentimento mais recente. Sem nenhum, false. */
-  getAiEnabled: () => Promise<LedgerResult<boolean>>
-  /** Liga ou desliga a IA, registrando o consentimento na versão da política. */
-  setAiEnabled: (enabled: boolean, policyVersion: string) => Promise<LedgerResult<void>>
+  /**
+   * Se a pessoa ligou a IA (ADR 0019) ou a transcrição de áudio (fatia 13): o
+   * consentimento mais recente daquele tipo. Sem nenhum, false.
+   */
+  getAiEnabled: (kind?: AiConsentKind) => Promise<LedgerResult<boolean>>
+  /** Liga ou desliga, registrando o consentimento na versão da política. */
+  setAiEnabled: (
+    enabled: boolean,
+    policyVersion: string,
+    kind?: AiConsentKind,
+  ) => Promise<LedgerResult<void>>
   /**
    * Manda à função assistant o texto que o parser local não entendeu. Volta a
    * leitura da IA ainda sem validar: quem confere é o core, fora da carga inicial.
    */
   interpretWithAi: (task: 'entry' | 'question', text: string) => Promise<LedgerResult<unknown>>
+
+  /**
+   * Chave Pix da própria pessoa, para o "Cobrar" (ADR 0028). Só o app lê:
+   * o bot e os vigias não. null = sem chave.
+   */
+  getPixProfile: () => Promise<LedgerResult<PixProfile | null>>
+  /** Grava a chave já normalizada pelo core; null apaga. */
+  setPixProfile: (profile: PixProfile | null) => Promise<LedgerResult<void>>
+
+  /** Metas, ativas e arquivadas, da mais antiga para a mais nova. */
+  listGoals: () => Promise<LedgerResult<Goal[]>>
+  createGoal: (name: string) => Promise<LedgerResult<Goal>>
+  /** A sobra anotada no mês (uma por mês); null = nada anotado. */
+  getGoalAllocation: (month: YearMonth) => Promise<LedgerResult<GoalAllocation | null>>
+  /** Anota a sobra; tocar de novo troca a meta e o valor, sem somar. */
+  setMonthGoal: (
+    goalId: string,
+    month: YearMonth,
+    amountCents: Cents,
+  ) => Promise<LedgerResult<void>>
+  /** O "Desfazer" da sobra. */
+  deleteGoalAllocation: (id: string) => Promise<LedgerResult<void>>
+
+  /** Vários tetos de uma vez, numa transação: tudo ou nada. */
+  setBudgets: (
+    month: YearMonth,
+    items: readonly { categoryId: string; plannedCents: Cents }[],
+  ) => Promise<LedgerResult<void>>
+
+  /** O foco do mês, se houver. */
+  getMonthFocus: (month: YearMonth) => Promise<LedgerResult<MonthFocus | null>>
+  /** Combina ou muda o foco do mês (um por mês). */
+  setMonthFocus: (
+    month: YearMonth,
+    categoryId: string,
+    maxCount: number,
+  ) => Promise<LedgerResult<void>>
+  /** O "Desfazer" do foco. */
+  deleteMonthFocus: (id: string) => Promise<LedgerResult<void>>
 }

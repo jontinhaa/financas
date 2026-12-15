@@ -111,6 +111,12 @@ const FILLER_WORDS = new Set(['de', 'do', 'da', 'no', 'na', 'em', 'com', 'pra', 
 /** "32 reais", "50 conto": a unidade depois do valor sai da descrição. */
 const CURRENCY_WORDS = new Set(['real', 'reais', 'conto', 'contos'])
 
+/** Verbos que abrem a frase falada ("gastei 40 no açaí"). Saem da descrição. */
+const OPENING_VERBS = new Set(['gastei', 'paguei', 'comprei'])
+
+/** Meio de pagamento solto no fim ("no débito", "no pix"). Sai da descrição. */
+const PAYMENT_WORDS = new Set(['debito', 'credito', 'pix', 'cartao', 'dinheiro'])
+
 const INSTALLMENTS = /^(\d{1,3})x$/
 const AMOUNT_TOKEN = /^[+-]?(r\$)?\d[\d.,]*$/i
 const SLASH_DATE = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?$/
@@ -227,9 +233,19 @@ function takeAmount(tokens: Token[]): AmountFind {
   if (only === undefined) return { ok: false, reason: 'no_amount' }
   const token = tokens[only.index]
   if (token !== undefined) token.used = true
-  const unit = tokens[only.index + 1]
+  let cents = only.cents
+  let next = only.index + 1
+  // "2 mil", "1,5 mil": multiplica em inteiro (centavos × 1000, sem float).
+  const thousand = tokens[next]
+  if (thousand !== undefined && !thousand.used && thousand.norm === 'mil') {
+    thousand.used = true
+    cents *= 1000
+    if (!Number.isSafeInteger(cents)) return { ok: false, reason: 'no_amount' }
+    next += 1
+  }
+  const unit = tokens[next]
   if (unit !== undefined && !unit.used && CURRENCY_WORDS.has(unit.norm)) unit.used = true
-  return { ok: true, absoluteCents: only.cents, plus: only.plus }
+  return { ok: true, absoluteCents: cents, plus: only.plus }
 }
 
 type AccountFind =
@@ -293,11 +309,31 @@ function takeAccount(
   return { ok: true, accountId: account.id }
 }
 
-/** O que sobrou vira a descrição, sem palavras de ligação nas pontas. */
+/**
+ * O que sobrou vira a descrição, sem palavras de ligação nas pontas, sem o
+ * verbo de abertura ("gastei 40 no açaí") e sem o meio de pagamento solto no
+ * fim ("açaí 40 no débito"), que é jeito de falar, não nome do gasto.
+ */
 function describe(tokens: Token[]): string {
   const rest = tokens.filter((t) => !t.used)
-  while (rest.length > 0 && FILLER_WORDS.has(rest[0]?.norm ?? '')) rest.shift()
-  while (rest.length > 0 && FILLER_WORDS.has(rest.at(-1)?.norm ?? '')) rest.pop()
+  const trimStart = () => {
+    while (rest.length > 0 && FILLER_WORDS.has(rest[0]?.norm ?? '')) rest.shift()
+  }
+  const trimEnd = () => {
+    while (rest.length > 0 && FILLER_WORDS.has(rest.at(-1)?.norm ?? '')) rest.pop()
+  }
+  trimStart()
+  if (rest.length > 0 && OPENING_VERBS.has(rest[0]?.norm ?? '')) rest.shift()
+  trimStart()
+  trimEnd()
+  // Só tira o meio de pagamento se sobrar descrição: em "pix 50 inter" o
+  // "pix" é o nome do gasto, não um complemento.
+  while (rest.length > 1 && PAYMENT_WORDS.has(rest.at(-1)?.norm ?? '')) {
+    const kept = rest.slice(0, -1)
+    while (kept.length > 0 && FILLER_WORDS.has(kept.at(-1)?.norm ?? '')) kept.pop()
+    if (kept.length === 0) break
+    rest.splice(kept.length)
+  }
   const text = rest.map((t) => t.raw).join(' ')
   return text.charAt(0).toUpperCase() + text.slice(1)
 }

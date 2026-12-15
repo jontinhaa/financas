@@ -11,15 +11,21 @@
  */
 import {
   ACCOUNT_KINDS,
+  CADENCES,
   IMPORT_FORMATS,
   MONITOR_KEYS,
   monthRange,
+  SERIES_STATUSES,
+  seriesKeyHash,
   TRANSACTION_KINDS,
+  WISH_STATUSES,
   type BudgetRow,
+  type StoredSeries,
 } from '@financas/core'
 
 import { FunctionsHttpError } from '@supabase/supabase-js'
 
+import { sha256Hex } from '../../../lib/importPlatform.ts'
 import type { AppSupabaseClient } from '../../../lib/supabaseTypes.ts'
 import { fail, ok, type LedgerErrorCode, type LedgerResult } from '../domain/errors.ts'
 import type {
@@ -29,13 +35,17 @@ import type {
   AmountRow,
   Category,
   CategoryRule,
+  Goal,
+  GoalAllocation,
   ImportRecord,
   MonitorSetting,
-  TelegramLinkStatus,
+  MonthFocus,
   Reimbursement,
   Tag,
+  TelegramLinkStatus,
   Transaction,
   TransactionSource,
+  Wish,
 } from '../domain/types.ts'
 import { mapLedgerError, type DataError, type ErrorContext } from './errorMapping.ts'
 import type { LedgerGateway } from './ledgerGateway.ts'
@@ -62,6 +72,9 @@ const MONITOR_COLUMNS = 'id, monitor_key, enabled, channel'
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/
 const REIMBURSEMENT_COLUMNS =
   'id, expense_transaction_id, debtor_name, amount_cents, settled_on, settled_transaction_id, created_at'
+const WISH_COLUMNS =
+  'id, title, amount_cents, installment_count, account_id, status, remind_on, decided_on, created_at'
+const SERIES_COLUMNS = 'id, series_key, cadence, status, anchor_on, amount_cents, transaction_id'
 /** Token do link de vínculo com o Telegram: 128 bits em base64url (ADR 0018). */
 const TELEGRAM_TOKEN = /^[A-Za-z0-9_-]{22}$/
 /** Ids por requisição em listTransactionsByIds (cada uuid ocupa 37 caracteres na URL). */
@@ -242,6 +255,99 @@ const toReimbursement = (r: ReimbursementRow): Reimbursement => ({
   createdAt: r.created_at,
 })
 
+interface WishRow {
+  id: string
+  title: string
+  amount_cents: number
+  installment_count: number | null
+  account_id: string | null
+  status: string
+  remind_on: string
+  decided_on: string | null
+  created_at: string
+}
+
+const toWish = (r: WishRow): Wish => ({
+  id: r.id,
+  title: r.title,
+  amountCents: r.amount_cents,
+  installmentCount: r.installment_count,
+  accountId: r.account_id,
+  status: oneOf(WISH_STATUSES, r.status),
+  remindOn: r.remind_on,
+  decidedOn: r.decided_on,
+  createdAt: r.created_at,
+})
+
+interface SeriesRow {
+  id: string
+  series_key: string
+  cadence: string
+  status: string
+  anchor_on: string | null
+  amount_cents: number | null
+  transaction_id: string | null
+}
+
+const toSeries = (r: SeriesRow): StoredSeries => ({
+  id: r.id,
+  seriesKey: r.series_key,
+  cadence: oneOf(CADENCES, r.cadence),
+  status: oneOf(SERIES_STATUSES, r.status),
+  anchorOn: r.anchor_on,
+  amountCents: r.amount_cents,
+  transactionId: r.transaction_id,
+})
+
+interface GoalRow {
+  id: string
+  name: string
+  target_cents: number | null
+  archived_at: string | null
+}
+
+const toGoal = (r: GoalRow): Goal => ({
+  id: r.id,
+  name: r.name,
+  targetCents: r.target_cents,
+  archived: r.archived_at !== null,
+})
+
+interface AllocationRow {
+  id: string
+  goal_id: string
+  month: string
+  amount_cents: number
+}
+
+const toAllocation = (r: AllocationRow): GoalAllocation => ({
+  id: r.id,
+  goalId: r.goal_id,
+  month: r.month.slice(0, 7),
+  amountCents: r.amount_cents,
+})
+
+interface FocusRow {
+  id: string
+  filter: unknown
+}
+
+/**
+ * O filtro do foco vindo do banco (o check da tabela já garante o formato).
+ * Conferido à mão, sem o Zod, porque este arquivo entra na carga inicial.
+ */
+function toFocus(r: FocusRow): MonthFocus {
+  const f = r.filter as { month?: unknown; categoryId?: unknown; maxCount?: unknown } | null
+  if (
+    typeof f?.month !== 'string' ||
+    typeof f.categoryId !== 'string' ||
+    typeof f.maxCount !== 'number'
+  ) {
+    throw new Error('valor inesperado vindo do banco')
+  }
+  return { id: r.id, month: f.month, categoryId: f.categoryId, maxCount: f.maxCount }
+}
+
 interface AlertRow {
   id: string
   monitor_key: string
@@ -328,6 +434,14 @@ async function guard<T>(run: () => Promise<LedgerResult<T>>): Promise<LedgerResu
 export function createSupabaseLedgerGateway(supabase: AppSupabaseClient): LedgerGateway {
   const accountContext: ErrorContext = { duplicate: 'duplicate_account' }
   const categoryContext: ErrorContext = { duplicate: 'duplicate_category' }
+
+  /** O hash da chave com o id de quem está logado (ADR 0027). */
+  async function hashForSession(seriesKey: string): Promise<LedgerResult<string>> {
+    const { data } = await supabase.auth.getSession()
+    const userId = data.session?.user.id
+    if (userId === undefined) return fail('unknown')
+    return ok(await seriesKeyHash(userId, seriesKey, sha256Hex))
+  }
 
   return {
     listAccounts: () =>
@@ -873,6 +987,87 @@ export function createSupabaseLedgerGateway(supabase: AppSupabaseClient): Ledger
         return settleChange(response)
       }),
 
+    listWishes: () =>
+      guard(async () => {
+        const rows = await fetchAllPages<WishRow>((from, to) =>
+          supabase
+            .from('wishes')
+            .select(WISH_COLUMNS)
+            .order('created_at', { ascending: false })
+            .order('id')
+            .range(from, to),
+        )
+        if (!rows.ok) return rows
+        try {
+          return ok(rows.value.map(toWish))
+        } catch {
+          return fail('unknown')
+        }
+      }),
+
+    createWish: (input) =>
+      guard(async () => {
+        const response = await supabase
+          .from('wishes')
+          .insert({
+            title: input.title,
+            amount_cents: input.amountCents,
+            installment_count: input.installmentCount,
+            account_id: input.accountId,
+          })
+          .select(WISH_COLUMNS)
+          .single()
+        return settle(response, toWish)
+      }),
+
+    setWishStatus: (id, status) =>
+      guard(async () => {
+        const response = await supabase.from('wishes').update({ status }).eq('id', id).select('id')
+        return settleChange(response)
+      }),
+
+    deleteWish: (id) =>
+      guard(async () => {
+        const response = await supabase.from('wishes').delete().eq('id', id).select('id')
+        return settleChange(response)
+      }),
+
+    listSeriesDecisions: () =>
+      guard(async () => {
+        const rows = await fetchAllPages<SeriesRow>((from, to) =>
+          supabase.from('recurring_series').select(SERIES_COLUMNS).order('id').range(from, to),
+        )
+        if (!rows.ok) return rows
+        try {
+          return ok(rows.value.map(toSeries))
+        } catch {
+          return fail('unknown')
+        }
+      }),
+
+    hashSeriesKey: (seriesKey) => guard(() => hashForSession(seriesKey)),
+
+    createSeriesDecision: (input) =>
+      guard(async () => {
+        const hash = await hashForSession(input.seriesKey)
+        if (!hash.ok) return hash
+        const { error } = await supabase.from('recurring_series').insert({
+          series_key: hash.value,
+          cadence: input.cadence,
+          status: input.status,
+          anchor_on: input.anchorOn,
+          amount_cents: input.amountCents,
+          transaction_id: input.transactionId,
+        })
+        return error === null ? ok(undefined) : fail(mapLedgerError(error))
+      }),
+
+    deleteSeriesDecision: (id) =>
+      guard(async () => {
+        const response = await supabase.from('recurring_series').delete().eq('id', id).select('id')
+        return settleChange(response)
+      }),
+
     listAlerts: (limit) =>
       guard(async () => {
         const response = await supabase
@@ -998,13 +1193,13 @@ export function createSupabaseLedgerGateway(supabase: AppSupabaseClient): Ledger
         return response.data.length > 0 ? ok(undefined) : fail('not_found')
       }),
 
-    getAiEnabled: () =>
+    getAiEnabled: (kind = 'ai_processing') =>
       guard(async () => {
         // Registro só de inclusão: vale a linha mais recente (ADR 0019).
         const { data, error } = await supabase
           .from('consents')
           .select('granted')
-          .eq('kind', 'ai_processing')
+          .eq('kind', kind)
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle()
@@ -1012,11 +1207,11 @@ export function createSupabaseLedgerGateway(supabase: AppSupabaseClient): Ledger
         return ok(data?.granted === true)
       }),
 
-    setAiEnabled: (enabled, policyVersion) =>
+    setAiEnabled: (enabled, policyVersion, kind = 'ai_processing') =>
       guard(async () => {
         const { error } = await supabase
           .from('consents')
-          .insert({ kind: 'ai_processing', policy_version: policyVersion, granted: enabled })
+          .insert({ kind, policy_version: policyVersion, granted: enabled })
         return error === null ? ok(undefined) : fail(mapLedgerError(error))
       }),
 
@@ -1033,6 +1228,138 @@ export function createSupabaseLedgerGateway(supabase: AppSupabaseClient): Ledger
           return fail(assistantError(json, res.status))
         }
         return fail('network')
+      }),
+
+    getPixProfile: () =>
+      guard(async () => {
+        // Lista explícita: o perfil tem outras colunas que esta tela não usa.
+        const response = await supabase
+          .from('profiles')
+          .select('pix_key, pix_name, pix_city')
+          .maybeSingle()
+        if (response.error !== null) return fail(mapLedgerError(response.error))
+        const row = response.data
+        if (row?.pix_key == null || row.pix_name === null || row.pix_city === null) {
+          return ok(null)
+        }
+        return ok({ key: row.pix_key, name: row.pix_name, city: row.pix_city })
+      }),
+
+    setPixProfile: (profile) =>
+      guard(async () => {
+        const { data } = await supabase.auth.getSession()
+        const userId = data.session?.user.id
+        if (userId === undefined) return fail('session_expired')
+        // PATCH com a chave no corpo, nunca na URL (o log do servidor guarda a URL).
+        const response = await supabase
+          .from('profiles')
+          .update({
+            pix_key: profile?.key ?? null,
+            pix_name: profile?.name ?? null,
+            pix_city: profile?.city ?? null,
+          })
+          .eq('user_id', userId)
+          .select('user_id')
+        if (response.error !== null) return fail(mapLedgerError(response.error))
+        return response.data.length > 0 ? ok(undefined) : fail('not_found')
+      }),
+
+    listGoals: () =>
+      guard(async () => {
+        const response = await supabase
+          .from('goals')
+          .select('id, name, target_cents, archived_at')
+          .order('created_at')
+          .order('id')
+        return settle(response, (rows) => rows.map(toGoal))
+      }),
+
+    createGoal: (name) =>
+      guard(async () => {
+        const response = await supabase
+          .from('goals')
+          .insert({ name })
+          .select('id, name, target_cents, archived_at')
+          .single()
+        return settle(response, toGoal)
+      }),
+
+    getGoalAllocation: (month) =>
+      guard(async () => {
+        const response = await supabase
+          .from('goal_allocations')
+          .select('id, goal_id, month, amount_cents')
+          .eq('month', monthRange(month).first)
+          .maybeSingle()
+        if (response.error !== null) return fail(mapLedgerError(response.error))
+        try {
+          return ok(response.data === null ? null : toAllocation(response.data))
+        } catch {
+          return fail('unknown')
+        }
+      }),
+
+    setMonthGoal: (goalId, month, amountCents) =>
+      guard(async () => {
+        const { error } = await supabase.rpc('set_month_goal', {
+          p_goal_id: goalId,
+          p_month: monthRange(month).first,
+          p_amount_cents: amountCents,
+        })
+        return error === null ? ok(undefined) : fail(mapLedgerError(error))
+      }),
+
+    deleteGoalAllocation: (id) =>
+      guard(async () => {
+        const response = await supabase.from('goal_allocations').delete().eq('id', id).select('id')
+        return settleChange(response)
+      }),
+
+    setBudgets: (month, items) =>
+      guard(async () => {
+        const { error } = await supabase.rpc('set_budgets', {
+          p_month: monthRange(month).first,
+          p_items: items.map((i) => ({ categoryId: i.categoryId, plannedCents: i.plannedCents })),
+        })
+        return error === null ? ok(undefined) : fail(mapLedgerError(error))
+      }),
+
+    getMonthFocus: (month) =>
+      guard(async () => {
+        const response = await supabase
+          .from('alert_rules')
+          .select('id, filter')
+          .eq('kind', 'custom')
+          .eq('filter->>type', 'focus')
+          .eq('filter->>month', month)
+          .maybeSingle()
+        if (response.error !== null) return fail(mapLedgerError(response.error))
+        try {
+          return ok(response.data === null ? null : toFocus(response.data))
+        } catch {
+          return fail('unknown')
+        }
+      }),
+
+    setMonthFocus: (month, categoryId, maxCount) =>
+      guard(async () => {
+        const { error } = await supabase.rpc('set_month_focus', {
+          p_month: monthRange(month).first,
+          p_category_id: categoryId,
+          p_max_count: maxCount,
+        })
+        return error === null ? ok(undefined) : fail(mapLedgerError(error))
+      }),
+
+    deleteMonthFocus: (id) =>
+      guard(async () => {
+        const response = await supabase
+          .from('alert_rules')
+          .delete()
+          .eq('id', id)
+          .eq('kind', 'custom')
+          .select('id')
+        return settleChange(response)
       }),
   }
 }

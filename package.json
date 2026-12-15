@@ -19,6 +19,7 @@
     "test:functions": "deno test --config supabase/functions/deno.json supabase/functions",
     "check:functions": "deno check --config supabase/functions/deno.json supabase/functions && deno lint --config supabase/functions/deno.json supabase/functions",
     "build": "pnpm -r build",
+    "poc:pluggy": "node --env-file-if-exists=.env scripts/open-finance/meupluggy-poc.mjs",
     "supabase": "supabase"
   },
   "devDependencies": {
