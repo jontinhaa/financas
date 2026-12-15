@@ -15,6 +15,7 @@ import {
   MONITOR_KEYS,
   monthRange,
   TRANSACTION_KINDS,
+  WISH_STATUSES,
   type BudgetRow,
 } from '@financas/core'
 
@@ -36,6 +37,7 @@ import type {
   Tag,
   Transaction,
   TransactionSource,
+  Wish,
 } from '../domain/types.ts'
 import { mapLedgerError, type DataError, type ErrorContext } from './errorMapping.ts'
 import type { LedgerGateway } from './ledgerGateway.ts'
@@ -62,6 +64,8 @@ const MONITOR_COLUMNS = 'id, monitor_key, enabled, channel'
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/
 const REIMBURSEMENT_COLUMNS =
   'id, expense_transaction_id, debtor_name, amount_cents, settled_on, settled_transaction_id, created_at'
+const WISH_COLUMNS =
+  'id, title, amount_cents, installment_count, account_id, status, remind_on, decided_on, created_at'
 /** Token do link de vínculo com o Telegram: 128 bits em base64url (ADR 0018). */
 const TELEGRAM_TOKEN = /^[A-Za-z0-9_-]{22}$/
 /** Ids por requisição em listTransactionsByIds (cada uuid ocupa 37 caracteres na URL). */
@@ -239,6 +243,30 @@ const toReimbursement = (r: ReimbursementRow): Reimbursement => ({
   amountCents: r.amount_cents,
   settledOn: r.settled_on,
   settledTransactionId: r.settled_transaction_id,
+  createdAt: r.created_at,
+})
+
+interface WishRow {
+  id: string
+  title: string
+  amount_cents: number
+  installment_count: number | null
+  account_id: string | null
+  status: string
+  remind_on: string
+  decided_on: string | null
+  created_at: string
+}
+
+const toWish = (r: WishRow): Wish => ({
+  id: r.id,
+  title: r.title,
+  amountCents: r.amount_cents,
+  installmentCount: r.installment_count,
+  accountId: r.account_id,
+  status: oneOf(WISH_STATUSES, r.status),
+  remindOn: r.remind_on,
+  decidedOn: r.decided_on,
   createdAt: r.created_at,
 })
 
@@ -870,6 +898,51 @@ export function createSupabaseLedgerGateway(supabase: AppSupabaseClient): Ledger
     deleteReimbursement: (id) =>
       guard(async () => {
         const response = await supabase.from('reimbursements').delete().eq('id', id).select('id')
+        return settleChange(response)
+      }),
+
+    listWishes: () =>
+      guard(async () => {
+        const rows = await fetchAllPages<WishRow>((from, to) =>
+          supabase
+            .from('wishes')
+            .select(WISH_COLUMNS)
+            .order('created_at', { ascending: false })
+            .order('id')
+            .range(from, to),
+        )
+        if (!rows.ok) return rows
+        try {
+          return ok(rows.value.map(toWish))
+        } catch {
+          return fail('unknown')
+        }
+      }),
+
+    createWish: (input) =>
+      guard(async () => {
+        const response = await supabase
+          .from('wishes')
+          .insert({
+            title: input.title,
+            amount_cents: input.amountCents,
+            installment_count: input.installmentCount,
+            account_id: input.accountId,
+          })
+          .select(WISH_COLUMNS)
+          .single()
+        return settle(response, toWish)
+      }),
+
+    setWishStatus: (id, status) =>
+      guard(async () => {
+        const response = await supabase.from('wishes').update({ status }).eq('id', id).select('id')
+        return settleChange(response)
+      }),
+
+    deleteWish: (id) =>
+      guard(async () => {
+        const response = await supabase.from('wishes').delete().eq('id', id).select('id')
         return settleChange(response)
       }),
 

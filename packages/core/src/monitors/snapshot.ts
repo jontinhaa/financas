@@ -59,6 +59,11 @@ export const monitorSnapshotSchema = z.strictObject({
       localTime: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/),
     }),
   ),
+  // Com default: a função nova continua lendo o retrato do banco antigo,
+  // então ela pode subir antes da migration (ADR 0026).
+  wishes: z
+    .array(z.strictObject({ id: z.uuid(), amountCents: cents, remindOn: localDate }))
+    .default([]),
 })
 
 export type MonitorSnapshot = z.infer<typeof monitorSnapshotSchema>

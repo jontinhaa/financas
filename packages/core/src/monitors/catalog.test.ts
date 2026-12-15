@@ -18,6 +18,7 @@ const ctx: RenderContext = {
   categoryName: (categoryId) => names.get(categoryId) ?? 'Uma categoria',
   accountName: () => 'Inter',
   transactionLabel: () => 'Netflix',
+  wishLabel: () => 'Fone',
 }
 
 const delta = (name: string, currentCents: number, averageCents: number) => ({
@@ -77,6 +78,12 @@ const samples: AlertPayload[] = [
     overBudget: [{ categoryId: id('mercado'), plannedCents: 120000, spentCents: 130000 }],
     nextMonthEstimateCents: 326667,
   },
+  {
+    type: 'wish_check',
+    wishId: id('fone'),
+    amountCents: 30000,
+    remindOn: '2026-12-20',
+  },
 ]
 
 describe('renderAlert', () => {
@@ -89,6 +96,7 @@ describe('renderAlert', () => {
       'Jabuti',
       'Arara',
       'Pirarucu',
+      'Preguiça',
     ])
     expect(texts[0]?.body).toBe(
       'Netflix de R$ 55,90 apareceu duas vezes na conta Inter, em 03/12 e 04/12. Se foi engano, apague uma delas e fale com o banco. 🦉',
@@ -100,6 +108,10 @@ describe('renderAlert', () => {
     expect(texts[5]?.body).toContain('Ficou R$ 150,00 abaixo da média, mandou bem.')
     expect(texts[5]?.body).toContain('Lazer (-R$ 100,00)')
     expect(texts[5]?.body).toContain('dezembro vai em uns R$ 3266,67')
+    expect(texts[6]?.body).toBe(
+      'Fone de R$ 300,00 está esperando na geladeira. Dá pra dizer que ainda quer, que desistiu ou que já comprou. 🦥',
+    )
+    expect(texts[6]?.action).toEqual({ kind: 'wish', id: id('fone') })
   })
 
   it('segue as regras de voz: um emoji no máximo, sempre um número, nunca bronca', () => {

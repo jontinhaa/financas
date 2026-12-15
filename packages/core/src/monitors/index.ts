@@ -7,6 +7,7 @@ export type {
   MonitorKey,
   MonitorRule,
   MonitorTransaction,
+  MonitorWish,
 } from './types.ts'
 export { alertPayloadSchema, MAX_ITEMS_PER_ALERT } from './payload.ts'
 export type {
@@ -17,6 +18,7 @@ export type {
   MonthlyClosePayload,
   TrendsPayload,
   UnusualSpendPayload,
+  WishCheckPayload,
 } from './payload.ts'
 export {
   CATCH_UP_DAYS,
@@ -29,6 +31,7 @@ export {
 export { UNUSUAL_MIN_DIFF_CENTS, UNUSUAL_MIN_HISTORY, UNUSUAL_MULTIPLIER } from './unusualSpend.ts'
 export { TRENDS_DAY, TRENDS_MIN_DIFF_CENTS, TRENDS_MIN_PERCENT } from './trends.ts'
 export { MONTHLY_CLOSE_DEFAULT_DAY } from './monthlyClose.ts'
+export { WISH_CATCH_UP_DAYS } from './wishCheck.ts'
 export { runMonitors } from './runMonitors.ts'
 export { monitorSnapshotSchema, toMonitorInput } from './snapshot.ts'
 export type { MonitorSnapshot } from './snapshot.ts'

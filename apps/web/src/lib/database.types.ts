@@ -307,6 +307,26 @@ isOneToOne: false
       referencedColumns: ["id","user_id"]
     }
                   ]
+                },"wishes": {
+                  Row: {
+                    "account_id": string | null,"amount_cents": number,"created_at": string,"decided_on": string | null,"id": string,"installment_count": number | null,"remind_on": string,"status": string,"title": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "account_id"?: string | null,"amount_cents": number,"created_at"?: string,"decided_on"?: string | null,"id"?: string,"installment_count"?: number | null,"remind_on"?: string,"status"?: string,"title": string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "account_id"?: string | null,"amount_cents"?: number,"created_at"?: string,"decided_on"?: string | null,"id"?: string,"installment_count"?: number | null,"remind_on"?: string,"status"?: string,"title"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "wishes_account_id_user_id_fkey"
+      columns: ["account_id","user_id"]
+isOneToOne: false
+      referencedRelation: "accounts"
+      referencedColumns: ["id","user_id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -322,6 +342,9 @@ isOneToOne: false
 "bot_balance_rows":
 { Args: { "p_user_id": string }; Returns: Json
                            },
+"bot_card_snapshot":
+{ Args: { "p_user_id": string }; Returns: Json
+                           },
 "bot_confirm_entry":
 { Args: { "p_category_id"?: string,"p_pattern"?: string,"p_transaction_id": string,"p_user_id": string }; Returns: string
                            },
@@ -330,6 +353,12 @@ isOneToOne: false
                            },
 "bot_create_entry":
 { Args: { "p_account_id": string,"p_amount_cents": number,"p_category_id": string,"p_description": string,"p_occurred_on": string,"p_user_id": string }; Returns: string
+                           },
+"bot_create_wish":
+{ Args: { "p_account_id": string,"p_amount_cents": number,"p_id": string,"p_installment_count": number,"p_title": string,"p_user_id": string }; Returns: Json
+                           },
+"bot_decide_wish":
+{ Args: { "p_status": string,"p_user_id": string,"p_wish_id": string }; Returns: Json
                            },
 "bot_entry":
 { Args: { "p_transaction_id": string,"p_user_id": string }; Returns: Json
@@ -342,6 +371,15 @@ isOneToOne: false
                            },
 "bot_undo_entry":
 { Args: { "p_transaction_id": string,"p_user_id": string }; Returns: string
+                           },
+"bot_undo_wish":
+{ Args: { "p_user_id": string,"p_wish_id": string }; Returns: string
+                           },
+"bot_wish":
+{ Args: { "p_user_id": string,"p_wish_id": string }; Returns: Json
+                           },
+"bot_wishes":
+{ Args: { "p_user_id": string }; Returns: Json
                            },
 "claim_telegram_alerts":
 { Args: { "p_user_id": string }; Returns: Json

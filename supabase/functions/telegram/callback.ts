@@ -83,3 +83,33 @@ export function decodeCallback(data: string | undefined): Callback | null {
   if (needsCategory && categoryId === null) return null
   return { mode, action: action as CallbackAction, transactionId, categoryId }
 }
+
+/**
+ * Botões da geladeira (ADR 0026): modo "w" + ação + o id do desejo.
+ * q = ainda quero; g = desisti; c = comprei; v = ver se cabe; u = desfazer
+ * (logo depois de guardar).
+ */
+export type WishAction = 'q' | 'g' | 'c' | 'v' | 'u'
+
+export interface WishCallback {
+  action: WishAction
+  wishId: string
+}
+
+const WISH_ACTIONS: readonly string[] = ['q', 'g', 'c', 'v', 'u']
+
+export function encodeWishCallback(callback: WishCallback): string {
+  return `w${callback.action}:${shortId(callback.wishId)}`
+}
+
+export function decodeWishCallback(data: string | undefined): WishCallback | null {
+  if (data === undefined || data.length > 64) return null
+  const [head, id, ...rest] = data.split(':')
+  if (head === undefined || head.length !== 2 || head[0] !== 'w' || id === undefined) return null
+  if (rest.length > 0) return null
+  const action = head[1]
+  if (action === undefined || !WISH_ACTIONS.includes(action)) return null
+  const wishId = fromShortId(id)
+  if (wishId === null) return null
+  return { action: action as WishAction, wishId }
+}
