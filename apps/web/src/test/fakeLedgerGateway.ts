@@ -15,7 +15,7 @@
 import {
   MAX_CARD_INSTALLMENTS,
   MIN_CARD_INSTALLMENTS,
-  MONITOR_KEYS,
+  BUILTIN_MONITOR_KEYS,
   monthRange,
   transactionInputSchema,
   type BudgetRow,
@@ -42,23 +42,27 @@ import type {
   Category,
   CategoryInput,
   CategoryRule,
+  Goal,
+  GoalAllocation,
   ImportOutcome,
   ImportRecord,
   ImportRowInput,
   InstallmentPurchaseInput,
   MonitorChannel,
   MonitorSetting,
-  TelegramLinkStatus,
+  MonthFocus,
+  PixProfile,
   Reimbursement,
   ReimbursementInput,
   ReimbursementSettlement,
   ReviewConfirmation,
   RuleLesson,
+  SeriesDecisionInput,
   Tag,
+  TelegramLinkStatus,
   Transaction,
   TransactionInput,
   TransferInput,
-  SeriesDecisionInput,
   Wish,
   WishInput,
 } from '../features/ledger/domain/types.ts'
@@ -94,9 +98,15 @@ export class FakeLedgerGateway implements LedgerGateway {
   reimbursements: Reimbursement[] = []
   wishes: Wish[] = []
   seriesDecisions: StoredSeries[] = []
+  pix: PixProfile | null = null
+  goals: Goal[] = []
+  goalAllocations: GoalAllocation[] = []
+  focuses: MonthFocus[] = []
+  /** Quantas vezes o lote de tetos foi gravado (tudo ou nada). */
+  budgetBatches = 0
   alerts: AlertRecord[] = []
   dismissedAlerts: string[] = []
-  monitors: MonitorSetting[] = MONITOR_KEYS.map((monitorKey) => ({
+  monitors: MonitorSetting[] = BUILTIN_MONITOR_KEYS.map((monitorKey) => ({
     id: crypto.randomUUID(),
     monitorKey,
     enabled: true,
@@ -1018,5 +1028,106 @@ export class FakeLedgerGateway implements LedgerGateway {
       this.aiCalls.push({ task, text })
       if (this.aiConsents.at(-1)?.granted !== true) return fail('ai_off')
       return this.aiReplies.shift() ?? fail('ai_unavailable')
+    })
+
+  getPixProfile = () => this.respond(() => ok(this.pix === null ? null : { ...this.pix }))
+
+  setPixProfile = (profile: PixProfile | null) =>
+    this.respond((): LedgerResult<void> => {
+      this.pix = profile === null ? null : { ...profile }
+      return ok(undefined)
+    })
+
+  listGoals = () => this.respond(() => ok(this.goals.map((g) => ({ ...g }))))
+
+  createGoal = (name: string) =>
+    this.respond((): LedgerResult<Goal> => {
+      const trimmed = name.trim()
+      if (trimmed.length === 0 || trimmed.length > 40) return fail('invalid_input')
+      const goal: Goal = {
+        id: crypto.randomUUID(),
+        name: trimmed,
+        targetCents: null,
+        archived: false,
+      }
+      this.goals.push(goal)
+      return ok({ ...goal })
+    })
+
+  getGoalAllocation = (month: YearMonth) =>
+    this.respond(() => {
+      const found = this.goalAllocations.find((a) => a.month === month)
+      return ok(found === undefined ? null : { ...found })
+    })
+
+  setMonthGoal = (goalId: string, month: YearMonth, amountCents: Cents) =>
+    this.respond((): LedgerResult<void> => {
+      if (!this.goals.some((g) => g.id === goalId && !g.archived)) return fail('not_found')
+      if (!Number.isSafeInteger(amountCents) || amountCents <= 0) return fail('invalid_input')
+      const found = this.goalAllocations.find((a) => a.month === month)
+      if (found === undefined) {
+        this.goalAllocations.push({ id: crypto.randomUUID(), goalId, month, amountCents })
+      } else {
+        found.goalId = goalId
+        found.amountCents = amountCents
+      }
+      return ok(undefined)
+    })
+
+  deleteGoalAllocation = (id: string) =>
+    this.respond((): LedgerResult<void> => {
+      if (!this.goalAllocations.some((a) => a.id === id)) return fail('not_found')
+      this.goalAllocations = this.goalAllocations.filter((a) => a.id !== id)
+      return ok(undefined)
+    })
+
+  setBudgets = (month: YearMonth, items: readonly { categoryId: string; plannedCents: Cents }[]) =>
+    this.respond((): LedgerResult<void> => {
+      if (items.length === 0 || items.length > 50) return fail('invalid_input')
+      // Tudo ou nada, como a transação do banco.
+      for (const item of items) {
+        const category = this.categories.find((c) => c.id === item.categoryId)
+        if (category?.kind !== 'expense') return fail('not_found')
+        if (!Number.isSafeInteger(item.plannedCents) || item.plannedCents < 0) {
+          return fail('invalid_input')
+        }
+      }
+      for (const item of items) {
+        const found = this.budgets.find(
+          (b) => b.categoryId === item.categoryId && b.month === month,
+        )
+        if (found === undefined) this.budgets.push({ ...item, month })
+        else found.plannedCents = item.plannedCents
+      }
+      this.budgetBatches += 1
+      return ok(undefined)
+    })
+
+  getMonthFocus = (month: YearMonth) =>
+    this.respond(() => {
+      const found = this.focuses.find((f) => f.month === month)
+      return ok(found === undefined ? null : { ...found })
+    })
+
+  setMonthFocus = (month: YearMonth, categoryId: string, maxCount: number) =>
+    this.respond((): LedgerResult<void> => {
+      const category = this.categories.find((c) => c.id === categoryId)
+      if (category?.kind !== 'expense') return fail('not_found')
+      if (!Number.isInteger(maxCount) || maxCount < 1 || maxCount > 31) return fail('invalid_input')
+      const found = this.focuses.find((f) => f.month === month)
+      if (found === undefined) {
+        this.focuses.push({ id: crypto.randomUUID(), month, categoryId, maxCount })
+      } else {
+        found.categoryId = categoryId
+        found.maxCount = maxCount
+      }
+      return ok(undefined)
+    })
+
+  deleteMonthFocus = (id: string) =>
+    this.respond((): LedgerResult<void> => {
+      if (!this.focuses.some((f) => f.id === id)) return fail('not_found')
+      this.focuses = this.focuses.filter((f) => f.id !== id)
+      return ok(undefined)
     })
 }

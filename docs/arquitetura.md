@@ -340,6 +340,8 @@ erDiagram
   ACCOUNTS ||--o{ WISHES : "(id, user_id), set null"
   AUTH_USERS ||--o{ RECURRING_SERIES : decide
   TRANSACTIONS ||--o{ RECURRING_SERIES : "âncora (id, user_id), set null"
+  AUTH_USERS ||--o{ GOALS : guarda
+  GOALS ||--o{ GOAL_ALLOCATIONS : "(id, user_id), cascade"
 
   TRANSACTIONS {
     uuid id
@@ -401,10 +403,23 @@ erDiagram
     date anchor_on "só na anual confirmada"
     bigint amount_cents "só na anual confirmada"
   }
+  GOALS {
+    text name "1 a 40"
+    timestamptz archived_at
+  }
+  GOAL_ALLOCATIONS {
+    date month "dia 1, uma por mês"
+    bigint amount_cents "só anota, não move dinheiro"
+  }
+  PROFILES {
+    text pix_key "normalizada no core, troca vai ao security_events"
+    text pix_name "até 25, sem acento"
+    text pix_city "até 15, sem acento"
+  }
   ALERT_RULES {
     text kind "builtin, custom"
     text cadence
-    jsonb filter "formato validado no core"
+    jsonb filter "formato validado no core; custom = foco do mês, um por mês"
   }
 ```
 
@@ -455,8 +470,8 @@ Conta cartão exige dia de fechamento e de vencimento (diferentes); as outras n�
 | Core | Vitest | Dinheiro, datas, meses, sinal e saldo, senha, códigos, filtro de alerta, OFX e CSV (fixtures inventadas), codificação, hash de importação, regras e duplicados, fatura e parcelas, painel do mês (fluxos, ritmo, teto, previsão, comparativo, reembolsos), vigias, parser de frase e resumo do mês do bot, perguntas (parser, cálculo, voz), mascaramento e contrato JSON Schema = Zod das tarefas da IA | `pnpm test` |
 | Telas | Vitest + Testing Library (jsdom) + `FakeAuthGateway` e `FakeLedgerGateway` | Cada fluxo de login, contas, categorias, lançamentos, importação, revisão, regras, tags e a caixa "Lance ou pergunte" (com e sem IA) de ponta a ponta na interface, acessibilidade dos formulários, CSP do `vercel.json` | `pnpm test` |
 | Edge Functions | `deno test`, com dependências injetadas | Regras das funções sem rede, inclusive o bot inteiro (vínculo, frase, botões, fila, /saldo, /mes, perguntas e reserva da IA) com o Telegram e o banco falsos; roteador de IA (cadeia, disjuntor, `retry-after`, prazo) e payload mínimo enviado ao provedor | `pnpm test` |
-| Banco | pgTAP | RLS em toda tabela, `aal2`, isolamento entre pessoas, FKs compostas, grants, append-only, hook de cadastro, árvore de categorias, saldo inicial, importação idempotente e atômica, revisão, regras, "é o mesmo", tags, cartão e transferência, reembolsos e teto do orçamento, vigias, vínculo do Telegram e funções do bot por pessoa, consentimento e cota diária da IA, geladeira de desejos e funções do bot da geladeira, decisões das contas que voltam (só hash, âncora, retrato e exportação) | `pnpm test:db` |
-| Integração | Vitest contra o Supabase local | Cadastro com e-mail real (Mailpit), TOTP gerado no teste, recuperação, exclusão, superfície da API anônima, adaptador do ledger (erros traduzidos, paginação acima de 1000 linhas, isolamento), importação ponta a ponta (core + RPC), cartão e painel (teto, reembolso com erro adiado traduzido), vigias e bot do Telegram (link do app → webhook → lançamento pendente, sem duplicar), geladeira, e o hash das contas que voltam casando entre o app e a função monitors | `pnpm test:integration` |
+| Banco | pgTAP | RLS em toda tabela, `aal2`, isolamento entre pessoas, FKs compostas, grants, append-only, hook de cadastro, árvore de categorias, saldo inicial, importação idempotente e atômica, revisão, regras, "é o mesmo", tags, cartão e transferência, reembolsos e teto do orçamento, vigias, vínculo do Telegram e funções do bot por pessoa, consentimento e cota diária da IA, geladeira de desejos e funções do bot da geladeira, decisões das contas que voltam (só hash, âncora, retrato e exportação), chave Pix (tudo ou nada, só ASCII, registro da troca), metas, tetos em lote e foco do mês (um por mês, filtro conferido) | `pnpm test:db` |
+| Integração | Vitest contra o Supabase local | Cadastro com e-mail real (Mailpit), TOTP gerado no teste, recuperação, exclusão, superfície da API anônima, adaptador do ledger (erros traduzidos, paginação acima de 1000 linhas, isolamento), importação ponta a ponta (core + RPC), cartão e painel (teto, reembolso com erro adiado traduzido), vigias e bot do Telegram (link do app → webhook → lançamento pendente, sem duplicar), geladeira, o hash das contas que voltam casando entre o app e a função monitors, e o fechamento (chave Pix só da dona, meta e foco um por mês, aviso do foco pela rodada real sem repetir) | `pnpm test:integration` |
 
 O CI roda tudo: o job `verificar` (lint, tipos, testes rápidos, build) e o job `banco` (Supabase em Docker, lint do banco, pgTAP, tipos gerados em dia e integração).
 

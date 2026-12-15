@@ -11,7 +11,7 @@ import {
 } from '@financas/core'
 
 import { formatBRL } from '../../../lib/format.ts'
-import { homePath, PATHS, transactionPath } from '../../auth/domain/authStep.ts'
+import { closingPath, homePath, PATHS, transactionPath } from '../../auth/domain/authStep.ts'
 import type {
   Account,
   AlertRecord,
@@ -87,6 +87,8 @@ function linkOf(action: AlertAction, transactions: ReadonlyMap<string, Transacti
       return { to: PATHS.recurring, label: 'Ver contas que voltam' }
     case 'xray':
       return { to: PATHS.xray, label: 'Ver o Raio-X' }
+    case 'closing':
+      return { to: closingPath(action.month), label: 'Fazer o fechamento' }
   }
 }
 

@@ -201,6 +201,12 @@ export const routes: RouteObject[] = [
             }),
           },
           {
+            path: PATHS.closing,
+            lazy: async () => ({
+              Component: (await import('../features/closing/ui/ClosingPage.tsx')).ClosingPage,
+            }),
+          },
+          {
             path: PATHS.alerts,
             lazy: async () => ({
               Component: (await import('../features/alerts/ui/AlertsPage.tsx')).AlertsPage,

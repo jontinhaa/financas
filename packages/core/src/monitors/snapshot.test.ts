@@ -34,6 +34,7 @@ describe('toMonitorInput', () => {
       wishes: [],
       cardAccountIds: [],
       recurringSeries: [],
+      customRules: [],
     })
   })
 

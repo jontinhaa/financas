@@ -22,8 +22,15 @@ export const MONITOR_KEYS = [
   'recurring_change',
   'annual_bill',
   'fee_spotted',
+  /** Foco do mês: regra própria (custom), não aparece na lista de vigias. */
+  'month_focus',
 ] as const
 export type MonitorKey = (typeof MONITOR_KEYS)[number]
+
+/** Os vigias embutidos (uma regra por pessoa, com liga e desliga). */
+export const BUILTIN_MONITOR_KEYS = MONITOR_KEYS.filter(
+  (key): key is Exclude<MonitorKey, 'month_focus'> => key !== 'month_focus',
+)
 
 /** Um lançamento com o que os vigias precisam além do painel. */
 export interface MonitorTransaction extends DashboardRow {
@@ -44,6 +51,12 @@ export interface MonitorCategory {
   id: string
   kind: TransactionKind
   parentId: string | null
+}
+
+/** Uma regra própria (alert_rules com kind = 'custom'); o filtro é conferido no vigia. */
+export interface MonitorCustomRule {
+  id: string
+  filter: unknown
 }
 
 /** Uma regra embutida (alert_rules com kind = 'builtin'). */
@@ -84,6 +97,8 @@ export interface MonitorInput {
    * Quem roda preenche com withSeriesStatus (o hash é assíncrono).
    */
   seriesStatus?: SeriesStatusMap
+  /** Regras próprias ligadas (por ora, só o foco do mês, ADR 0028). */
+  customRules?: readonly MonitorCustomRule[]
 }
 
 /** Um aviso pronto para gravar. O texto sai do catálogo na hora de mostrar. */

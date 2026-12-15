@@ -121,6 +121,19 @@ const feeSpotted = z.strictObject({
   occurredOn: localDate,
 })
 
+const monthFocus = z.strictObject({
+  type: z.literal('month_focus'),
+  month: yearMonth,
+  categoryId: z.uuid(),
+  count: z.number().int().min(1),
+  maxCount: z.number().int().min(1).max(31),
+  spentCents: cents.refine((v) => v >= 0, 'não pode ser negativo'),
+  /** 'at' = chegou ao limite; 'over' = passou. */
+  stage: z.enum(['at', 'over']),
+  /** Dias que faltavam para o mês virar quando o aviso nasceu. */
+  daysLeft: z.number().int().min(0).max(30),
+})
+
 export const alertPayloadSchema = z.discriminatedUnion('type', [
   duplicateCharge,
   unusualSpend,
@@ -131,6 +144,7 @@ export const alertPayloadSchema = z.discriminatedUnion('type', [
   recurringChange,
   annualBill,
   feeSpotted,
+  monthFocus,
 ])
 
 export type AlertPayload = z.infer<typeof alertPayloadSchema>
@@ -143,3 +157,4 @@ export type WishCheckPayload = z.infer<typeof wishCheck>
 export type RecurringChangePayload = z.infer<typeof recurringChange>
 export type AnnualBillPayload = z.infer<typeof annualBill>
 export type FeeSpottedPayload = z.infer<typeof feeSpotted>
+export type MonthFocusPayload = z.infer<typeof monthFocus>
