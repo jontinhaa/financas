@@ -63,7 +63,13 @@
       "Read(**/*.key)",
       "Read(**/id_rsa*)",
       "Read(**/credentials.json)",
-      "Read(**/service-account*.json)"
+      "Read(**/service-account*.json)",
+      "Read(dados-reais/**)",
+      "Read(extratos/**)",
+      "Read(backups/**)",
+      "Read(**/dados-reais/**)",
+      "Read(**/extratos/**)",
+      "Read(**/backups/**)"
     ]
   },
   "env": {
