@@ -25,7 +25,11 @@ function memoryStorage(): SessionStorage & { keys: () => string[] } {
 
 function toolsFor(user: ReadyUser) {
   const store = createSupabaseStore(user.client)
-  const ctx: ToolContext = { getStore: () => Promise.resolve(store), now: () => new Date() }
+  const ctx: ToolContext = {
+    getStore: () => Promise.resolve(store),
+    now: () => new Date(),
+    deletePreviews: new Map(),
+  }
   return (name: string, args: unknown = {}) => {
     const tool = TOOLS.find((t) => t.name === name)
     if (tool === undefined) throw new Error(name)

@@ -18,9 +18,13 @@ afterEach(() => {
 describe('pasta e arquivos do MCP', () => {
   it('escolhe a pasta pelo sistema', () => {
     expect(configDir({ FINANCAS_MCP_DIR: '/x' }, 'linux')).toBe('/x')
-    expect(configDir({ APPDATA: 'C:\\Users\\a\\AppData\\Roaming' }, 'win32')).toContain(
-      'financas-mcp',
+    const local = 'C:\\Users\\a\\AppData\\Local'
+    const roaming = 'C:\\Users\\a\\AppData\\Roaming'
+    // A sessão fica na Local, que não vai junto com a sincronia do perfil.
+    expect(configDir({ APPDATA: roaming, LOCALAPPDATA: local }, 'win32')).toBe(
+      join(local, 'financas-mcp'),
     )
+    expect(configDir({ APPDATA: roaming }, 'win32')).toBe(join(roaming, 'financas-mcp'))
     expect(configDir({ XDG_CONFIG_HOME: '/cfg' }, 'linux')).toBe(join('/cfg', 'financas-mcp'))
   })
 

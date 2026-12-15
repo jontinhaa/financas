@@ -52,7 +52,7 @@ async function getStore() {
 
 const options = {
   tools: TOOLS,
-  context: { getStore, now: () => new Date() },
+  context: { getStore, now: () => new Date(), deletePreviews: new Map() },
   log: (message) => process.stderr.write(`[financas-mcp] ${message}\n`),
 }
 
@@ -64,16 +64,21 @@ const write = (response) => {
 let queue = Promise.resolve()
 createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', (line) => {
   if (line.trim() === '') return
-  queue = queue.then(async () => {
-    let message
-    try {
-      message = JSON.parse(line)
-    } catch {
-      write(parseErrorResponse())
-      return
-    }
-    write(await handleMessage(message, options))
-  })
+  queue = queue
+    .then(async () => {
+      let message
+      try {
+        message = JSON.parse(line)
+      } catch {
+        write(parseErrorResponse())
+        return
+      }
+      write(await handleMessage(message, options))
+    })
+    // Um passo que falhar não pode travar a fila: as próximas mensagens seguem.
+    .catch((error) =>
+      options.log(`erro no laço: ${error instanceof Error ? error.name : 'desconhecido'}`),
+    )
 })
 
 options.log('pronto')

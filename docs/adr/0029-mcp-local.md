@@ -1,6 +1,6 @@
 # 0029 — MCP local: o Claude Code do PC lê e lança no app como a própria pessoa
 
-Status: aceito (2026-12-14), em revisão no PR. Abre uma exceção pessoal e explícita à regra 5 do AGENTS.md (ver "Dados que saem"); a regra continua valendo para a IA de dentro do app (ADR 0004, 0019 e 0021).
+Status: aceito (2026-12-14). Abre uma exceção pessoal e explícita à regra 5 do AGENTS.md (ver "Dados que saem"); a regra continua valendo para a IA de dentro do app (ADR 0004, 0019 e 0021).
 
 ## Contexto
 O Jhonatan usa o Claude Code no PC e quer pedir coisas como "quanto gastei com mercado esse mês?" ou "lança almoço 32 no inter" sem abrir o app. O jeito padrão de dar ferramentas ao Claude é um servidor MCP (Model Context Protocol).
@@ -27,11 +27,12 @@ Começamos pelo MCP **local**: um processo no PC dele, iniciado pelo próprio Cl
 - `pnpm mcp:entrar` pede e-mail, senha (sem aparecer na tela) e o código de 6 dígitos do autenticador.
 - **Não gravamos a senha nem o segredo do TOTP.** Com os dois num arquivo, quem copiasse o arquivo teria o segundo fator também; o 2FA deixaria de valer.
 - Fica gravada só a sessão do Supabase (refresh token), fora do repositório:
-  - Windows: `%APPDATA%\financas-mcp`;
+  - Windows: `%LOCALAPPDATA%\financas-mcp` (a pasta Local, que não vai junto com perfil móvel nem com a sincronia de pastas);
   - Linux/macOS: `~/.config/financas-mcp`;
-  - arquivos só para o dono (0600 onde o sistema respeita) e escrita atômica.
-- A sessão vence em 30 dias do lado do MCP (`FINANCAS_MCP_DIAS`, de 1 a 90). Ao vencer, o MCP revoga a sessão no Supabase e apaga o arquivo.
-- `pnpm mcp:sair` revoga e apaga na hora.
+  - escrita atômica; no Linux/macOS, arquivos só para o dono (0600). No Windows o modo não vale: a proteção é a permissão herdada da pasta do perfil.
+- A sessão vence em 30 dias **do lado do MCP** (`FINANCAS_MCP_DIAS`, de 1 a 90): ao vencer, o MCP revoga a sessão no Supabase e apaga o arquivo. Esse prazo não protege contra uma cópia do arquivo, porque o plano Free do Supabase não tem prazo de sessão no servidor.
+- O que revoga de verdade: `pnpm mcp:sair`, um `pnpm mcp:entrar` novo (encerra a sessão anterior antes de abrir outra) ou "sair de todos os dispositivos" no app.
+- Ctrl+C no meio do login encerra a sessão só de senha e não deixa nada no disco.
 - O token é renovado na hora do uso (sem timer). A sessão é relida do disco a cada vez, então a renovação feita por um processo vale para o outro.
 
 ### As ferramentas
@@ -45,7 +46,7 @@ Sete, com nomes em pt-BR. Toda conta e toda regra vêm do core (regra 7):
 | `orcamento_do_mes` | teto, gasto, quanto falta e nível de cada teto | `effectiveBudgets`, `budgetProgress` |
 | `lancar` | frase ("almoço 32 inter") ou campos (descrição, valor, tipo, conta, categoria, data) | `parseEntryPhrase`, `resolveEntryParts`, `transactionInputSchema` |
 | `editar_lancamento` | muda descrição, valor, tipo, conta, categoria ou data pelo id | `parseBRL`, `transactionInputSchema` |
-| `excluir_lancamento` | sem `confirmar: true` só mostra o lançamento; com ele, exclui | — |
+| `excluir_lancamento` | sem `confirmar: true` só mostra o lançamento; o `confirmar: true` só vale para um id mostrado nos últimos 5 minutos | — |
 
 Regras de escrita:
 - Entrada validada com Zod; o texto de erro volta em pt-BR para o Claude corrigir.
@@ -55,7 +56,8 @@ Regras de escrita:
 - Conta de reserva só quando há uma conta ativa só. Com mais de uma, o MCP pede a conta.
 - Trava de repetido: mesmo valor, conta, data e descrição gravados há menos de 10 minutos pedem `repetir_mesmo_assim: true`. Pega a retentativa sem querer do modelo.
 - Fora do MCP, só pelo app: compra parcelada, data futura, transferência, parcelas, importação, reembolso e tetos. Num lançamento importado, o MCP só muda descrição e categoria.
-- `excluir_lancamento` é marcada como destrutiva (`destructiveHint`). O guia recomenda não liberar essa ferramenta sem pergunta no Claude Code.
+- `excluir_lancamento` é marcada como destrutiva (`destructiveHint`). O servidor guarda, na memória da conexão, os ids que passaram pela prévia: não exclui numa chamada só, mesmo que o modelo mande `confirmar: true` direto.
+- Descrições podem vir de terceiros (extrato, mensagem de Pix) e chegam ao modelo. Por isso vão numa linha só, com até 120 caracteres, e as instruções do servidor dizem que são dados, não ordens. O guia exige que `lancar`, `editar_lancamento` e `excluir_lancamento` sempre perguntem no Claude Code.
 
 ### Dados que saem (exceção à regra 5)
 A regra 5 diz que a IA do app nunca recebe dados do banco. Aqui é o contrário, de propósito: o MCP existe para o Claude ler os dados e responder.
@@ -70,7 +72,7 @@ O app, o bot e o Financin continuam com a regra 5 como está.
 
 ## Consequências
 - O Claude Code do PC passa a ler e lançar no app pelas mesmas regras do bot e do painel.
-- O arquivo de sessão no PC vale como uma sessão aberta no navegador. Mitigação: validade de 30 dias, `pnpm mcp:sair` e a pasta do usuário.
+- O arquivo de sessão no PC vale como uma sessão aberta no navegador. Mitigação: validade de 30 dias no MCP, revogação no `pnpm mcp:sair` e no login novo, e a pasta Local do usuário.
 - O que sai para a Anthropic depende do que a pessoa pede ao Claude. É escolha dela, registrada aqui.
 - Testes: unitários com uma porta falsa (`src/testing.ts`) e integração contra o Supabase local (`tests/integration/mcp.test.ts`): login com TOTP, recusa de sessão sem 2FA, ponta a ponta das ferramentas e isolamento entre duas pessoas.
 - Para o repositório público: copiar `apps/mcp`, este ADR, o guia `docs/mcp-local.md`, o teste de integração e as linhas do AGENTS.md, `package.json`, `vitest.config.ts` e `pnpm-lock.yaml`. Nada aqui tem dado real.

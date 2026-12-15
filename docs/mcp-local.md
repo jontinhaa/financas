@@ -74,7 +74,7 @@ O Claude Code pergunta antes de usar cada ferramenta. Para não perguntar nas de
 }
 ```
 
-Recomendação: deixe `lancar` e `editar_lancamento` perguntando no começo, e **nunca** libere `excluir_lancamento`. A exclusão já pede confirmação dentro da própria ferramenta, mas a pergunta do Claude Code é uma segunda trava.
+**Libere só essas quatro, que são de leitura.** `lancar`, `editar_lancamento` e `excluir_lancamento` precisam perguntar sempre. As descrições dos lançamentos podem vir de terceiros (extrato do banco, mensagem de um Pix), e um texto desses pode tentar dar ordens ao Claude. A pergunta do Claude Code antes de gravar é a trava que fica com você. A exclusão tem ainda uma trava no servidor: só apaga um lançamento que foi mostrado antes, nos últimos 5 minutos.
 
 ## O que fica de fora (só pelo app)
 
@@ -84,8 +84,9 @@ O lançamento feito pelo MCP entra confirmado, igual ao do formulário do app.
 
 ## Sessão e segurança
 
-- A senha e o segredo do 2FA **não** ficam gravados. Fica só a sessão, em `%APPDATA%\financas-mcp` (fora do repositório).
+- A senha e o segredo do 2FA **não** ficam gravados. Fica só a sessão, em `%LOCALAPPDATA%\financas-mcp`, fora do repositório e fora da sincronia do perfil. Se você usou uma versão anterior, rode `pnpm mcp:sair` antes de atualizar (ou apague a pasta velha `%APPDATA%\financas-mcp`) e depois `pnpm mcp:entrar`.
 - A sessão vale 30 dias. Depois disso, o Claude avisa para rodar `pnpm mcp:entrar` de novo. Para mudar o prazo (1 a 90 dias), defina `FINANCAS_MCP_DIAS`.
+- Esse prazo é contado no PC. Se o arquivo da sessão for copiado (backup, PC vendido), só uma destas opções corta o acesso: `pnpm mcp:sair`, um `pnpm mcp:entrar` novo (ele encerra a sessão anterior) ou "sair de todos os dispositivos" no app.
 - Para desconectar na hora (PC emprestado, troca de senha):
 
   ```powershell

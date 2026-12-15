@@ -16,6 +16,7 @@ import {
   login,
   LOGIN_MESSAGES,
   sessionDays,
+  STORAGE_KEY,
 } from '../src/index.ts'
 import { configDir, fileStorage, forgetSession, readConfig, writeConfig } from './sessao.mjs'
 
@@ -55,9 +56,13 @@ async function askUntilValid(question, check) {
   }
 }
 
-async function signOut(dir) {
+/**
+ * Revoga no Supabase a sessão gravada (se houver) e apaga do disco. Só apagar
+ * o arquivo não basta: uma cópia dele continuaria valendo no servidor.
+ */
+async function revokeSession(dir) {
   const config = readConfig(dir)
-  if (config !== null) {
+  if (config !== null && fileStorage(dir).getItem(STORAGE_KEY) !== null) {
     try {
       const client = createFinancasClient(config.url, config.publishableKey, fileStorage(dir))
       await client.auth.signOut({ scope: 'local' })
@@ -66,8 +71,29 @@ async function signOut(dir) {
     }
   }
   forgetSession(dir)
-  console.log('Saí. A sessão do MCP foi apagada deste PC.')
 }
+
+async function signOut(dir) {
+  await revokeSession(dir)
+  console.log('Saí. A sessão do MCP foi encerrada e apagada deste PC.')
+}
+
+// Ctrl+C no meio do login: a sessão só de senha não pode sobrar no disco.
+let loginInProgress = false
+let interrupted = false
+async function onInterrupt() {
+  if (interrupted) return
+  interrupted = true
+  if (loginInProgress) {
+    process.stdout.write('\n')
+    await revokeSession(dir)
+    console.log('Login cancelado. Nada ficou salvo.')
+  }
+  rl.close()
+  process.exit(130)
+}
+rl.on('SIGINT', () => void onInterrupt())
+process.on('SIGINT', () => void onInterrupt())
 
 async function signIn(dir) {
   const saved = readConfig(dir)
@@ -89,18 +115,23 @@ async function signIn(dir) {
   const keyProblem = checkPublishableKey(publishableKey)
   if (keyProblem !== null) throw new Error(KEY_PROBLEMS[keyProblem])
 
-  // Começa limpo: uma sessão antiga não pode sobrar se o login falhar.
-  forgetSession(dir)
+  // Começa limpo: a sessão antiga é encerrada no servidor (não só apagada do
+  // disco), e não pode sobrar se o login novo falhar.
+  const hadSession = saved !== null && fileStorage(dir).getItem(STORAGE_KEY) !== null
+  await revokeSession(dir)
+  if (hadSession) console.log('A sessão anterior deste PC foi encerrada.')
   writeConfig(dir, { url, publishableKey, loggedInAt: null })
   const client = createFinancasClient(url, publishableKey, fileStorage(dir))
+  loginInProgress = true
   const result = await login(client, {
     email: () => ask('E-mail: '),
     password: () => ask('Senha (não aparece): ', { hidden: true }),
     code: () => ask('Código de 6 dígitos do autenticador: '),
     say: (message) => console.log(message),
   })
+  loginInProgress = false
   if (!result.ok) {
-    forgetSession(dir)
+    await revokeSession(dir)
     console.log(LOGIN_MESSAGES[result.reason])
     process.exitCode = 1
     return
