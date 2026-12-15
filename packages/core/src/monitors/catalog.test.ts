@@ -84,6 +84,30 @@ const samples: AlertPayload[] = [
     amountCents: 30000,
     remindOn: '2026-12-20',
   },
+  {
+    type: 'recurring_change',
+    change: 'new',
+    transactionId: id('max2'),
+    previousTransactionId: id('max1'),
+    amountCents: 2990,
+    previousAmountCents: 2990,
+    nextOn: '2027-01-03',
+  },
+  {
+    type: 'annual_bill',
+    seriesId: id('ipva'),
+    transactionId: id('ipva-tx'),
+    amountCents: 126000,
+    lastOn: '2026-01-14',
+    dueOn: '2027-01-14',
+  },
+  {
+    type: 'fee_spotted',
+    transactionId: id('anuidade'),
+    kind: 'annual_fee',
+    amountCents: 2000,
+    occurredOn: '2026-12-05',
+  },
 ]
 
 describe('renderAlert', () => {
@@ -97,6 +121,9 @@ describe('renderAlert', () => {
       'Arara',
       'Pirarucu',
       'Preguiça',
+      'Boto',
+      'Formiga',
+      'Morcego',
     ])
     expect(texts[0]?.body).toBe(
       'Netflix de R$ 55,90 apareceu duas vezes na conta Inter, em 03/12 e 04/12. Se foi engano, apague uma delas e fale com o banco. 🦉',

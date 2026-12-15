@@ -28,7 +28,13 @@ const snapshot = {
 
 describe('toMonitorInput', () => {
   it('aceita o retrato do banco e junta a hora da rodada', () => {
-    expect(toMonitorInput(snapshot, now)).toEqual({ now, ...snapshot, wishes: [] })
+    expect(toMonitorInput(snapshot, now)).toEqual({
+      now,
+      ...snapshot,
+      wishes: [],
+      cardAccountIds: [],
+      recurringSeries: [],
+    })
   })
 
   it('aceita os desejos da geladeira, sem o nome (ADR 0026)', () => {

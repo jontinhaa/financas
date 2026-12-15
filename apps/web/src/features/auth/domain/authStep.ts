@@ -80,6 +80,8 @@ export const PATHS = {
   receivables: '/a-receber',
   alerts: '/avisos',
   beforeBuying: '/antes-de-comprar',
+  recurring: '/contas-que-voltam',
+  xray: '/raio-x',
 } as const
 
 /** Painel do mês na tela inicial ("AAAA-MM"). */
@@ -135,6 +137,8 @@ const ALLOWED: Record<Exclude<AuthStep, 'loading' | 'error'>, readonly string[]>
     PATHS.receivables,
     PATHS.alerts,
     PATHS.beforeBuying,
+    PATHS.recurring,
+    PATHS.xray,
   ],
 }
 

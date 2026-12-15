@@ -1,4 +1,5 @@
 import type { AlertDraft } from '../../../packages/core/src/monitors/index.ts'
+import { sha256Hex } from '../_shared/sha256.ts'
 import { assertEquals, errorCode } from '../_shared/testing.ts'
 import {
   createMonitorsHandler,
@@ -383,4 +384,57 @@ Deno.test('se só o resumo falhar, só os avisos dele voltam para a fila', async
   const body = (await (await handler(call(SECRET))).json()) as { telegram: unknown }
   assertEquals(body.telegram, { sent: 0, quiet: 0, failed: 1, stuck: 0 })
   assertEquals(released, [{ userId: ANA, ids: [ALERT_1, ALERT_2] }])
+})
+
+Deno.test('o Boto avisa do aumento, e a série ignorada (em hash) fica quieta', async () => {
+  const BOTO = '9471c6f7-bfa2-4ce7-8a64-a3b4c5d6e7f8'
+  const ids = [
+    'a582d708-c0b3-4df8-9b75-b4c5d6e7f809',
+    'b693e819-d1c4-4e09-8c86-c5d6e7f8091a',
+    'c7a4f92a-e2d5-4f1a-9d97-d6e7f8091a2b',
+  ]
+  const spotify = (id: string, occurredOn: string, cents: number) => ({
+    id,
+    accountId: ACCOUNT,
+    categoryId: null,
+    amountCents: -cents,
+    occurredOn,
+    transferId: null,
+    installmentGroupId: null,
+    description: 'PG *SPOTIFY',
+  })
+  const base = {
+    firstActivity: '2026-10-01',
+    categories: [],
+    transactions: [
+      spotify(ids[0] ?? '', '2026-10-05', 2190),
+      spotify(ids[1] ?? '', '2026-11-05', 2190),
+      spotify(ids[2] ?? '', '2026-12-05', 2390),
+    ],
+    budgets: [],
+    reimbursements: [],
+    rules: [{ id: BOTO, monitorKey: 'recurring_change', dayOfMonth: null, localTime: '08:00' }],
+  }
+  const loud = setup({}, new Map([[ANA, base]]))
+  await loud.handler(call(SECRET))
+  assertEquals(loud.saved[0]?.drafts[0]?.dedupeKey, `rprice:${ids[2] ?? ''}`)
+
+  const hash = await sha256Hex(`series-v1|${ANA}|spotify`)
+  const ignored = {
+    ...base,
+    recurringSeries: [
+      {
+        id: 'd8b50a3b-f3e6-4a2b-8ea8-e7f8091a2b3c',
+        seriesKey: hash,
+        cadence: 'monthly',
+        status: 'ignored',
+        anchorOn: null,
+        amountCents: null,
+        transactionId: null,
+      },
+    ],
+  }
+  const quiet = setup({}, new Map([[ANA, ignored]]))
+  await quiet.handler(call(SECRET))
+  assertEquals(quiet.saved, [])
 })

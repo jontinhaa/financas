@@ -7,6 +7,7 @@
 import { z } from 'zod'
 
 import { isYearMonth } from '../ledger/month.ts'
+import { FEE_KINDS } from '../recurring/fees.ts'
 import { isCents } from '../money.ts'
 import { isLocalDate } from '../time.ts'
 
@@ -86,6 +87,40 @@ const wishCheck = z.strictObject({
   remindOn: localDate,
 })
 
+const recurringChange = z.strictObject({
+  type: z.literal('recurring_change'),
+  /** price = a cobrança subiu; new = segunda cobrança de algo que começou agora. */
+  change: z.enum(['price', 'new']),
+  transactionId: z.uuid(),
+  previousTransactionId: z.uuid(),
+  amountCents: positiveCents,
+  previousAmountCents: positiveCents,
+  /** Quando a próxima cobrança deve vir. */
+  nextOn: localDate,
+})
+
+const annualBill = z.strictObject({
+  type: z.literal('annual_bill'),
+  seriesId: z.uuid(),
+  /** A cobrança do ano passado, para mostrar o nome; null se foi apagada. */
+  transactionId: z.uuid().nullable(),
+  amountCents: positiveCents,
+  lastOn: localDate,
+  /** Quando deve vir (também é a chave do aviso). */
+  dueOn: localDate,
+})
+
+/** IOF não vira aviso: só entra na soma do Raio-X. */
+export const ALERTED_FEE_KINDS = FEE_KINDS.filter((k) => k !== 'iof')
+
+const feeSpotted = z.strictObject({
+  type: z.literal('fee_spotted'),
+  transactionId: z.uuid(),
+  kind: z.enum(ALERTED_FEE_KINDS),
+  amountCents: positiveCents,
+  occurredOn: localDate,
+})
+
 export const alertPayloadSchema = z.discriminatedUnion('type', [
   duplicateCharge,
   unusualSpend,
@@ -93,6 +128,9 @@ export const alertPayloadSchema = z.discriminatedUnion('type', [
   trends,
   monthlyClose,
   wishCheck,
+  recurringChange,
+  annualBill,
+  feeSpotted,
 ])
 
 export type AlertPayload = z.infer<typeof alertPayloadSchema>
@@ -102,3 +140,6 @@ export type BudgetThresholdPayload = z.infer<typeof budgetThreshold>
 export type TrendsPayload = z.infer<typeof trends>
 export type MonthlyClosePayload = z.infer<typeof monthlyClose>
 export type WishCheckPayload = z.infer<typeof wishCheck>
+export type RecurringChangePayload = z.infer<typeof recurringChange>
+export type AnnualBillPayload = z.infer<typeof annualBill>
+export type FeeSpottedPayload = z.infer<typeof feeSpotted>

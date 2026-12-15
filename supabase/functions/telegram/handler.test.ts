@@ -156,6 +156,8 @@ class FakeStore implements BotStore {
       reimbursements: [],
       rules: [],
       wishes: [],
+      cardAccountIds: [],
+      recurringSeries: [],
     })
   }
 
