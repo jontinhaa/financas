@@ -23,6 +23,7 @@ import {
   type ImportFormat,
   type LocalDate,
   type MonitorKey,
+  type WishStatus,
   type YearMonth,
 } from '@financas/core'
 
@@ -56,6 +57,8 @@ import type {
   Transaction,
   TransactionInput,
   TransferInput,
+  Wish,
+  WishInput,
 } from '../features/ledger/domain/types.ts'
 
 const DEFAULT_CATEGORIES: [string, Category['kind']][] = [
@@ -65,6 +68,9 @@ const DEFAULT_CATEGORIES: [string, Category['kind']][] = [
   ['Salário', 'income'],
   ['Freela', 'income'],
 ]
+
+/** "Hoje" das decisões da geladeira no falso (o banco usa a data de Belém). */
+const FAKE_TODAY = '2026-12-10'
 
 const sameName = (a: string, b: string) =>
   a.toLocaleLowerCase('pt-BR') === b.toLocaleLowerCase('pt-BR')
@@ -84,6 +90,7 @@ export class FakeLedgerGateway implements LedgerGateway {
   tags: Tag[] = []
   budgets: BudgetRow[] = []
   reimbursements: Reimbursement[] = []
+  wishes: Wish[] = []
   alerts: AlertRecord[] = []
   dismissedAlerts: string[] = []
   monitors: MonitorSetting[] = MONITOR_KEYS.map((monitorKey) => ({
@@ -788,6 +795,67 @@ export class FakeLedgerGateway implements LedgerGateway {
     this.respond((): LedgerResult<void> => {
       if (!this.reimbursements.some((r) => r.id === id)) return fail('not_found')
       this.reimbursements = this.reimbursements.filter((r) => r.id !== id)
+      return ok(undefined)
+    })
+
+  /** Desejo pronto para os testes, sem passar pelas conferências. */
+  addWish(input: Partial<Wish> & Pick<Wish, 'title' | 'amountCents'>): Wish {
+    const wish: Wish = {
+      id: crypto.randomUUID(),
+      installmentCount: null,
+      accountId: null,
+      status: 'waiting',
+      remindOn: '2026-12-15',
+      decidedOn: null,
+      createdAt: new Date(Date.UTC(2026, 11, 1) + this.clock++ * 1000).toISOString(),
+      ...input,
+    }
+    this.wishes.push(wish)
+    return wish
+  }
+
+  listWishes = () =>
+    this.respond(() =>
+      ok(
+        [...this.wishes]
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+          .map((w) => ({ ...w })),
+      ),
+    )
+
+  createWish = (input: WishInput) =>
+    this.respond((): LedgerResult<Wish> => {
+      const title = input.title.trim()
+      if (
+        title.length === 0 ||
+        title.length > 80 ||
+        input.amountCents <= 0 ||
+        (input.installmentCount !== null &&
+          (input.installmentCount < 1 || input.installmentCount > 48))
+      ) {
+        return fail('invalid_input')
+      }
+      if (input.accountId !== null && !this.accounts.some((a) => a.id === input.accountId)) {
+        return fail('not_found')
+      }
+      return ok({ ...this.addWish({ ...input, title }) })
+    })
+
+  setWishStatus = (id: string, status: WishStatus) =>
+    this.respond((): LedgerResult<void> => {
+      const wish = this.wishes.find((w) => w.id === id)
+      if (wish === undefined) return fail('not_found')
+      // Como o trigger do banco: a data acompanha o status.
+      if (status === 'waiting' || status === 'still_want') wish.decidedOn = null
+      else if (wish.status !== status) wish.decidedOn = FAKE_TODAY
+      wish.status = status
+      return ok(undefined)
+    })
+
+  deleteWish = (id: string) =>
+    this.respond((): LedgerResult<void> => {
+      if (!this.wishes.some((w) => w.id === id)) return fail('not_found')
+      this.wishes = this.wishes.filter((w) => w.id !== id)
       return ok(undefined)
     })
 

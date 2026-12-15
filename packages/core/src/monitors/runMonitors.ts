@@ -11,6 +11,7 @@ import { alertPayloadSchema, type AlertPayload } from './payload.ts'
 import { trends } from './trends.ts'
 import type { AlertDraft, MonitorInput, MonitorRule } from './types.ts'
 import { unusualSpends } from './unusualSpend.ts'
+import { wishChecks } from './wishCheck.ts'
 
 interface Finding {
   dedupeKey: string
@@ -29,6 +30,8 @@ function findingsOf(input: MonitorInput, context: MonitorContext, rule: MonitorR
       return trends(input, context, rule)
     case 'monthly_close':
       return monthlyClose(input, context, rule)
+    case 'wish_check':
+      return wishChecks(input, rule)
   }
 }
 

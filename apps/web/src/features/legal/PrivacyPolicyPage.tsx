@@ -72,10 +72,18 @@ export function PrivacyPolicyPage() {
               conta e nunca vai para a IA.
             </li>
             <li>
+              Se você guardar um desejo na geladeira: o nome como você escrever, o valor, o dia de
+              perguntar de novo e o que você decidiu (ainda quero, desisti ou comprei), para a
+              Preguiça perguntar na data e somar o placar do ano. O nome guardado fica só na sua
+              conta e no seu chat do Telegram: nunca vai para a IA nem para o aviso guardado. Se
+              você ditar o desejo por áudio, vale o que está dito sobre a transcrição de áudio. A
+              simulação do "Cabe no bolso?" não grava nada.
+            </li>
+            <li>
               Os avisos dos vigias (cobrança repetida, gasto fora do normal, teto do orçamento,
-              tendência da quinzena e fechamento do mês). Eles são calculados no servidor do app,
-              por regras, a partir dos seus lançamentos, sem IA. Cada aviso guarda só ids, datas e
-              valores, nunca a descrição nem o nome de quem te deve.
+              tendência da quinzena, fechamento do mês e lembrete da geladeira). Eles são calculados
+              no servidor do app, por regras, a partir dos seus lançamentos, sem IA. Cada aviso
+              guarda só ids, datas e valores, nunca a descrição nem o nome de quem te deve.
             </li>
             <li>
               Um histórico de segurança (ex.: códigos gerados, dados exportados), para você

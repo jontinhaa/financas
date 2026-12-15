@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 
 import type { LedgerGateway } from '../../apps/web/src/features/ledger/data/ledgerGateway.ts'
 import { createSupabaseLedgerGateway } from '../../apps/web/src/features/ledger/data/supabaseLedgerGateway.ts'
-import { addDays, toLocalDate } from '../../packages/core/src/index.ts'
+import { addDays, MONITOR_KEYS, toLocalDate } from '../../packages/core/src/index.ts'
 import { createReadyUser, env, newClient, type ReadyUser } from './support.ts'
 
 /** O mesmo do supabase/config.jsonc e do seed.sql: só do ambiente local. */
@@ -116,7 +116,7 @@ describe('vigias pela função monitors', () => {
 
   it('desligar o vigia vale pelo adaptador real', async () => {
     const monitors = value(await gateway.listMonitors())
-    expect(monitors).toHaveLength(5)
+    expect(monitors).toHaveLength(MONITOR_KEYS.length)
     const coruja = monitors.find((m) => m.monitorKey === 'duplicate_charge')
     if (coruja === undefined) throw new Error('vigia não encontrado')
     value(await gateway.setMonitorEnabled(coruja.id, false))

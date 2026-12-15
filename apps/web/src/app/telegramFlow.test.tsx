@@ -2,6 +2,7 @@
  * Vínculo com o Telegram nos Ajustes (ADR 0018): gerar o link de uso único,
  * abrir no Telegram e desvincular com confirmação.
  */
+import { MONITOR_KEYS } from '@financas/core'
 import { fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -131,7 +132,7 @@ describe('Vigias no Telegram', () => {
     renderSignedIn(PATHS.settings, ledger)
     const section = within(await screen.findByRole('region', { name: 'Vigias' }, LOAD))
     const boxes = await section.findAllByRole('checkbox', { name: 'Também no Telegram' }, LOAD)
-    expect(boxes).toHaveLength(5)
+    expect(boxes).toHaveLength(MONITOR_KEYS.length)
     for (const box of boxes) expect(box).toBeDisabled()
     expect(section.getByText(/vincule o bot na seção Telegram/)).toBeInTheDocument()
   })

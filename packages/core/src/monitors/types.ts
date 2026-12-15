@@ -17,6 +17,7 @@ export const MONITOR_KEYS = [
   'budget_threshold',
   'trends',
   'monthly_close',
+  'wish_check',
 ] as const
 export type MonitorKey = (typeof MONITOR_KEYS)[number]
 
@@ -25,6 +26,14 @@ export interface MonitorTransaction extends DashboardRow {
   description: string
   /** Parcelas da mesma compra têm o mesmo grupo e não são cobrança repetida. */
   installmentGroupId: string | null
+}
+
+/** Um desejo da geladeira esperando a pergunta (ADR 0026). O nome não vem: fica no banco. */
+export interface MonitorWish {
+  id: string
+  amountCents: number
+  /** Dia de perguntar se ainda quer (Belém). */
+  remindOn: LocalDate
 }
 
 export interface MonitorCategory {
@@ -60,6 +69,8 @@ export interface MonitorInput {
   firstActivity: LocalDate | null
   /** Só as regras ligadas. */
   rules: readonly MonitorRule[]
+  /** Desejos esperando com remind_on até hoje (geladeira, ADR 0026). */
+  wishes?: readonly MonitorWish[]
 }
 
 /** Um aviso pronto para gravar. O texto sai do catálogo na hora de mostrar. */
