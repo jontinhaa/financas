@@ -4,12 +4,16 @@
  */
 import type {
   ACCOUNT_KINDS,
+  Cadence,
   Cents,
   ImportFormat,
   LocalDate,
   MonitorKey,
+  SeriesStatus,
   TransactionInput,
   TransactionKind,
+  WishStatus,
+  YearMonth,
 } from '@financas/core'
 
 export type AccountKind = (typeof ACCOUNT_KINDS)[number]
@@ -182,6 +186,79 @@ export interface ReimbursementInput {
   expenseTransactionId: string
   debtorName: string
   amountCents: Cents
+}
+
+/**
+ * Desejo guardado na geladeira (ADR 0026). O nome fica só no banco, no app e
+ * no chat da própria pessoa: nunca vai à IA, a aviso ou a log.
+ */
+export interface Wish {
+  id: string
+  title: string
+  amountCents: Cents
+  /** Como pretende pagar; null = não disse. */
+  installmentCount: number | null
+  accountId: string | null
+  status: WishStatus
+  /** Dia em que a Preguiça pergunta (Belém). */
+  remindOn: LocalDate
+  /** Dia da decisão (Belém); null = ainda aberto. */
+  decidedOn: LocalDate | null
+  createdAt: string
+}
+
+export interface WishInput {
+  title: string
+  amountCents: Cents
+  installmentCount: number | null
+  accountId: string | null
+}
+
+/**
+ * Decisão sobre uma série (ADR 0027), com a chave em texto: o gateway troca
+ * pelo hash antes de gravar. Âncora só na conta do ano confirmada.
+ */
+export interface SeriesDecisionInput {
+  seriesKey: string
+  cadence: Cadence
+  status: SeriesStatus
+  anchorOn: LocalDate | null
+  amountCents: Cents | null
+  transactionId: string | null
+}
+
+/** A chave Pix da própria pessoa, para o "Cobrar" (ADR 0028). Já normalizada. */
+export interface PixProfile {
+  key: string
+  /** Nome que aparece no Pix (até 25, sem acento). */
+  name: string
+  /** Cidade (até 15, sem acento). */
+  city: string
+}
+
+/** Para onde vai a sobra (ADR 0028). */
+export interface Goal {
+  id: string
+  name: string
+  targetCents: Cents | null
+  archived: boolean
+}
+
+/** A sobra de um mês anotada numa meta: uma por mês. */
+export interface GoalAllocation {
+  id: string
+  goalId: string
+  /** O mês em que a sobra foi anotada (o fechamento de novembro anota em dezembro). */
+  month: YearMonth
+  amountCents: Cents
+}
+
+/** O foco do mês (regra própria do Pirarucu). */
+export interface MonthFocus {
+  id: string
+  month: YearMonth
+  categoryId: string
+  maxCount: number
 }
 
 /** Recebido por um lançamento de entrada, ou fora do app (dinheiro na mão) numa data. */

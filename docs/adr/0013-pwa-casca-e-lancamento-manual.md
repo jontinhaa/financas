@@ -55,3 +55,30 @@ O ADR 0002 dizia que lançamentos feitos sem internet entrariam numa fila. **Iss
 - Domínio próprio para o Supabase (fora de `*.supabase.co`) exige acrescentar o domínio ao `connect-src` do `vercel.json`, senão o app não fala com a API.
 - Script ou estilo vindo de fora (CDN, fonte do Google, analytics) quebra pela CSP. É de propósito: entra só com mudança no `vercel.json` e no teste.
 - Toda listagem nova que soma valores precisa usar a paginação (`fetchAllPages`), ou o total sai errado acima de 1000 linhas.
+
+## Atualização (2026-12-12, fatia 13b): service worker próprio e compartilhar do Android
+
+Status: aceito (2026-12-12).
+
+- **`generateSW` vira `injectManifest`.** O compartilhar do Android chega por POST (Web Share Target), e só um service worker escrito à mão recebe POST. O `apps/web/src/sw/sw.ts` faz o mesmo que o gerado fazia:
+  - precache da casca;
+  - `NavigationRoute` para o `index.html`;
+  - `cleanupOutdatedCaches`;
+  - a mensagem `SKIP_WAITING`, que mantém a troca de versão só quando a pessoa pede (`UpdatePrompt`).
+  
+  `runtimeCaching` continua vazio: nenhuma resposta da API passa por ele. Dependências diretas novas, aprovadas pelo Jhonatan: `workbox-precaching` e `workbox-routing` 7.4.1, que já vinham como dependências do `vite-plugin-pwa`. O SW tem tsconfig próprio (`src/sw/tsconfig.json`, com a lib WebWorker).
+- **Share target só de texto, por POST** (`application/x-www-form-urlencoded`, `title` e `text`). Com GET, o texto do comprovante (nome, CPF parcial, ID) iria na URL: no histórico do navegador e, quando o SW não controla a página, no log da Vercel. Sem `files`: imagem e PDF de comprovante ficam de fora, e o app nem aparece no menu para eles.
+- **O texto nunca passa pela URL.**
+  1. O SW guarda o texto numa entrada única do Cache `share-inbox` e responde `303` para `/?compartilhado=1`.
+  2. Na abertura, antes do roteador, o app tira o texto do Cache (e o apaga lá), põe no `sessionStorage` e limpa o endereço.
+  3. A validade é de 10 minutos. O que passar disso é apagado na ativação do SW, na abertura do app, por um timer enquanto a aba está aberta e quando a aba volta a ficar visível.
+  4. O Início lê o texto uma vez e o apaga do storage. A saída da conta também o apaga, pelo botão Sair ou porque a sessão caiu.
+  
+  Deslogado ou sem 2FA, as telas Entrar e Código avisam "Texto recebido".
+- **Só o parser local, nunca a IA sozinha.**
+  - `phraseFromSharedText` (core) deixa passar uma frase curta como está. De um texto maior, tira só o único valor marcado com "R$" ou "Valor"; com dois valores diferentes, a caixa fica vazia.
+  - Nome, CPF e ID nunca chegam à caixa.
+  - A prévia abre com `allowAi: false`. A IA só entra se a pessoa editar e tocar em Enviar.
+  - Nada é gravado sem o toque em Lançar. Um POST forjado de outro site só preencheria a prévia.
+- **Filtro de origem, com risco aceito.** O compartilhar do Android chega sem referrer (ou com `about:client`). O SW descarta o POST que traz o referrer de outro site. Um site que esconde a origem (`Referrer-Policy: no-referrer`) passa, porque o navegador não dá ao SW uma prova de origem confiável. O pente-fino de 13/12 apontou o risco e o Jhonatan o aceitou: o pior caso é um texto plantado na prévia, lido só pelo parser local, que a pessoa vê marcado como "Do compartilhar · ainda não lançado" e não lança.
+- **Sem service worker** (primeira visita, dados apagados), o POST vai à Vercel e o texto não chega. A pessoa compartilha de novo, já com o app instalado.
