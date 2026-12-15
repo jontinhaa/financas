@@ -11,6 +11,7 @@ import { z } from 'zod'
 import { normalizeText } from '../import/normalize.ts'
 import { isYearMonth, monthOf, shiftMonth, type YearMonth } from '../ledger/month.ts'
 import type { LocalDate } from '../time.ts'
+import type { Subject } from './subject.ts'
 
 export const QUESTION_INTENTS = [
   'spent_category',
@@ -20,6 +21,10 @@ export const QUESTION_INTENTS = [
   'budget_status',
   'compare_last_month',
   'top_categories',
+  'forecast',
+  'safe_to_spend',
+  'list_transactions',
+  'biggest_expenses',
 ] as const
 export type QuestionIntent = (typeof QUESTION_INTENTS)[number]
 
@@ -31,8 +36,13 @@ const HINT_MAX_LENGTH = 40
 export interface Question {
   intent: QuestionIntent
   month: YearMonth
-  /** Como a pessoa chamou a categoria; null = não citou. */
+  /**
+   * Como a pessoa chamou o assunto (categoria, loja, pessoa ou tag); null =
+   * não citou. O core resolve no aparelho (subject.ts).
+   */
   categoryHint: string | null
+  /** Assunto já resolvido (veio de um botão): não passa pela busca de novo. */
+  subject?: Subject
 }
 
 /**
@@ -123,6 +133,138 @@ const CONNECTORS = new Set(['com', 'em', 'no', 'na', 'nos', 'nas', 'de', 'do', '
 const SPEND_WORDS = ['gastei', 'gasto', 'gastos', 'gastou', 'paguei', 'gastamos', 'despesa']
 const INCOME_WORDS = ['recebi', 'ganhei', 'receita', 'receitas', 'entrou', 'entrada', 'renda']
 
+/** Palavras que encerram o nome do assunto ("de gastos", "com mercado e lançamentos"). */
+const SUBJECT_BREAKS = new Set([
+  ...SPEND_WORDS,
+  ...INCOME_WORDS,
+  'gastar',
+  'lancamento',
+  'lancamentos',
+  'compra',
+  'compras',
+  'extrato',
+  'previsao',
+])
+
+/**
+ * Tempo que o parser não sabe medir (só entende meses). Encerra o assunto
+ * ("com a bia ontem" é "bia") e fica na sobra, para a IA tentar.
+ */
+const TIME_WORDS = new Set([
+  'ontem',
+  'anteontem',
+  'amanha',
+  'semana',
+  'semanas',
+  'passada',
+  'dia',
+  'dias',
+  'quinzena',
+])
+
+const FORECAST_WORDS = ['previsao', 'prever', 'previsto', 'prevista', 'projecao']
+const LIST_WORDS = ['lancamento', 'lancamentos', 'extrato', 'listar', 'lista', 'liste']
+const EXPENSIVE_WORDS = ['caro', 'cara', 'caros', 'caras']
+
+/**
+ * Tudo o que o parser sabe ler. Palavra fora daqui (e fora do assunto) é
+ * sobra: o parser entendeu só parte da frase (ADR 0023).
+ */
+const KNOWN_WORDS = new Set([
+  ...STOP_WORDS,
+  ...CONNECTORS,
+  ...SPEND_WORDS,
+  ...INCOME_WORDS,
+  ...SUBJECT_BREAKS,
+  ...FORECAST_WORDS,
+  ...LIST_WORDS,
+  ...EXPENSIVE_WORDS,
+  'onde',
+  'mais',
+  'maior',
+  'maiores',
+  'menos',
+  'quanto',
+  'quanta',
+  'quantos',
+  'quantas',
+  'qual',
+  'quais',
+  'como',
+  'quando',
+  'cade',
+  'voce',
+  'vc',
+  'me',
+  'mim',
+  'se',
+  'isso',
+  'aqui',
+  'ai',
+  'la',
+  'um',
+  'uma',
+  'uns',
+  'umas',
+  'mostra',
+  'mostre',
+  'mostrar',
+  'ver',
+  'diz',
+  'diga',
+  'fala',
+  'fale',
+  'sabe',
+  'saber',
+  'foi',
+  'foram',
+  'tenho',
+  'tive',
+  'tem',
+  'estou',
+  'esta',
+  'estao',
+  'to',
+  'ta',
+  'vai',
+  'vou',
+  'ir',
+  'vamos',
+  'sera',
+  'seria',
+  'pode',
+  'posso',
+  'consigo',
+  'da',
+  'dar',
+  'ainda',
+  'falta',
+  'faltam',
+  'sobra',
+  'sobrar',
+  'sobrando',
+  'fim',
+  'final',
+  'fechar',
+  'fecho',
+  'total',
+  'tudo',
+  'geral',
+  'muito',
+  'pouco',
+  'dinheiro',
+  'valor',
+  'saldo',
+  'orcamento',
+  'teto',
+  'tetos',
+  'meses',
+  'alto',
+  'alta',
+  'comprei',
+  'gastando',
+])
+
 /**
  * O mês que a pessoa citou: "mês passado", "em março", "março de 2026".
  * `undefined` = não citou mês; null = citou um mês que não existe.
@@ -164,6 +306,9 @@ function categoryFrom(words: readonly string[], after: number): string | null {
       if (
         STOP_WORDS.has(word) ||
         CONNECTORS.has(word) ||
+        TIME_WORDS.has(word) ||
+        // "com compras" é a categoria Compras; "com mercado e compras" para antes.
+        (SUBJECT_BREAKS.has(word) && picked.length > 0) ||
         word.startsWith('compar') ||
         /^\d+$/.test(word)
       ) {
@@ -189,12 +334,74 @@ const wordsOf = (text: string) =>
 /** "onde mais gastei", "maiores gastos", "em que gastei mais". */
 const TOP_WORDS = ['onde', 'mais', 'maior', 'maiores']
 
+/** Uma pergunta lida e as palavras que o parser não usou. */
+export interface ParsedQuestion {
+  question: Question
+  /** Palavras que o parser não conhece e que não são o assunto. Vazia = entendeu tudo. */
+  leftover: string[]
+}
+
+/**
+ * Entende as perguntas comuns, sem IA, e diz o que sobrou (ADR 0023). Com
+ * sobra, o app tenta a IA antes de responder: o parser pode ter entendido só
+ * metade ("previsão de gastos" não é o mesmo que "gastos"). null = não entendeu.
+ */
+export function parseQuestionDetailed(text: string, today: LocalDate): ParsedQuestion | null {
+  const words = wordsOf(text)
+  const question = detect(words, today)
+  if (question === null) return null
+  const subject = new Set(question.categoryHint === null ? [] : wordsOf(question.categoryHint))
+  const leftover = words.filter(
+    (w) => !KNOWN_WORDS.has(w) && !subject.has(w) && !w.startsWith('compar') && !/^\d+$/.test(w),
+  )
+  return { question, leftover }
+}
+
 /** Entende as perguntas comuns, sem IA. null = não entendeu. */
 export function parseQuestion(text: string, today: LocalDate): Question | null {
-  const words = wordsOf(text)
+  return parseQuestionDetailed(text, today)?.question ?? null
+}
+
+function detect(words: readonly string[], today: LocalDate): Question | null {
   if (words.length === 0) return null
   const month = monthFrom(words, today)
   if (month === null) return null
+  const text = ` ${words.join(' ')} `
+
+  // "Quanto ainda posso gastar (com mercado)?"
+  if (/ (posso|pode|consigo|da pra|da para) gastar | ainda posso /.test(text)) {
+    const at = words.indexOf('gastar')
+    return {
+      intent: 'safe_to_spend',
+      month,
+      categoryHint: at === -1 ? null : categoryFrom(words, at + 1),
+    }
+  }
+
+  if (
+    FORECAST_WORDS.some((w) => words.includes(w)) ||
+    / (fim|final) do mes | vai sobrar | vou fechar | vai fechar /.test(text)
+  ) {
+    return { intent: 'forecast', month, categoryHint: null }
+  }
+
+  // "Qual meu maior gasto?", "compra mais cara". "Maiores gastos" (plural) é por categoria.
+  if (
+    / maior (gasto|compra|despesa) | maiores compras /.test(text) ||
+    EXPENSIVE_WORDS.some((w) => words.includes(w)) ||
+    / (gasto|compra|despesa) mais alt[oa] /.test(text)
+  ) {
+    return { intent: 'biggest_expenses', month, categoryHint: categoryFrom(words, 0) }
+  }
+
+  // "O que gastei com a Bia?", "lançamentos de delivery", "extrato do inter".
+  if (
+    LIST_WORDS.some((w) => words.includes(w)) ||
+    / o que (eu )?(gastei|comprei|paguei) /.test(text) ||
+    / quais (foram )?(os |as |meus |minhas )?(gastos|compras|despesas) /.test(text)
+  ) {
+    return { intent: 'list_transactions', month, categoryHint: categoryFrom(words, 0) }
+  }
 
   if (words.includes('saldo')) return { intent: 'balance', month, categoryHint: null }
 
@@ -244,6 +451,9 @@ const CATEGORY_INTENTS = new Set<QuestionIntent>([
   'spent_total',
   'budget_status',
   'compare_last_month',
+  'list_transactions',
+  'biggest_expenses',
+  'safe_to_spend',
 ])
 
 /**
@@ -291,5 +501,33 @@ export function parseFollowUp(text: string, previous: Question, today: LocalDate
     }
   }
   if (!changed) return null
-  return { intent, month: month ?? previous.month, categoryHint }
+  const next: Question = { intent, month: month ?? previous.month, categoryHint }
+  // Mesmo assunto da anterior: o que já foi resolvido (um botão escolhido) vale de novo.
+  return previous.subject !== undefined && categoryHint === previous.categoryHint
+    ? { ...next, subject: previous.subject }
+    : next
+}
+
+/** Resposta a uma pergunta de volta tem poucas palavras ("a minha namorada"). */
+const CLARIFY_REPLY_MAX_WORDS = 6
+
+/**
+ * Resposta curta à pergunta de volta do Financin (ADR 0023): "Não achei
+ * 'ana paula'. É algum deles?" → "a minha namorada". Devolve a pergunta
+ * pendente com o assunto novo, para o core procurar de novo. null = não
+ * parece resposta (tem valor, é pergunta nova ou é longa): segue o caminho
+ * normal.
+ */
+export function replyToClarify(text: string, pending: Question, today: LocalDate): Question | null {
+  const trimmed = text.trim()
+  const words = wordsOf(trimmed)
+  if (words.length === 0 || words.length > CLARIFY_REPLY_MAX_WORDS) return null
+  if (/\d/.test(trimmed) || trimmed.endsWith('?')) return null
+  if (parseQuestion(trimmed, today) !== null) return null
+  // Sem o `subject` da pendente: o assunto novo é procurado de novo.
+  return {
+    intent: pending.intent,
+    month: pending.month,
+    categoryHint: trimmed.slice(0, HINT_MAX_LENGTH),
+  }
 }

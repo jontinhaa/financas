@@ -656,6 +656,7 @@ Deno.test(
   'frase que o parser não entende ganha um exemplo; comando desconhecido, a ajuda',
   async () => {
     const { handler, calls } = setup()
+    // Sem valor e sem cara de pergunta: segue como gasto sem valor (ADR 0023).
     await handler(hook(textUpdate(ANA_CHAT, 'oi tudo bem')))
     await handler(hook(textUpdate(ANA_CHAT, '/xyz')))
     await handler(hook(textUpdate(ANA_CHAT, 'tv 3000 10x inter')))
@@ -772,6 +773,15 @@ Deno.test('pergunta comum é respondida pelo core, sem IA', async () => {
   )
   assertEquals(ai.bodies.length, 0)
   assertEquals(store.aiAsks, 0)
+})
+
+Deno.test('previsão no bot manda para o app, sem IA (ADR 0023)', async () => {
+  const ai = fakeLlm(AI_ENTRY)
+  const { handler, store, calls } = setup({ llm: ai.llm })
+  store.aiGate.set(ANA, 'ok')
+  await handler(hook(textUpdate(ANA_CHAT, 'qual a previsão do mês?')))
+  assertEquals(textOf(sent(calls).at(-1)), 'Essa eu mostro no app, no painel do mês.')
+  assertEquals(ai.bodies.length, 0)
 })
 
 Deno.test('frase que o parser não entende vai para a IA, que só recebe a frase', async () => {

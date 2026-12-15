@@ -30,7 +30,10 @@ import {
 } from '../../../packages/core/src/assistant/aiTasks.ts'
 import { answerQuestion, questionRange } from '../../../packages/core/src/assistant/answer.ts'
 import { renderAnswer } from '../../../packages/core/src/assistant/answerTexts.ts'
-import { classifyText } from '../../../packages/core/src/assistant/classifyText.ts'
+import {
+  classifyText,
+  looksLikeQuestion,
+} from '../../../packages/core/src/assistant/classifyText.ts'
 import {
   parseQuestion,
   questionFromAi,
@@ -430,7 +433,13 @@ async function onMessage(deps: TelegramDeps, updateId: number, message: Telegram
     const command = commandOf(text)
     switch (command) {
       case null:
-        if (classifyText(text) === 'question') await onQuestion(s, text)
+        // Sem valor e sem cara de pergunta ("almoço inter"): só é pergunta se o
+        // parser entender; senão é gasto sem valor, com a dica de lançamento (ADR 0023).
+        if (
+          classifyText(text) === 'question' &&
+          (looksLikeQuestion(text) || parseQuestion(text, s.today) !== null)
+        )
+          await onQuestion(s, text)
         else await onPhrase(s, text)
         return
       case 'start':

@@ -25,11 +25,16 @@ import { FinancinAvatar } from './FinancinAvatar.tsx'
  * tela; no PC é um painel no canto, como nos apps de banco.
  */
 export function FinancinChat() {
-  const { messages, busy, send } = useFinancin()
+  const { messages, busy, send, greet } = useFinancin()
   const [text, setText] = useState('')
   const inputId = useId()
   const endRef = useRef<HTMLDivElement>(null)
-  const onlyIntro = messages.length === 1
+  // As sugestões ficam até a pessoa mandar a primeira mensagem.
+  const onlyIntro = !messages.some((m) => m.from === 'user')
+
+  useEffect(() => {
+    greet()
+  }, [greet])
 
   // Mensagem nova: rola até ela.
   useEffect(() => {
@@ -160,12 +165,37 @@ function Bubble({ message }: { message: ChatMessage }) {
             {message.note !== null && (
               <p className="text-xs text-muted-foreground">{message.note}</p>
             )}
+            {message.actions.length > 0 && <Actions message={message} />}
           </>
         ) : (
           <EntryBubble message={message} />
         )}
       </div>
     </div>
+  )
+}
+
+/** Os botões debaixo da resposta: a escolha da pergunta de volta ou a próxima pergunta. */
+function Actions({ message }: { message: Extract<ChatMessage, { kind: 'text' }> }) {
+  const { busy, pick } = useFinancin()
+  return (
+    <ul aria-label="Opções" className="flex flex-wrap gap-2 pt-1">
+      {message.actions.map((action, index) => (
+        <li key={`${String(index)}-${action.label}`}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-auto min-h-9 rounded-full bg-background whitespace-normal"
+            disabled={busy}
+            onClick={() => {
+              pick(message.id, index)
+            }}
+          >
+            {action.label}
+          </Button>
+        </li>
+      ))}
+    </ul>
   )
 }
 
