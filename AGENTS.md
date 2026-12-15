@@ -39,6 +39,8 @@ pnpm supabase stop
 pnpm test:db           # pgTAP: RLS, grants e hook de cadastro (Supabase ligado)
 pnpm test:integration  # fluxo real contra o Supabase local (Auth, Edge Functions, Mailpit)
 pnpm db:types          # regenera apps/web/src/lib/database.types.ts depois de mudar migration
+pnpm mcp:entrar        # conecta o MCP local à conta (senha + 2FA; guia em docs/mcp-local.md)
+pnpm mcp:sair          # desconecta e apaga a sessão do MCP deste PC
 ```
 
 Segredos (mesmo comando do CI, precisa do Docker):
@@ -63,6 +65,7 @@ O pente-fino roda estes comandos, nesta ordem, antes de entregar. Todos precisam
 
 ```
 apps/web/              PWA
+apps/mcp/              servidor MCP local (stdio) para o Claude Code do PC (ADR 0029)
 packages/core/         regras de negócio puras (sem banco, sem UI): parsers OFX/CSV,
                        parser de frase, fatura e parcelas, orçamento, previsão
 supabase/migrations/   schema + RLS versionados
@@ -148,6 +151,7 @@ Próximas (detalhes, ordem e porta de decisão em `docs/roadmap.md`):
 - [x] 15. Detectores: contas que voltam e raio-X do dinheiro perdido (ADR 0027)
 - [x] 16. Ritual e cobrança: fechamento do mês em 5 minutos e cobrar com Pix (ADR 0028)
 - [ ] 17. Nota fiscal item por item (NFC-e), começando por prova de conceito
+- [x] 18. MCP local: o Claude Code do PC lê e lança no app como a própria pessoa (senha + 2FA uma vez, sessão fora do repo), 7 ferramentas pelo core, exclusão com confirmação (ADR 0029)
 
 ## Design system
 

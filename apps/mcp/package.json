@@ -1,0 +1,19 @@
+{
+  "name": "@financas/mcp",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Servidor MCP local: o Claude Code do PC lê e lança no app pelas regras do core, como a própria pessoa (RLS + 2FA).",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@financas/core": "workspace:*",
+    "@supabase/supabase-js": "2.120.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}
