@@ -3,11 +3,14 @@
  * avisos com a chave de cada um. Quem grava ignora a chave repetida, então
  * rodar de novo não repete aviso (ADR 0017).
  */
+import { annualBills } from './annualBill.ts'
 import { budgetThresholds } from './budgetThreshold.ts'
 import { monitorContext, type MonitorContext } from './context.ts'
 import { duplicateCharges } from './duplicateCharge.ts'
+import { feesSpotted } from './feeSpotted.ts'
 import { monthlyClose } from './monthlyClose.ts'
 import { alertPayloadSchema, type AlertPayload } from './payload.ts'
+import { recurringChanges } from './recurringChange.ts'
 import { trends } from './trends.ts'
 import type { AlertDraft, MonitorInput, MonitorRule } from './types.ts'
 import { unusualSpends } from './unusualSpend.ts'
@@ -32,6 +35,12 @@ function findingsOf(input: MonitorInput, context: MonitorContext, rule: MonitorR
       return monthlyClose(input, context, rule)
     case 'wish_check':
       return wishChecks(input, rule)
+    case 'recurring_change':
+      return recurringChanges(input)
+    case 'annual_bill':
+      return annualBills(input, rule)
+    case 'fee_spotted':
+      return feesSpotted(input)
   }
 }
 

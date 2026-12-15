@@ -4,10 +4,12 @@
  */
 import type {
   ACCOUNT_KINDS,
+  Cadence,
   Cents,
   ImportFormat,
   LocalDate,
   MonitorKey,
+  SeriesStatus,
   TransactionInput,
   TransactionKind,
   WishStatus,
@@ -209,6 +211,19 @@ export interface WishInput {
   amountCents: Cents
   installmentCount: number | null
   accountId: string | null
+}
+
+/**
+ * Decisão sobre uma série (ADR 0027), com a chave em texto: o gateway troca
+ * pelo hash antes de gravar. Âncora só na conta do ano confirmada.
+ */
+export interface SeriesDecisionInput {
+  seriesKey: string
+  cadence: Cadence
+  status: SeriesStatus
+  anchorOn: LocalDate | null
+  amountCents: Cents | null
+  transactionId: string | null
 }
 
 /** Recebido por um lançamento de entrada, ou fora do app (dinheiro na mão) numa data. */

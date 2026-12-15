@@ -175,6 +175,26 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"recurring_series": {
+                  Row: {
+                    "amount_cents": number | null,"anchor_on": string | null,"cadence": string,"created_at": string,"id": string,"series_key": string,"status": string,"transaction_id": string | null,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_cents"?: number | null,"anchor_on"?: string | null,"cadence": string,"created_at"?: string,"id"?: string,"series_key": string,"status": string,"transaction_id"?: string | null,"updated_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "amount_cents"?: number | null,"anchor_on"?: string | null,"cadence"?: string,"created_at"?: string,"id"?: string,"series_key"?: string,"status"?: string,"transaction_id"?: string | null,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "recurring_series_transaction_id_user_id_fkey"
+      columns: ["transaction_id","user_id"]
+isOneToOne: false
+      referencedRelation: "transactions"
+      referencedColumns: ["id","user_id"]
+    }
+                  ]
                 },"reimbursements": {
                   Row: {
                     "amount_cents": number,"created_at": string,"debtor_name": string,"expense_transaction_id": string,"id": string,"settled_on": string | null,"settled_transaction_id": string | null,"updated_at": string,"user_id": string

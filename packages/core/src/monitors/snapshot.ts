@@ -9,6 +9,8 @@ import { z } from 'zod'
 import { TRANSACTION_KINDS } from '../ledger/kinds.ts'
 import { isYearMonth } from '../ledger/month.ts'
 import { isCents } from '../money.ts'
+import { CADENCES } from '../recurring/series.ts'
+import { SERIES_STATUSES } from '../recurring/status.ts'
 import { isLocalDate } from '../time.ts'
 import { MONITOR_KEYS, type LocalClock, type MonitorInput } from './types.ts'
 
@@ -63,6 +65,21 @@ export const monitorSnapshotSchema = z.strictObject({
   // então ela pode subir antes da migration (ADR 0026).
   wishes: z
     .array(z.strictObject({ id: z.uuid(), amountCents: cents, remindOn: localDate }))
+    .default([]),
+  // Contas que voltam (ADR 0027), também com default pela mesma razão.
+  cardAccountIds: z.array(z.uuid()).default([]),
+  recurringSeries: z
+    .array(
+      z.strictObject({
+        id: z.uuid(),
+        seriesKey: z.string().regex(/^[0-9a-f]{64}$/),
+        cadence: z.enum(CADENCES),
+        status: z.enum(SERIES_STATUSES),
+        anchorOn: localDate.nullable(),
+        amountCents: cents.nullable(),
+        transactionId: z.uuid().nullable(),
+      }),
+    )
     .default([]),
 })
 

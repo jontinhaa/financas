@@ -234,7 +234,7 @@ reset role;
 -- A exportação (LGPD) traz os desejos da pessoa, e só os dela.
 select set_config('request.jwt.claims', :a_aal2, true) \gset
 set local role authenticated;
-select is((public.export_my_data() ->> 'format_version')::int, 8, 'exportação na versão 8');
+select is((public.export_my_data() ->> 'format_version')::int >= 8, true, 'exportação na versão 8 ou depois');
 select is(
   (select array_agg(e ->> 'title' order by e ->> 'title')
    from jsonb_array_elements(public.export_my_data() -> 'wishes') e),

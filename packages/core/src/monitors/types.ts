@@ -8,6 +8,7 @@
 import type { BudgetRow } from '../dashboard/budget.ts'
 import type { DashboardRow, ReimbursementLink } from '../dashboard/flows.ts'
 import type { TransactionKind } from '../ledger/kinds.ts'
+import type { SeriesStatusMap, StoredSeries } from '../recurring/status.ts'
 import type { LocalDate } from '../time.ts'
 import type { AlertPayload } from './payload.ts'
 
@@ -18,6 +19,9 @@ export const MONITOR_KEYS = [
   'trends',
   'monthly_close',
   'wish_check',
+  'recurring_change',
+  'annual_bill',
+  'fee_spotted',
 ] as const
 export type MonitorKey = (typeof MONITOR_KEYS)[number]
 
@@ -71,6 +75,15 @@ export interface MonitorInput {
   rules: readonly MonitorRule[]
   /** Desejos esperando com remind_on até hoje (geladeira, ADR 0026). */
   wishes?: readonly MonitorWish[]
+  /** Contas de cartão: "LOJA 02/10" nelas é parcela, não assinatura (ADR 0027). */
+  cardAccountIds?: readonly string[]
+  /** Decisões sobre as séries (é conta fixa, ignorar), com a chave em hash. */
+  recurringSeries?: readonly StoredSeries[]
+  /**
+   * As decisões que casam com as séries achadas agora, pela chave em texto.
+   * Quem roda preenche com withSeriesStatus (o hash é assíncrono).
+   */
+  seriesStatus?: SeriesStatusMap
 }
 
 /** Um aviso pronto para gravar. O texto sai do catálogo na hora de mostrar. */
