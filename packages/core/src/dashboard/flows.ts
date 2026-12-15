@@ -22,6 +22,11 @@ export interface DashboardRow {
   amountCents: Cents
   occurredOn: LocalDate
   transferId: string | null
+  /** Só o Financin usa (busca por texto, ADR 0023); o painel ignora. */
+  description?: string
+  /** Descrição como veio no extrato; null = não importado. */
+  bankDescription?: string | null
+  tagIds?: readonly string[]
 }
 
 /** O mínimo de um reembolso para o painel. */

@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { DashboardRow } from '../dashboard/flows.ts'
-import {
-  answerQuestion,
-  findCategory,
-  questionRange,
-  type Answer,
-  type AnswerData,
-} from './answer.ts'
+import { answerQuestion, questionRange, type Answer, type AnswerData } from './answer.ts'
 import { renderAnswer } from './answerTexts.ts'
 import type { Question } from './question.ts'
 
@@ -88,6 +82,8 @@ describe('answerQuestion', () => {
       month: '2026-12',
       categoryId: 'mercado',
       spentCents: 18500,
+      // Novembro até o dia 10: nada ainda (o mercado de novembro foi no dia 20).
+      previousToDateCents: 0,
     })
     expect(ask({ intent: 'spent_category', month: '2026-12', categoryHint: 'casa' })).toMatchObject(
       {
@@ -129,16 +125,24 @@ describe('answerQuestion', () => {
       kind: 'compare_last_month',
       month: '2026-12',
       categoryId: 'mercado',
+      label: null,
       currentCents: 18500,
       previousCents: 15000,
     })
   })
 
   it('categoria que não existe, ambígua e mês futuro', () => {
-    expect(ask({ intent: 'spent_category', month: '2026-12', categoryHint: 'pet' })).toEqual({
-      kind: 'category_not_found',
-      hint: 'pet',
-    })
+    const missing = ask({ intent: 'spent_category', month: '2026-12', categoryHint: 'pet' })
+    expect(missing).toMatchObject({ kind: 'category_not_found', hint: 'pet' })
+    // Sugere as categorias com mais gasto no mês, já como pergunta pronta.
+    expect(
+      missing.kind === 'category_not_found' &&
+        missing.suggestions.map((o) => [o.label, o.question.subject]),
+    ).toEqual([
+      ['Mercado', { kind: 'category', id: 'mercado' }],
+      ['Casa', { kind: 'category', id: 'casa' }],
+      ['Delivery', { kind: 'category', id: 'delivery' }],
+    ])
     expect(
       ask({ intent: 'spent_category', month: '2026-12', categoryHint: 'conta' }),
     ).toMatchObject({
@@ -158,14 +162,8 @@ describe('answerQuestion', () => {
   })
 })
 
-describe('findCategory', () => {
-  it('nome igual, plural, sem acento; arquivada e de receita ficam de fora', () => {
-    expect(findCategory('MERCADOS', categories)).toEqual({ ok: true, id: 'mercado' })
-    expect(findCategory('lazer', categories)).toEqual({ ok: true, id: 'lazer' })
-    expect(findCategory('salario', categories).ok).toBe(false)
-  })
-
-  it('mais de uma parecida pede para escolher', () => {
+describe('pergunta de volta (ADR 0023)', () => {
+  it('mais de uma parecida pede para escolher, com a pergunta pronta em cada opção', () => {
     const two = [
       ...categories,
       {
@@ -176,17 +174,33 @@ describe('findCategory', () => {
         archivedAt: null,
       },
     ]
-    expect(findCategory('merc', two)).toMatchObject({
-      ok: false,
-      answer: { kind: 'category_ambiguous', categoryIds: ['mercado', 'mercado-pet'] },
+    const answer = answerQuestion(
+      { intent: 'spent_category', month: '2026-12', categoryHint: 'merc' },
+      { ...data, categories: two },
+    )
+    expect(answer.kind === 'clarify' && answer.options.map((o) => o.label)).toEqual([
+      'Mercado',
+      'Mercado pet',
+    ])
+    const picked = answer.kind === 'clarify' ? answer.options[0]?.question : undefined
+    expect(picked && answerQuestion(picked, { ...data, categories: two })).toMatchObject({
+      kind: 'spent_category',
+      categoryId: 'mercado',
+      spentCents: 18500,
     })
   })
 })
 
 describe('questionRange', () => {
-  it('o mês, e o anterior quando compara', () => {
+  it('o mês, e o anterior quando compara ou mede o gasto', () => {
+    expect(questionRange({ intent: 'income_total', month: '2026-12', categoryHint: null })).toEqual(
+      {
+        first: '2026-12-01',
+        nextFirst: '2027-01-01',
+      },
+    )
     expect(questionRange({ intent: 'spent_total', month: '2026-12', categoryHint: null })).toEqual({
-      first: '2026-12-01',
+      first: '2026-11-01',
       nextFirst: '2027-01-01',
     })
     expect(
@@ -222,6 +236,7 @@ describe('renderAnswer', () => {
       kind: 'compare_last_month',
       month: '2026-12',
       categoryId: null,
+      label: null,
       currentCents: 100,
       previousCents: 300,
     },
@@ -229,6 +244,7 @@ describe('renderAnswer', () => {
       kind: 'compare_last_month',
       month: '2026-12',
       categoryId: 'mercado',
+      label: null,
       currentCents: 300,
       previousCents: 100,
     },
@@ -252,13 +268,17 @@ describe('renderAnswer', () => {
     expect(render(at(7))).toBe(
       'Em dezembro, R$ 1,00; em novembro, R$ 3,00. São R$ 2,00 a menos, mandou bem.',
     )
+    const option = (label: string) => ({
+      label,
+      question: { intent: 'spent_category' as const, month: '2026-12', categoryHint: label },
+    })
     expect(
       render({
-        kind: 'category_ambiguous',
+        kind: 'clarify',
         hint: 'merc',
-        categoryIds: ['mercado', 'lazer', 'casa'],
+        options: [option('Mercado'), option('Lazer'), option('Casa')],
       }),
-    ).toBe('"merc" pode ser Mercado, Lazer ou Casa. Com o nome inteiro da categoria, eu respondo.')
+    ).toBe('"merc" pode ser Mercado, Lazer ou Casa. Qual delas?')
   })
 
   it('segue as regras de voz: um emoji no máximo, sempre um número, nunca bronca', () => {
@@ -298,5 +318,209 @@ describe('onde mais gastei (ADR 0021)', () => {
     expect(text).toBe(
       'Em outubro, nenhum gasto com categoria ainda: R$ 0,00. Quando lançar, eu conto onde foi.',
     )
+  })
+})
+
+describe('assunto além da categoria e perguntas novas (ADR 0023)', () => {
+  const namorada = {
+    id: 'namorada',
+    name: 'Namorada',
+    kind: 'expense' as const,
+    parentId: 'lazer',
+    archivedAt: null,
+  }
+  const pix = (cents: number, occurredOn: string, description: string): DashboardRow => ({
+    ...row(-cents, 'namorada', occurredOn),
+    description,
+    bankDescription: null,
+  })
+  const rich: AnswerData = {
+    ...data,
+    categories: [...categories, namorada],
+    transactions: [
+      ...data.transactions,
+      pix(800, '2026-12-09', 'Pix enviado Bia Souza Lima'),
+      pix(2500, '2026-12-03', 'Pix enviado Bia Souza Lima'),
+      { ...row(-6000, 'delivery', '2026-12-07'), description: 'iFood', tagIds: ['viagem'] },
+      { ...row(-2000, 'mercado', '2026-12-06'), accountId: 'nubank', description: 'Feira' },
+    ],
+    tags: [{ id: 'viagem', name: 'Viagem' }],
+    accounts: [
+      { id: 'inter', name: 'Inter' },
+      { id: 'nubank', name: 'Nubank' },
+    ],
+  }
+  const askRich = (q: Question) => answerQuestion(q, rich)
+  const nameOf = (id: string) => (id === 'namorada' ? 'Lazer › Namorada' : (names.get(id) ?? '?'))
+  const say = (a: Answer) => renderAnswer(a, { today: rich.today, money, categoryName: nameOf })
+
+  it('acha pela descrição: total, quantos e onde caiu a maior parte', () => {
+    const answer = askRich({
+      intent: 'spent_category',
+      month: '2026-12',
+      categoryHint: 'bia souza',
+    })
+    expect(answer).toEqual({
+      kind: 'spent_subject',
+      month: '2026-12',
+      label: 'bia souza',
+      spentCents: 3300,
+      count: 2,
+      topCategoryId: 'namorada',
+    })
+    expect(say(answer)).toBe(
+      'Em dezembro, foram R$ 33,00 com bia souza (2 lançamentos). A maior parte em Lazer › Namorada.',
+    )
+  })
+
+  it('acha subcategoria pelo jeito de falar ("a minha namorada")', () => {
+    expect(
+      askRich({ intent: 'spent_category', month: '2026-12', categoryHint: 'a minha namorada' }),
+    ).toMatchObject({ kind: 'spent_category', categoryId: 'namorada', spentCents: 3300 })
+  })
+
+  it('acha tag e conta pelo nome', () => {
+    expect(
+      askRich({ intent: 'spent_category', month: '2026-12', categoryHint: 'viagem' }),
+    ).toMatchObject({ kind: 'spent_subject', label: 'Viagem', spentCents: 6000, count: 1 })
+    expect(
+      askRich({ intent: 'spent_category', month: '2026-12', categoryHint: 'nubank' }),
+    ).toMatchObject({ kind: 'spent_subject', label: 'Nubank', spentCents: 2000 })
+  })
+
+  it('lista os gastos do assunto, do mais recente', () => {
+    const answer = askRich({
+      intent: 'list_transactions',
+      month: '2026-12',
+      categoryHint: 'bia souza',
+    })
+    expect(say(answer)).toBe(
+      'Gastos com bia souza em dezembro, do mais recente:\n09/12 · Pix enviado Bia Souza Lima · R$ 8,00\n03/12 · Pix enviado Bia Souza Lima · R$ 25,00\nTotal: R$ 33,00.',
+    )
+  })
+
+  it('os maiores gastos do mês', () => {
+    const answer = askRich({ intent: 'biggest_expenses', month: '2026-12', categoryHint: null })
+    expect(answer.kind === 'transactions' && answer.items.map((i) => i.spentCents)).toEqual([
+      12000, 9000, 8000,
+    ])
+    expect(answer).toMatchObject({ mode: 'biggest', count: 8 })
+  })
+
+  it('previsão: só com o painel calculado e no mês atual', () => {
+    const forecast = {
+      forecastCents: 150000,
+      cashBalanceCents: 200000,
+      cardDueCents: 30000,
+      expectedSpendingCents: 40000,
+      expectedIncomeCents: 20000,
+      historyMonths: 3,
+    }
+    const q: Question = { intent: 'forecast', month: '2026-12', categoryHint: null }
+    expect(askRich(q)).toEqual({ kind: 'needs_app' })
+    expect(say(answerQuestion(q, { ...rich, forecast }))).toBe(
+      'Pela previsão, você fecha dezembro com R$ 1500,00 nas contas (fora o cartão). Pela média, ainda devem sair uns R$ 400,00 de gastos e R$ 300,00 de fatura, e entrar R$ 200,00.',
+    )
+    expect(answerQuestion({ ...q, month: '2026-11' }, { ...rich, forecast })).toEqual({
+      kind: 'forecast_not_current',
+      month: '2026-11',
+    })
+  })
+
+  it('quanto ainda posso gastar: pelos tetos, por dia até o fim do mês', () => {
+    const all = askRich({ intent: 'safe_to_spend', month: '2026-12', categoryHint: null })
+    // Mercado: 200 - 205 = passou (conta 0); Delivery: 100 - 100 = 0.
+    expect(all).toMatchObject({ basis: 'budget', leftCents: 0, daysLeft: 22 })
+    const delivery = answerQuestion(
+      { intent: 'safe_to_spend', month: '2026-12', categoryHint: 'delivery' },
+      data,
+    )
+    expect(delivery).toMatchObject({ basis: 'budget', leftCents: 6000, categoryId: 'delivery' })
+    expect(say(delivery)).toBe(
+      'Em Delivery, ainda cabem R$ 60,00 no teto: uns R$ 2,72 por dia nos próximos 22 dias.',
+    )
+  })
+
+  it('sem tetos, vai pela previsão; sem previsão, manda para o app', () => {
+    const q: Question = { intent: 'safe_to_spend', month: '2026-12', categoryHint: null }
+    expect(answerQuestion(q, { ...rich, budgets: [] })).toEqual({ kind: 'needs_app' })
+    expect(
+      answerQuestion(q, {
+        ...rich,
+        budgets: [],
+        forecast: {
+          forecastCents: 44000,
+          cashBalanceCents: 0,
+          cardDueCents: 0,
+          expectedSpendingCents: 0,
+          expectedIncomeCents: 0,
+          historyMonths: 1,
+        },
+      }),
+    ).toMatchObject({ basis: 'forecast', leftCents: 44000 })
+  })
+
+  it('compara assunto de texto com o mês anterior', () => {
+    expect(
+      askRich({ intent: 'compare_last_month', month: '2026-12', categoryHint: 'bia souza' }),
+    ).toMatchObject({ label: 'bia souza', currentCents: 3300, previousCents: 0 })
+  })
+
+  it('não achou nada: diz o que procurou e sugere onde mais foi dinheiro', () => {
+    const answer = askRich({
+      intent: 'spent_category',
+      month: '2026-12',
+      categoryHint: 'academia',
+    })
+    expect(say(answer)).toBe(
+      'Não achei "academia" nos lançamentos do mês. Onde mais foi dinheiro: Mercado, Delivery ou Casa. É algum deles?',
+    )
+  })
+
+  it('categoria e tag com o mesmo nome: o botão diz qual é qual', () => {
+    const answer = answerQuestion(
+      { intent: 'spent_category', month: '2026-12', categoryHint: 'viagem' },
+      {
+        ...rich,
+        categories: [...rich.categories, { ...namorada, id: 'v', name: 'Viagem', parentId: null }],
+      },
+    )
+    expect(answer.kind === 'clarify' && answer.options.map((o) => o.label)).toEqual([
+      'Viagem',
+      'Viagem (tag)',
+    ])
+  })
+
+  it('quanto posso gastar com uma tag: teto só existe por categoria', () => {
+    const answer = askRich({ intent: 'safe_to_spend', month: '2026-12', categoryHint: 'viagem' })
+    expect(answer).toEqual({ kind: 'no_budget_for_subject', label: 'Viagem' })
+    expect(say(answer)).toBe(
+      'Teto só existe por categoria, e Viagem não é uma. Pergunte quanto gastou com Viagem que eu respondo.',
+    )
+  })
+})
+
+describe('mesmo ponto do mês anterior (ADR 0023)', () => {
+  it('compara até o mesmo dia e diz acima ou abaixo', () => {
+    const withNovember: AnswerData = {
+      ...data,
+      transactions: [...data.transactions, row(-20000, 'mercado', '2026-11-04')],
+    }
+    const total = answerQuestion(
+      { intent: 'spent_total', month: '2026-12', categoryHint: null },
+      withNovember,
+    )
+    expect(total).toMatchObject({ spentCents: 31500, previousToDateCents: 20000 })
+    expect(render(total)).toBe(
+      'Em dezembro, você gastou R$ 315,00 até agora, 58% acima de novembro no mesmo ponto. O painel do mês mostra por categoria.',
+    )
+  })
+
+  it('mês que já passou não compara', () => {
+    expect(ask({ intent: 'spent_total', month: '2026-11', categoryHint: null })).toEqual({
+      kind: 'spent_total',
+      month: '2026-11',
+      spentCents: 18000,
+    })
   })
 })

@@ -27,10 +27,41 @@ const TOP_LINES = 3
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
+/** Teto da descrição numa linha de lançamento. */
+const DESCRIPTION_LINE_MAX = 40
+
+/** "05/12" a partir de "2026-12-05". */
+const dayMonth = (date: LocalDate) => `${date.slice(8, 10)}/${date.slice(5, 7)}`
+
+const clip = (text: string) =>
+  text.length <= DESCRIPTION_LINE_MAX ? text : `${text.slice(0, DESCRIPTION_LINE_MAX - 1).trim()}…`
+
+/** "A, B ou C". */
+function orList(names: readonly string[]): string {
+  if (names.length <= 1) return names.join('')
+  return `${names.slice(0, -1).join(', ')} ou ${names.at(-1) ?? ''}`
+}
+
+const plural = (count: number, one: string, many: string) =>
+  `${String(count)} ${count === 1 ? one : many}`
+
 /** "dezembro" ou "dezembro de 2025" (fora do ano atual). */
 function monthLabel(month: YearMonth, today: LocalDate): string {
   const name = monthName(month)
   return month.slice(0, 4) === today.slice(0, 4) ? name : `${name} de ${month.slice(0, 4)}`
+}
+
+/** ", 8% abaixo de novembro no mesmo ponto"; vazio sem base para comparar. */
+function samePoint(
+  answer: { month: YearMonth; spentCents: Cents; previousToDateCents?: Cents },
+  today: LocalDate,
+): string {
+  const previous = answer.previousToDateCents
+  if (previous === undefined || previous <= 0) return ''
+  const name = monthLabel(shiftMonth(answer.month, -1), today)
+  const percent = Math.round(((answer.spentCents - previous) * 100) / previous)
+  if (percent === 0) return `, igual a ${name} no mesmo ponto`
+  return `, ${String(Math.abs(percent))}% ${percent > 0 ? 'acima' : 'abaixo'} de ${name} no mesmo ponto`
 }
 
 export function renderAnswer(answer: Answer, ctx: AnswerTextContext): string {
@@ -41,11 +72,22 @@ export function renderAnswer(answer: Answer, ctx: AnswerTextContext): string {
       const name = ctx.categoryName(answer.categoryId)
       if (answer.spentCents === 0) return `${where}, nada gasto com ${name} ainda: ${money(0)}.`
       const sofar = answer.month === monthOf(ctx.today) ? ' até agora' : ''
-      return `${where}, foram ${money(answer.spentCents)} com ${name}${sofar}. O detalhe está no painel do mês.`
+      const pace = samePoint(answer, ctx.today)
+      return `${where}, foram ${money(answer.spentCents)} com ${name}${sofar}${pace}. O detalhe está no painel do mês.`
     }
     case 'spent_total': {
       const sofar = answer.month === monthOf(ctx.today) ? ' até agora' : ' no total'
-      return `Em ${monthLabel(answer.month, ctx.today)}, você gastou ${money(answer.spentCents)}${sofar}. O painel do mês mostra por categoria.`
+      const pace = samePoint(answer, ctx.today)
+      return `Em ${monthLabel(answer.month, ctx.today)}, você gastou ${money(answer.spentCents)}${sofar}${pace}. O painel do mês mostra por categoria.`
+    }
+    case 'spent_subject': {
+      const where = `Em ${monthLabel(answer.month, ctx.today)}`
+      if (answer.count === 0) return `${where}, nada gasto com ${answer.label} ainda: ${money(0)}.`
+      const main =
+        answer.topCategoryId === null
+          ? ''
+          : ` A maior parte em ${ctx.categoryName(answer.topCategoryId)}.`
+      return `${where}, foram ${money(answer.spentCents)} com ${answer.label} (${plural(answer.count, 'lançamento', 'lançamentos')}).${main}`
     }
     case 'income_total':
       return `Em ${monthLabel(answer.month, ctx.today)}, entraram ${money(answer.incomeCents)} de receita. O painel do mês mostra por origem.`
@@ -70,7 +112,12 @@ export function renderAnswer(answer: Answer, ctx: AnswerTextContext): string {
     case 'compare_last_month': {
       const now = monthLabel(answer.month, ctx.today)
       const before = monthLabel(shiftMonth(answer.month, -1), ctx.today)
-      const what = answer.categoryId === null ? '' : ` com ${ctx.categoryName(answer.categoryId)}`
+      const what =
+        answer.categoryId !== null
+          ? ` com ${ctx.categoryName(answer.categoryId)}`
+          : answer.label !== null
+            ? ` com ${answer.label}`
+            : ''
       const diff = sumCents([answer.currentCents, -answer.previousCents])
       const verdict =
         diff > 0
@@ -91,16 +138,70 @@ export function renderAnswer(answer: Answer, ctx: AnswerTextContext): string {
       })
       return `${capitalize(label)}, onde mais foi dinheiro:\n${lines.join('\n')}\nO painel do mês mostra o resto.`
     }
-    case 'category_not_found':
-      return `Não achei a categoria "${answer.hint}". Com o nome igual ao de Categorias, eu acho.`
-    case 'category_ambiguous': {
-      const names = answer.categoryIds.map(ctx.categoryName)
-      const list =
-        names.length <= 1
-          ? names.join('')
-          : `${names.slice(0, -1).join(', ')} ou ${names.at(-1) ?? ''}`
-      return `"${answer.hint}" pode ser ${list}. Com o nome inteiro da categoria, eu respondo.`
+    case 'forecast': {
+      const f = answer.forecast
+      const label = monthLabel(answer.month, ctx.today)
+      const outs: string[] = []
+      if (f.expectedSpendingCents > 0) outs.push(`uns ${money(f.expectedSpendingCents)} de gastos`)
+      if (f.cardDueCents > 0) outs.push(`${money(f.cardDueCents)} de fatura`)
+      const parts: string[] = []
+      if (outs.length > 0) parts.push(`ainda devem sair ${outs.join(' e ')}`)
+      if (f.expectedIncomeCents > 0) parts.push(`entrar ${money(f.expectedIncomeCents)}`)
+      const detail = parts.length === 0 ? '' : ` Pela média, ${parts.join(', e ')}.`
+      const history =
+        f.historyMonths === 0 ? ' Sem meses anteriores ainda, contei só o saldo e as faturas.' : ''
+      return `Pela previsão, você fecha ${label} com ${money(f.forecastCents)} nas contas (fora o cartão).${detail}${history}`
     }
+    case 'safe_to_spend': {
+      const perDay = money(Math.floor(Math.max(answer.leftCents, 0) / answer.daysLeft))
+      const days = plural(answer.daysLeft, 'dia', 'dias')
+      if (answer.basis === 'forecast') {
+        return answer.leftCents > 0
+          ? `Sem tetos no mês, fui pela previsão: você fecha com ${money(answer.leftCents)} nas contas. Dá uns ${perDay} por dia nos próximos ${days}.`
+          : `Pela previsão, o mês fecha em ${money(answer.leftCents)} nas contas. Vale segurar um pouco até virar o mês.`
+      }
+      if (answer.categoryId !== null) {
+        const name = ctx.categoryName(answer.categoryId)
+        return answer.leftCents >= 0
+          ? `Em ${name}, ainda cabem ${money(answer.leftCents)} no teto: uns ${perDay} por dia nos próximos ${days}.`
+          : `${name} já passou ${money(-answer.leftCents)} do teto. Dá para segurar até virar o mês ou ajustar em Orçamento.`
+      }
+      return answer.leftCents > 0
+        ? `Somando os tetos, ainda cabem ${money(answer.leftCents)} em ${days}: uns ${perDay} por dia.`
+        : `Os tetos do mês já foram usados: ${money(0)} sobrando. Dá para rever em Orçamento.`
+    }
+    case 'transactions': {
+      const label = monthLabel(answer.month, ctx.today)
+      const about = answer.label === null ? '' : ` com ${answer.label}`
+      if (answer.count === 0) return `Em ${label}, nenhum gasto${about} ainda: ${money(0)}.`
+      const title =
+        answer.mode === 'biggest'
+          ? `Os maiores gastos${about} em ${label}:`
+          : `Gastos${about} em ${label}, do mais recente:`
+      const lines = answer.items.map(
+        (t) =>
+          `${dayMonth(t.occurredOn)} · ${clip(t.description === '' ? 'sem descrição' : t.description)} · ${money(t.spentCents)}`,
+      )
+      const tail =
+        answer.count > answer.items.length
+          ? `São ${plural(answer.count, 'gasto', 'gastos')}, somando ${money(answer.spentCents)}. O resto está em Lançamentos.`
+          : `Total: ${money(answer.spentCents)}.`
+      return `${title}\n${lines.join('\n')}\n${tail}`
+    }
+    case 'clarify':
+      return `"${answer.hint}" pode ser ${orList(answer.options.map((o) => o.label))}. Qual delas?`
+    case 'category_not_found': {
+      const base = `Não achei "${answer.hint}" nos lançamentos do mês.`
+      if (answer.suggestions.length === 0)
+        return `${base} Tente com o nome de uma categoria, do jeito que está em Categorias.`
+      return `${base} Onde mais foi dinheiro: ${orList(answer.suggestions.map((o) => o.label))}. É algum deles?`
+    }
+    case 'no_budget_for_subject':
+      return `Teto só existe por categoria, e ${answer.label} não é uma. Pergunte quanto gastou com ${answer.label} que eu respondo.`
+    case 'forecast_not_current':
+      return `A previsão é só do mês que está correndo. De ${monthLabel(answer.month, ctx.today)}, dá para perguntar quanto gastou.`
+    case 'needs_app':
+      return 'Essa eu mostro no app, no painel do mês.'
     case 'future_month':
       return `${capitalize(monthLabel(answer.month, ctx.today))} ainda não chegou. Dá para perguntar de um mês que já começou.`
   }
