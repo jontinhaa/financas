@@ -57,7 +57,16 @@ export interface ToolContext {
   /** A porta de dados com a sessão da pessoa; lança StoreError('signed_out') sem login. */
   getStore: () => Promise<FinancasStore>
   now: () => Date
+  /**
+   * Prévias de exclusão mostradas nesta conexão (id → quando, em ms). A
+   * exclusão só vale para um id que passou pela prévia há pouco: o servidor
+   * não apaga numa chamada só, mesmo que o modelo mande confirmar: true direto.
+   */
+  deletePreviews: Map<string, number>
 }
+
+/** Quanto tempo a prévia de uma exclusão vale para o confirmar. */
+export const DELETE_PREVIEW_MS = 5 * 60 * 1000
 
 /** Erro que o Claude deve ler e repassar (entrada errada, item que não existe). */
 export class ToolError extends Error {
@@ -225,6 +234,22 @@ function flagsOf(t: StoreTransaction): string {
   return flags.length === 0 ? '' : ` (${flags.join(', ')})`
 }
 
+/** Teto da descrição devolvida ao modelo (o banco guarda até 200). */
+const DESCRIPTION_SHOWN_MAX = 120
+
+/**
+ * A descrição pode vir de terceiros (extrato importado, mensagem de Pix):
+ * vai numa linha só, sem caractere de controle e com tamanho limitado, para
+ * não chegar ao modelo como um bloco de texto que pareça instrução.
+ */
+export function safeDescription(text: string): string {
+  const flat = text
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return flat.length > DESCRIPTION_SHOWN_MAX ? `${flat.slice(0, DESCRIPTION_SHOWN_MAX - 1)}…` : flat
+}
+
 function lineOf(
   t: StoreTransaction,
   accounts: readonly StoreAccount[],
@@ -233,7 +258,7 @@ function lineOf(
   const account = accounts.find((a) => a.id === t.accountId)?.name ?? 'conta removida'
   return [
     formatDate(t.occurredOn),
-    t.description,
+    safeDescription(t.description),
     formatBRL(t.amountCents),
     account,
     categoryLabel(categories, t.categoryId) + flagsOf(t),
@@ -753,6 +778,9 @@ const editEntry = defineTool({
       }
     }
 
+    const occurredOn = input.data === undefined ? current.occurredOn : isoDate(input.data, 'data')
+    if (occurredOn > toLocalDate(ctx.now())) throw new ToolError(PHRASE_MESSAGES.future_date)
+
     const parsed = transactionInputSchema.safeParse({
       accountId:
         input.conta === undefined
@@ -763,7 +791,7 @@ const editEntry = defineTool({
             ).id,
       categoryId,
       amountCents: kind === 'expense' ? -absolute : absolute,
-      occurredOn: input.data === undefined ? current.occurredOn : isoDate(input.data, 'data'),
+      occurredOn,
       description: input.descricao ?? current.description,
     })
     if (!parsed.success) throw new ToolError(describeIssues(parsed.error))
@@ -801,12 +829,23 @@ const deleteEntry = defineTool({
     ])
     assertSingleEntry(current, 'excluir')
     const line = lineOf(current, accounts, categories)
+    const now = ctx.now().getTime()
+    for (const [id, at] of ctx.deletePreviews) {
+      if (now - at > DELETE_PREVIEW_MS) ctx.deletePreviews.delete(id)
+    }
     if (!input.confirmar) {
+      ctx.deletePreviews.set(current.id, now)
       return [
         `Nada foi excluído ainda. Este é o lançamento: ${line}.`,
         'Mostre à pessoa. Se ela disser que pode excluir, chame de novo com confirmar: true. Não tem como desfazer.',
       ].join('\n')
     }
+    if (!ctx.deletePreviews.has(current.id)) {
+      throw new ToolError(
+        'Antes de excluir, chame sem confirmar para ver o lançamento e mostre à pessoa. Só depois do sim dela, chame de novo com confirmar: true.',
+      )
+    }
+    ctx.deletePreviews.delete(current.id)
     const deleted = await store.deleteTransaction(current.id)
     if (!deleted) throw new ToolError(`Não achei o lançamento ${current.id}.`)
     return `Excluído: ${line}.`

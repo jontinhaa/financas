@@ -4,7 +4,7 @@
  * secreta nem service role: quem decide o que a pessoa vê é a RLS, que exige
  * o segundo fator (aal2) em toda tabela.
  */
-import { createClient } from '@supabase/supabase-js'
+import { createClient, isAuthRetryableFetchError } from '@supabase/supabase-js'
 
 import { StoreError, type FinancasStore } from './store.ts'
 import { createSupabaseStore, type FinancasClient } from './supabaseStore.ts'
@@ -45,7 +45,10 @@ export function createFinancasClient(
 export async function openStore(client: FinancasClient): Promise<FinancasStore> {
   let level: string | null
   try {
+    // Com autoRefreshToken desligado, a renovação acontece aqui: sem internet,
+    // o erro é de rede, não de sessão vencida.
     const { data, error } = await client.auth.getSession()
+    if (error !== null && isAuthRetryableFetchError(error)) throw new StoreError('network')
     if (error !== null || data.session === null) throw new StoreError('signed_out')
     const aal = await client.auth.mfa.getAuthenticatorAssuranceLevel()
     level = aal.error === null ? aal.data.currentLevel : null

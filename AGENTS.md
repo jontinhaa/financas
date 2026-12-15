@@ -139,7 +139,6 @@ Atue como engenheiro de software sênior e engenheiro de dados sênior. Na prát
 - [x] 11. Financin que conversa: assunto achado no aparelho (categoria, tag, conta ou descrição), pergunta de volta com botões, parser que admite o que não entendeu, previsão, "quanto posso gastar", lista e maiores gastos, destaque do mês ao abrir e próximas perguntas (ADR 0023)
   - [x] 11a. Resolvedor de assunto, pergunta de volta, sobra do parser e quatro intenções novas
   - [x] 11b. Destaque ao abrir, próximas perguntas e comparação com o mesmo ponto do mês anterior
-- [ ] 18. MCP local: o Claude Code do PC lê e lança no app como a própria pessoa (senha + 2FA uma vez, sessão fora do repo), 7 ferramentas pelo core, exclusão com confirmação (ADR 0029). Em revisão no PR; as fatias 12 a 17 estão na branch `noite/fatias-14-a-16`
 
 Próximas (detalhes, ordem e porta de decisão em `docs/roadmap.md`):
 
@@ -152,6 +151,7 @@ Próximas (detalhes, ordem e porta de decisão em `docs/roadmap.md`):
 - [x] 15. Detectores: contas que voltam e raio-X do dinheiro perdido (ADR 0027)
 - [x] 16. Ritual e cobrança: fechamento do mês em 5 minutos e cobrar com Pix (ADR 0028)
 - [ ] 17. Nota fiscal item por item (NFC-e), começando por prova de conceito
+- [x] 18. MCP local: o Claude Code do PC lê e lança no app como a própria pessoa (senha + 2FA uma vez, sessão fora do repo), 7 ferramentas pelo core, exclusão com confirmação (ADR 0029)
 
 ## Design system
 

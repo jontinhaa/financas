@@ -1,6 +1,7 @@
 /**
  * Onde o MCP guarda a configuração e a sessão, fora do repositório:
- * - Windows: %APPDATA%\financas-mcp
+ * - Windows: %LOCALAPPDATA%\financas-mcp (a pasta Local, não a Roaming: não
+ *   vai junto com perfil móvel nem com a sincronia de pastas do Windows)
  * - Linux/macOS: $XDG_CONFIG_HOME/financas-mcp (ou ~/.config/financas-mcp)
  * - FINANCAS_MCP_DIR troca a pasta (testes).
  *
@@ -22,7 +23,10 @@ import { join } from 'node:path'
 
 export function configDir(env = process.env, platform = process.platform) {
   if (env.FINANCAS_MCP_DIR) return env.FINANCAS_MCP_DIR
-  if (platform === 'win32' && env.APPDATA) return join(env.APPDATA, 'financas-mcp')
+  if (platform === 'win32') {
+    const base = env.LOCALAPPDATA || env.APPDATA
+    if (base) return join(base, 'financas-mcp')
+  }
   const base = env.XDG_CONFIG_HOME || join(homedir(), '.config')
   return join(base, 'financas-mcp')
 }
