@@ -337,6 +337,9 @@ isOneToOne: false
 "bot_review_next":
 { Args: { "p_after_id"?: string,"p_user_id": string }; Returns: Json
                            },
+"bot_transcription_allowed":
+{ Args: { "p_charge"?: boolean,"p_seconds": number,"p_user_id": string }; Returns: string
+                           },
 "bot_undo_entry":
 { Args: { "p_transaction_id": string,"p_user_id": string }; Returns: string
                            },

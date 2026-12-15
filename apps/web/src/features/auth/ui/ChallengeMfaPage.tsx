@@ -5,6 +5,7 @@ import { Button } from '../../../components/ui/button.tsx'
 import { PATHS } from '../domain/authStep.ts'
 import { totpCodeSchema } from '../domain/schemas.ts'
 import { useAuth } from '../session/useAuth.ts'
+import { SharedNotice } from '../../share/SharedNotice.tsx'
 import { AuthLayout } from './AuthLayout.tsx'
 import { FormError } from './FormError.tsx'
 import { SignOutButton } from './SignOutButton.tsx'
@@ -40,6 +41,7 @@ export function ChallengeMfaPage() {
         </>
       }
     >
+      <SharedNotice step="mfa" />
       <form
         ref={formRef}
         noValidate

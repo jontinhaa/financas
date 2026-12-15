@@ -10,6 +10,7 @@ import { PATHS } from '../domain/authStep.ts'
 import { signInSchema } from '../domain/schemas.ts'
 import type { SignOutNotice } from '../session/authContext.ts'
 import { useAuth } from '../session/useAuth.ts'
+import { SharedNotice } from '../../share/SharedNotice.tsx'
 import { AuthLayout } from './AuthLayout.tsx'
 import { FormError } from './FormError.tsx'
 import { formValues, useAuthForm } from './useAuthForm.ts'
@@ -58,6 +59,7 @@ export function SignInPage() {
         </>
       }
     >
+      <SharedNotice step="sign_in" />
       {notice !== null && <Alert>{NOTICES[notice]}</Alert>}
       <FormError code={form.formError} />
       {unconfirmed !== null && (

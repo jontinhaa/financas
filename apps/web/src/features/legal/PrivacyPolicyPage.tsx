@@ -105,8 +105,9 @@ export function PrivacyPolicyPage() {
           <h2>Base legal</h2>
           <p>
             Execução do serviço que você pediu (art. 7º, V, da LGPD) para a conta e os dados
-            financeiros, e legítimo interesse (art. 7º, IX) para o histórico de segurança, que
-            protege a sua própria conta.
+            financeiros, legítimo interesse (art. 7º, IX) para o histórico de segurança, que protege
+            a sua própria conta, e o seu consentimento (art. 7º, I) para a IA e para a transcrição
+            de áudio, que você liga e desliga em Ajustes.
           </p>
         </section>
 
@@ -137,7 +138,22 @@ export function PrivacyPolicyPage() {
               tiver valor, nome de banco ou de pessoa, eles vão junto; por isso, evite nomes de
               outras pessoas. A IA só devolve as partes da frase; quem confere e calcula é o app.
               Nunca vão dados que já estão guardados no app, como saldos, totais, extratos, nomes de
-              conta ou de categoria. O que o app entende sozinho não passa pela IA.
+              conta ou de categoria. No texto digitado, o que o app entende sozinho não passa pela
+              IA.
+            </li>
+            <li>
+              Transcrição de áudio, só se você ligar em Ajustes › IA › Áudio no Telegram (começa
+              desligada, é separada da IA de texto e desligar vale na hora): cada áudio de voz que
+              você grava para o bot, de até 30 segundos, vai inteiro para a Groq (ou para o provedor
+              de transcrição que quem administra a instância configurar) virar texto. No áudio não
+              dá para esconder nada antes de sair: vai a sua voz e tudo o que der para ouvir. Por
+              isso, não fale CPF, número de cartão ou senha, e não mande áudio de outras pessoas
+              (áudio encaminhado é recusado). Volta só o texto; dele, o app esconde e-mail, CPF,
+              CNPJ, telefone e números longos antes de lançar ou de mandar à IA de texto. O app não
+              guarda o áudio nem o texto ouvido: fica só o lançamento, como qualquer outro. Segundo
+              a Groq, o que passa pela transcrição não fica guardado por padrão, mas pode ficar até
+              30 dias para investigar falhas ou abuso. Quem administra a instância pode desligar
+              essa retenção na conta da Groq.
             </li>
           </ul>
         </section>
@@ -186,7 +202,9 @@ export function PrivacyPolicyPage() {
             expirarem. Cada cópia de segurança criptografada se apaga sozinha em 30 dias: um dado
             excluído some de todas as cópias em até 30 dias. As mensagens que o bot mandou (saldos,
             resumo, gastos, avisos) ficam no seu histórico do Telegram mesmo depois de desvincular
-            ou excluir a conta: para apagá-las, apague a conversa no Telegram.
+            ou excluir a conta: para apagá-las, apague a conversa no Telegram. O mesmo vale para os
+            áudios que você mandou ao bot. Desligar a transcrição não apaga os lançamentos que já
+            vieram de áudio: eles ficam como qualquer outro, e você edita ou apaga no app.
           </p>
         </section>
 
