@@ -1,4 +1,5 @@
 import type { AlertDraft } from '../../../packages/core/src/monitors/index.ts'
+import { sha256Hex } from '../_shared/sha256.ts'
 import { assertEquals, errorCode } from '../_shared/testing.ts'
 import {
   createMonitorsHandler,
@@ -76,6 +77,7 @@ function claimedFor(): ClaimedAlerts {
     categories: { [CAT]: 'Mercado' },
     accounts: { [ACCOUNT]: 'Inter' },
     transactions: { [TX_A]: 'Netflix', [TX_B]: 'Netflix' },
+    wishes: {},
   }
 }
 
@@ -95,7 +97,7 @@ function setup(
   const logs: string[] = []
   const claims: string[] = []
   const released: { userId: string; ids: readonly string[] }[] = []
-  const messages: { chatId: number; text: string }[] = []
+  const messages: { chatId: number; text: string; keyboard?: unknown }[] = []
   const store: MonitorStore = {
     listUsers: () => Promise.resolve([...snapshots.keys()]),
     loadSnapshot: (userId) => Promise.resolve(snapshots.get(userId)),
@@ -107,7 +109,13 @@ function setup(
     claimTelegramAlerts: (userId) => {
       claims.push(userId)
       return Promise.resolve(
-        options.claimed ?? { alerts: [], categories: {}, accounts: {}, transactions: {} },
+        options.claimed ?? {
+          alerts: [],
+          categories: {},
+          accounts: {},
+          transactions: {},
+          wishes: {},
+        },
       )
     },
     releaseTelegramAlerts: (userId, ids) => {
@@ -123,8 +131,8 @@ function setup(
     now: () => new Date('2026-12-10T15:00:00Z'),
     log: (message) => logs.push(message),
     notifier: {
-      send: (chatId, text) => {
-        messages.push({ chatId, text })
+      send: (chatId, text, keyboard) => {
+        messages.push({ chatId, text, ...(keyboard === undefined ? {} : { keyboard }) })
         return Promise.resolve(options.sendOk ?? true)
       },
     },
@@ -325,4 +333,108 @@ Deno.test('sem TELEGRAM_BOT_TOKEN, a entrega é pulada e a rodada segue', async 
     logs.some((l) => l.includes('entrega pelo Telegram pulada')),
     true,
   )
+})
+
+const WISH = 'a582d7a8-c0b3-4df8-b175-b4c5d6e7f809'
+const ALERT_WISH = 'b693e8b9-d1c4-4e09-8286-c5d6e7f8091a'
+
+function claimedWithWish(): ClaimedAlerts {
+  const claimed = claimedFor()
+  claimed.alerts.push({
+    id: ALERT_WISH,
+    payload: { type: 'wish_check', wishId: WISH, amountCents: 30000, remindOn: '2026-12-10' },
+  })
+  claimed.wishes = { [WISH]: 'fone' }
+  return claimed
+}
+
+Deno.test('o lembrete da geladeira vai sozinho, com os botões; o resto vai no resumo', async () => {
+  const { handler, messages, released } = setup({}, new Map(), {
+    targets: [ANA_TARGET],
+    claimed: claimedWithWish(),
+  })
+  const body = (await (await handler(call(SECRET))).json()) as { telegram: unknown }
+  assertEquals(body.telegram, { sent: 3, quiet: 0, failed: 0, stuck: 0 })
+  assertEquals(released, [])
+  assertEquals(messages.length, 2)
+  const wish = messages[0]
+  assertEquals(wish?.text.includes('Fone de R$ 300,00 está esperando na geladeira'), true)
+  const buttons = JSON.stringify(wish?.keyboard)
+  for (const label of ['Ainda quero', 'Desisti', 'Comprei']) {
+    assertEquals(buttons.includes(label), true, `botão ${label}`)
+  }
+  assertEquals(messages[1]?.text.startsWith('2 avisos dos vigias:'), true)
+  assertEquals(messages[1]?.keyboard, undefined)
+})
+
+Deno.test('se só o resumo falhar, só os avisos dele voltam para a fila', async () => {
+  let calls = 0
+  const { handler, released } = setup(
+    {
+      notifier: {
+        send: () => {
+          calls += 1
+          return Promise.resolve(calls === 1)
+        },
+      },
+    },
+    new Map(),
+    { targets: [ANA_TARGET], claimed: claimedWithWish() },
+  )
+  const body = (await (await handler(call(SECRET))).json()) as { telegram: unknown }
+  assertEquals(body.telegram, { sent: 0, quiet: 0, failed: 1, stuck: 0 })
+  assertEquals(released, [{ userId: ANA, ids: [ALERT_1, ALERT_2] }])
+})
+
+Deno.test('o Boto avisa do aumento, e a série ignorada (em hash) fica quieta', async () => {
+  const BOTO = '9471c6f7-bfa2-4ce7-8a64-a3b4c5d6e7f8'
+  const ids = [
+    'a582d708-c0b3-4df8-9b75-b4c5d6e7f809',
+    'b693e819-d1c4-4e09-8c86-c5d6e7f8091a',
+    'c7a4f92a-e2d5-4f1a-9d97-d6e7f8091a2b',
+  ]
+  const spotify = (id: string, occurredOn: string, cents: number) => ({
+    id,
+    accountId: ACCOUNT,
+    categoryId: null,
+    amountCents: -cents,
+    occurredOn,
+    transferId: null,
+    installmentGroupId: null,
+    description: 'PG *SPOTIFY',
+  })
+  const base = {
+    firstActivity: '2026-10-01',
+    categories: [],
+    transactions: [
+      spotify(ids[0] ?? '', '2026-10-05', 2190),
+      spotify(ids[1] ?? '', '2026-11-05', 2190),
+      spotify(ids[2] ?? '', '2026-12-05', 2390),
+    ],
+    budgets: [],
+    reimbursements: [],
+    rules: [{ id: BOTO, monitorKey: 'recurring_change', dayOfMonth: null, localTime: '08:00' }],
+  }
+  const loud = setup({}, new Map([[ANA, base]]))
+  await loud.handler(call(SECRET))
+  assertEquals(loud.saved[0]?.drafts[0]?.dedupeKey, `rprice:${ids[2] ?? ''}`)
+
+  const hash = await sha256Hex(`series-v1|${ANA}|spotify`)
+  const ignored = {
+    ...base,
+    recurringSeries: [
+      {
+        id: 'd8b50a3b-f3e6-4a2b-8ea8-e7f8091a2b3c',
+        seriesKey: hash,
+        cadence: 'monthly',
+        status: 'ignored',
+        anchorOn: null,
+        amountCents: null,
+        transactionId: null,
+      },
+    ],
+  }
+  const quiet = setup({}, new Map([[ANA, ignored]]))
+  await quiet.handler(call(SECRET))
+  assertEquals(quiet.saved, [])
 })

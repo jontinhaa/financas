@@ -92,12 +92,18 @@ function withNote(message: string, error: LedgerErrorCode): string {
   return note === null ? message : `${message} ${note}`
 }
 
+/** `allowAi: false`: só o parser local (texto compartilhado, fatia 13b). */
+export interface AskOptions {
+  allowAi?: boolean
+}
+
 async function askEntry(
   gateway: LedgerGateway,
   text: string,
   today: LocalDate,
   accounts: readonly Account[],
   categories: readonly Category[],
+  allowAi: boolean,
 ): Promise<AskOutcome> {
   const active = accounts.filter((a) => a.archivedAt === null)
   const rules = await gateway.listRules()
@@ -113,7 +119,7 @@ async function askEntry(
   const parsed = parseEntryPhrase(text, context)
   if (parsed.ok) return { kind: 'entry', entry: parsed.entry, byAi: false }
   const failure = phraseFailureMessage(parsed.reason, names)
-  if (!AI_CAN_HELP.has(parsed.reason)) return { kind: 'failure', message: failure }
+  if (!AI_CAN_HELP.has(parsed.reason) || !allowAi) return { kind: 'failure', message: failure }
 
   const ai = await interpret(gateway, 'entry', text)
   if (!ai.ok) return { kind: 'failure', message: withNote(failure, ai.error) }
@@ -137,6 +143,7 @@ async function askQuestion(
   today: LocalDate,
   accounts: readonly Account[],
   categories: readonly Category[],
+  allowAi: boolean,
 ): Promise<AskOutcome> {
   const parsed = parseQuestionDetailed(text, today)
   let question: Question | null = parsed?.question ?? null
@@ -144,7 +151,9 @@ async function askQuestion(
   let partial = false
   // Sem leitura local, ou com palavra que o parser não conhece: a IA tenta.
   if (parsed === null || parsed.leftover.length > 0) {
-    const ai = await interpret(gateway, 'question', text)
+    const ai: LedgerResult<AiInterpretation> = allowAi
+      ? await interpret(gateway, 'question', text)
+      : { ok: false, error: 'ai_off' }
     const fromAi =
       ai.ok && ai.value.task === 'question' ? questionFromAi(ai.value.result, today) : null
     if (fromAi !== null) {
@@ -247,13 +256,18 @@ export function useAssistant() {
   const gateway = useLedgerGateway()
   const { accounts, categories } = useLedgerData()
   return useCallback(
-    (text: string, previous: Question | null = null): Promise<AskOutcome> => {
+    (
+      text: string,
+      previous: Question | null = null,
+      options: AskOptions = {},
+    ): Promise<AskOutcome> => {
       const today = toLocalDate(new Date())
+      const allowAi = options.allowAi ?? true
       const followUp = previous === null ? null : parseFollowUp(text, previous, today)
       if (followUp !== null) return answerFor(gateway, followUp, LOCAL, today, accounts, categories)
       return classifyText(text) === 'question'
-        ? askQuestion(gateway, text, today, accounts, categories)
-        : askEntry(gateway, text, today, accounts, categories)
+        ? askQuestion(gateway, text, today, accounts, categories, allowAi)
+        : askEntry(gateway, text, today, accounts, categories, allowAi)
     },
     [gateway, accounts, categories],
   )

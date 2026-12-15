@@ -74,3 +74,43 @@ A fatia 8 liga a IA em dois pontos: quando o parser local não entende uma frase
 - A versão da política sobe na fatia 9, antes do primeiro deploy (decisão da 6a).
 
 Fontes: limites e Structured Outputs da Groq (console.groq.com/docs/rate-limits e /structured-outputs), compatibilidade de APIs do Bedrock (docs.aws.amazon.com/bedrock/latest/userguide/models-api-compatibility.html e inference-chat-completions.html), OmniRoute (github.com/diegosouzapw/OmniRoute).
+
+## Atualização (2026-12-12, fatia 13a): áudio no Telegram
+
+Status: aceito (2026-12-12). Pareceres: designer-ux, engenheiro-dados e auditor-dados (no planejamento, porque o áudio vai inteiro a terceiro).
+
+### Exceção às regras 5 e 6, com escopo fechado
+- Vale só para mensagem `voice` (o microfone do Telegram), de chat privado vinculado, de quem tem o consentimento `voice_transcription` vigente. Não vale para texto, compartilhar, arquivo de áudio, vídeo-nota nem áudio encaminhado.
+- **Regra 5:** o áudio é a frase falada. Não há máscara possível antes do envio: o `redactForAi` não roda sobre som. As mitigações são o consentimento próprio, a política explícita, o teto de 30 s e 1 MB e a máscara na transcrição antes de qualquer outro passo.
+- **Regra 6:** o parser local continua primeiro, mas sobre o texto transcrito. A diferença é uma etapa de rede antes dele, que a entrada digitada não tem. Áudio sem nenhum número não vai à IA de texto, porque quase sempre é ruído.
+
+### Transcrição
+- Um provedor só, sem cadeia e sem reserva (o Bedrock não transcreve). `STT_PROVIDER=groq` (preset com `whisper-large-v3-turbo`), mais `STT_BASE_URL`, `STT_MODEL`, `STT_TIMEOUT_MS` e `STT_API_KEY`, que no preset `groq` cai na `LLM_GROQ_API_KEY`. A URL segue as regras do roteador: https, ou http só em endereço local, sem usuário, senha nem query. Sem `STT_PROVIDER`, o bot responde "manda por texto".
+- O disjuntor é o mesmo do roteador, extraído para `_shared/llm/circuit.ts`. Um 400 ou 422 da transcrição fala daquele áudio, não do provedor, e não pausa ninguém; o 404 (modelo ou URL errados) pausa.
+- **Payload mínimo:** `POST /audio/transcriptions` com o arquivo (nome fixo `voz.ogg`), `model`, `language=pt`, `response_format=json`, `temperature=0` e um `prompt` **constante e genérico** ("Valores em reais, com algarismos: R$ 12,50 e R$ 1.234,00."), que puxa a escrita de valores em algarismos. De propósito, ele não é uma frase que alguém fale ao lançar. O prompt nunca leva nome de conta, categoria, valor do banco nem nada da pessoa. O teste confere os campos e o valor exato do prompt. No silêncio, o modelo às vezes devolve o prompt, inteiro ou cortado no fim. A regra: o texto transcrito que começa pelas 4 primeiras palavras do prompt (palavras inteiras, sem contar caixa, acento e pontuação) vira vazio, e o bot trata como ruído. Como ninguém abre um gasto falado assim, fala de verdade não é perdida. Um eco que perca o começo, ou que seja cortado antes da 4ª palavra ("Valores em reais", que não tem valor e não vira gasto), não é pego; aí vale a prévia, que a pessoa confere antes de confirmar.
+
+### Ordem no bot, do mais barato ao mais caro
+1. Vínculo e `claimUpdate`: um reenvio do Telegram não cobra duas vezes.
+2. Recusas sem custo: encaminhado, arquivo de áudio ou vídeo-nota, transcrição não configurada, menos de 1 s, mais de 30 s ou mais de 1 MB.
+3. `bot_transcription_allowed(user, segundos, false)`: consentimento e cota, só conferindo.
+4. O download. A duração cobrada é a maior entre a declarada pelo Telegram e a medida pelo tamanho (8 KB por segundo, com folga sobre a voz Opus); acima de 30 s, recusa.
+5. `bot_transcription_allowed(user, segundos, true)`: cobra a cota. Download que falha não gasta nada.
+6. A transcrição e o descarte de ruído (frases que o modelo inventa no silêncio).
+7. `redactForAi` na transcrição, depois `normalizeSpokenEntry` no core: números por extenso, "reais e centavos", "dia cinco" e "em 3 vezes".
+8. Daí em diante, o mesmo caminho do texto digitado. A resposta sai como resposta ao áudio, abrindo com `Ouvi: "..."`.
+
+### Consentimento e cota
+- `consents.kind = 'voice_transcription'`, separado do `ai_processing`: o "sim" da IA de texto foi dado sob a promessa da máscara, que o áudio não cumpre. A transcrição liga só no app (aal2), em Ajustes › IA › Áudio no Telegram; quem tomar o Telegram não liga nada.
+- A cota conta segundos cobrados (`max(10, duração)`, o mínimo que a Groq cobra), com teto de 300 s por dia de Belém, na chave `stt:<user>` de `private.rate_limits`. Ela não entra nos 40 da IA de texto. Se o texto transcrito precisar da IA, essa chamada conta como sempre.
+- O dia de Belém da cota saiu do `ai_gate` para `private.daily_quota_hit(key, custo, teto, cobrar)`, usado pelos dois. Pedido recusado não soma: um áudio de 30 s barrado não impede um de 10 s que ainda cabe. O consentimento saiu para `private.consent_granted(user, kind)`. As assinaturas antigas ficaram, e o pgTAP `10_ia` serve de regressão.
+
+### O que fica e o que nunca sai
+- Nada do áudio fica no banco: nem o arquivo, nem o `file_id`, nem a transcrição. Fica só o lançamento pendente, com `source = 'telegram'`, como o digitado. Por isso o Desfazer continua valendo.
+- O endereço de download leva o token do bot. Ele é montado e usado só dentro de `createTelegramFiles` (`_shared/telegramApi.ts`), com `redirect: 'error'`, leitura com teto em bytes, `file_path` validado (`voice/...`, sem `..`) e conferência dos bytes `OggS`. O log traz só a etapa que falhou, nunca a mensagem do erro, que no Deno traz a URL. Há teste com um `fetch` que falha com o token na mensagem.
+- Log da transcrição: provedor, tipo da falha, status e latência. Do bot: `voice: transcrito` ou `voice: recusado (<motivo>)`, sem texto nem duração.
+
+### Riscos aceitos
+- Voz de terceiros que a própria pessoa grava (na fila, no carro): não há como provar de quem é a voz. Mitigações: o teto de 30 s, a recusa do encaminhado e o aviso na política e em Ajustes.
+- Erro de ouvido: o lançamento entra pendente, e o cartão mostra o que foi ouvido.
+- Retenção no provedor: segundo a Groq, o que passa pela transcrição não fica guardado por padrão, mas pode ficar até 30 dias para investigar falhas ou abuso, e a retenção zero pode ser ligada em Data Controls ([documentação](https://console.groq.com/docs/your-data), conferida em 2026-12-12). A documentação não fala de treino, então a política não promete nada sobre isso. O guia da instância manda ligar a retenção zero.
+- No máximo uma vez: se a função cair depois de cobrar a transcrição, o áudio se perde (cerca de US$ 0,0007) e a pessoa manda de novo.

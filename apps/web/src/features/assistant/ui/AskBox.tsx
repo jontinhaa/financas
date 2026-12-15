@@ -1,5 +1,5 @@
-import { toLocalDate, type ParsedEntry } from '@financas/core'
-import { useId, useState } from 'react'
+import { phraseFromSharedText, toLocalDate, type ParsedEntry } from '@financas/core'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 
 import { Button } from '../../../components/ui/button.tsx'
@@ -9,7 +9,14 @@ import { formatBRL, formatShortDay } from '../../../lib/format.ts'
 import { transactionPath } from '../../auth/domain/authStep.ts'
 import { LEDGER_ERROR_MESSAGES } from '../../ledger/domain/errors.ts'
 import { useLedgerData, useLedgerGateway } from '../../ledger/session/useLedger.ts'
-import { answerNote, ENTRY_EXAMPLE, QUESTION_EXAMPLE } from '../domain/texts.ts'
+import type { PendingShare } from '../../share/shareInbox.ts'
+import {
+  answerNote,
+  ENTRY_EXAMPLE,
+  QUESTION_EXAMPLE,
+  SHARE_TEXTS,
+  sharedFailureMessage,
+} from '../domain/texts.ts'
 import { categoryLabel, useAssistant, type AskOutcome } from '../session/useAssistant.ts'
 
 type View =
@@ -18,21 +25,87 @@ type View =
   | AskOutcome
   | { kind: 'saved'; id: string; description: string }
 
+/** Como a caixa começa quando chega um texto do compartilhar (fatia 13b). */
+function startFromShare(shared: PendingShare | undefined): {
+  view: View
+  text: string
+  received: string | null
+  /** Frase a ler só com o parser local; null = nada a ler. */
+  phrase: string | null
+} {
+  const idle = { view: { kind: 'idle' } as View, text: '', received: null, phrase: null }
+  if (shared === undefined || shared.state === 'none') return idle
+  if (shared.state === 'expired') {
+    return { ...idle, view: { kind: 'failure', message: SHARE_TEXTS.expired } }
+  }
+  const found = phraseFromSharedText(shared.text)
+  if (!found.ok) {
+    return {
+      ...idle,
+      view: { kind: 'failure', message: sharedFailureMessage(found.reason) },
+      received: shared.text,
+    }
+  }
+  return {
+    view: { kind: 'thinking' },
+    text: found.phrase,
+    received: shared.text,
+    phrase: found.phrase,
+  }
+}
+
 /**
  * "Lance ou pergunte" (ADR 0019): uma frase vira lançamento ("almoço 32
  * inter") e uma pergunta vira resposta ("quanto gastei com mercado?"). O core
  * resolve no aparelho; a IA só entra no que ele não entende, se a pessoa ligou.
  * Nada é gravado sem o toque em Lançar.
+ *
+ * `shared` é o texto do compartilhar do Android (fatia 13b). Dele sai só uma
+ * frase candidata (o core tira nome, CPF e ID de comprovante), lida só pelo
+ * parser local: a IA só entra se a pessoa editar e tocar em Enviar.
  */
-export function AskBox({ onSaved }: { onSaved: () => void }) {
+export function AskBox({ onSaved, shared }: { onSaved: () => void; shared?: PendingShare }) {
   const ask = useAssistant()
   const gateway = useLedgerGateway()
-  const [view, setView] = useState<View>({ kind: 'idle' })
-  const [text, setText] = useState('')
+  // O texto compartilhado decide o estado inicial; só a leitura (assíncrona) fica no efeito.
+  const [start] = useState(() => startFromShare(shared))
+  const [view, setView] = useState<View>(start.view)
+  const [text, setText] = useState(start.text)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+  /** O texto recebido pelo compartilhar, enquanto não for lançado nem descartado. */
+  const [received, setReceived] = useState(start.received)
+  const startedShare = useRef(false)
+  const previewRef = useRef<HTMLDivElement>(null)
   const inputId = useId()
   const hintId = useId()
+
+  useEffect(() => {
+    if (startedShare.current) return
+    startedShare.current = true
+    // O foco vai para o resultado, não para o campo: o teclado cobriria a
+    // prévia. Vale também para a falha, que assim é lida pelo leitor de tela
+    // (a região viva não anuncia o que já estava lá ao abrir).
+    const focusResult = () => previewRef.current?.focus()
+    if (start.phrase === null) {
+      if (start.view.kind === 'failure') focusResult()
+      return
+    }
+    void ask(start.phrase, null, { allowAi: false }).then(
+      (outcome) => {
+        setView(
+          outcome.kind === 'failure'
+            ? { kind: 'failure', message: `${outcome.message} ${SHARE_TEXTS.adjust}` }
+            : outcome,
+        )
+        focusResult()
+      },
+      () => {
+        setView({ kind: 'failure', message: LEDGER_ERROR_MESSAGES.unknown })
+        focusResult()
+      },
+    )
+  }, [ask, start])
 
   function submit() {
     const phrase = text.trim()
@@ -63,6 +136,7 @@ export function AskBox({ onSaved }: { onSaved: () => void }) {
         }
         setView({ kind: 'saved', id: outcome.value.id, description: entry.description })
         setText('')
+        setReceived(null)
         onSaved()
       })
   }
@@ -75,6 +149,19 @@ export function AskBox({ onSaved }: { onSaved: () => void }) {
         </h2>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
+        {received !== null && (
+          <div className="flex flex-col gap-1">
+            <p className="text-sm font-medium">{SHARE_TEXTS.badge}</p>
+            <details className="text-sm">
+              <summary className="min-h-11 cursor-pointer content-center text-muted-foreground">
+                {SHARE_TEXTS.received}
+              </summary>
+              <p className="max-h-40 overflow-y-auto whitespace-pre-line break-words rounded-md border p-3">
+                {received}
+              </p>
+            </details>
+          </div>
+        )}
         <form
           onSubmit={(event) => {
             event.preventDefault()
@@ -107,16 +194,23 @@ export function AskBox({ onSaved }: { onSaved: () => void }) {
         {/* Sempre na página (vazia, só para leitores de tela): região que surge
             junto com o conteúdo costuma não ser anunciada. */}
         <div
+          ref={previewRef}
+          tabIndex={-1}
           aria-live="polite"
-          className={view.kind === 'idle' ? 'sr-only' : 'flex flex-col gap-3'}
+          className={view.kind === 'idle' ? 'sr-only' : 'flex flex-col gap-3 outline-none'}
         >
           <Result
             view={view}
+            fromShare={received !== null}
             saving={saving}
             saveError={saveError}
             onSave={save}
             onDiscard={() => {
               setView({ kind: 'idle' })
+              if (received !== null) {
+                setReceived(null)
+                setText('')
+              }
             }}
           />
         </div>
@@ -127,12 +221,14 @@ export function AskBox({ onSaved }: { onSaved: () => void }) {
 
 function Result({
   view,
+  fromShare,
   saving,
   saveError,
   onSave,
   onDiscard,
 }: {
   view: View
+  fromShare: boolean
   saving: boolean
   saveError: string | null
   onSave: (entry: ParsedEntry) => void
@@ -171,6 +267,7 @@ function Result({
         <EntryPreview
           entry={view.entry}
           byAi={view.byAi}
+          fromShare={fromShare}
           saving={saving}
           saveError={saveError}
           onSave={onSave}
@@ -183,6 +280,7 @@ function Result({
 export function EntryPreview({
   entry,
   byAi,
+  fromShare = false,
   saving,
   saveError,
   onSave,
@@ -190,6 +288,7 @@ export function EntryPreview({
 }: {
   entry: ParsedEntry
   byAi: boolean
+  fromShare?: boolean
   saving: boolean
   saveError: string | null
   onSave: (entry: ParsedEntry) => void
@@ -220,6 +319,9 @@ export function EntryPreview({
         <p className="text-xs text-muted-foreground">
           Li com a ajuda da IA. Confira antes de lançar.
         </p>
+      )}
+      {fromShare && !byAi && (
+        <p className="text-xs text-muted-foreground">{SHARE_TEXTS.previewNote}</p>
       )}
       {saveError !== null && (
         <p role="alert" className="text-sm text-destructive">

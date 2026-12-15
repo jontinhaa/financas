@@ -127,6 +127,40 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"goal_allocations": {
+                  Row: {
+                    "amount_cents": number,"created_at": string,"goal_id": string,"id": string,"month": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_cents": number,"created_at"?: string,"goal_id": string,"id"?: string,"month": string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "amount_cents"?: number,"created_at"?: string,"goal_id"?: string,"id"?: string,"month"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "goal_allocations_goal_id_user_id_fkey"
+      columns: ["goal_id","user_id"]
+isOneToOne: false
+      referencedRelation: "goals"
+      referencedColumns: ["id","user_id"]
+    }
+                  ]
+                },"goals": {
+                  Row: {
+                    "archived_at": string | null,"created_at": string,"id": string,"name": string,"target_cents": number | null,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "archived_at"?: string | null,"created_at"?: string,"id"?: string,"name": string,"target_cents"?: number | null,"updated_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "archived_at"?: string | null,"created_at"?: string,"id"?: string,"name"?: string,"target_cents"?: number | null,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"imports": {
                   Row: {
                     "account_id": string,"created_at": string,"first_date": string,"format": string,"id": string,"last_date": string,"rows_inserted": number,"rows_total": number,"user_id": string
@@ -163,17 +197,37 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "created_at": string,"display_name": string | null,"quiet_end": number,"quiet_start": number,"updated_at": string,"user_id": string
+                    "created_at": string,"display_name": string | null,"pix_city": string | null,"pix_key": string | null,"pix_name": string | null,"quiet_end": number,"quiet_start": number,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"display_name"?: string | null,"quiet_end"?: number,"quiet_start"?: number,"updated_at"?: string,"user_id": string
+                    "created_at"?: string,"display_name"?: string | null,"pix_city"?: string | null,"pix_key"?: string | null,"pix_name"?: string | null,"quiet_end"?: number,"quiet_start"?: number,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "created_at"?: string,"display_name"?: string | null,"quiet_end"?: number,"quiet_start"?: number,"updated_at"?: string,"user_id"?: string
+                    "created_at"?: string,"display_name"?: string | null,"pix_city"?: string | null,"pix_key"?: string | null,"pix_name"?: string | null,"quiet_end"?: number,"quiet_start"?: number,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     
+                  ]
+                },"recurring_series": {
+                  Row: {
+                    "amount_cents": number | null,"anchor_on": string | null,"cadence": string,"created_at": string,"id": string,"series_key": string,"status": string,"transaction_id": string | null,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_cents"?: number | null,"anchor_on"?: string | null,"cadence": string,"created_at"?: string,"id"?: string,"series_key": string,"status": string,"transaction_id"?: string | null,"updated_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "amount_cents"?: number | null,"anchor_on"?: string | null,"cadence"?: string,"created_at"?: string,"id"?: string,"series_key"?: string,"status"?: string,"transaction_id"?: string | null,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "recurring_series_transaction_id_user_id_fkey"
+      columns: ["transaction_id","user_id"]
+isOneToOne: false
+      referencedRelation: "transactions"
+      referencedColumns: ["id","user_id"]
+    }
                   ]
                 },"reimbursements": {
                   Row: {
@@ -307,6 +361,26 @@ isOneToOne: false
       referencedColumns: ["id","user_id"]
     }
                   ]
+                },"wishes": {
+                  Row: {
+                    "account_id": string | null,"amount_cents": number,"created_at": string,"decided_on": string | null,"id": string,"installment_count": number | null,"remind_on": string,"status": string,"title": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "account_id"?: string | null,"amount_cents": number,"created_at"?: string,"decided_on"?: string | null,"id"?: string,"installment_count"?: number | null,"remind_on"?: string,"status"?: string,"title": string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "account_id"?: string | null,"amount_cents"?: number,"created_at"?: string,"decided_on"?: string | null,"id"?: string,"installment_count"?: number | null,"remind_on"?: string,"status"?: string,"title"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "wishes_account_id_user_id_fkey"
+      columns: ["account_id","user_id"]
+isOneToOne: false
+      referencedRelation: "accounts"
+      referencedColumns: ["id","user_id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -322,6 +396,9 @@ isOneToOne: false
 "bot_balance_rows":
 { Args: { "p_user_id": string }; Returns: Json
                            },
+"bot_card_snapshot":
+{ Args: { "p_user_id": string }; Returns: Json
+                           },
 "bot_confirm_entry":
 { Args: { "p_category_id"?: string,"p_pattern"?: string,"p_transaction_id": string,"p_user_id": string }; Returns: string
                            },
@@ -331,14 +408,32 @@ isOneToOne: false
 "bot_create_entry":
 { Args: { "p_account_id": string,"p_amount_cents": number,"p_category_id": string,"p_description": string,"p_occurred_on": string,"p_user_id": string }; Returns: string
                            },
+"bot_create_wish":
+{ Args: { "p_account_id": string,"p_amount_cents": number,"p_id": string,"p_installment_count": number,"p_title": string,"p_user_id": string }; Returns: Json
+                           },
+"bot_decide_wish":
+{ Args: { "p_status": string,"p_user_id": string,"p_wish_id": string }; Returns: Json
+                           },
 "bot_entry":
 { Args: { "p_transaction_id": string,"p_user_id": string }; Returns: Json
                            },
 "bot_review_next":
 { Args: { "p_after_id"?: string,"p_user_id": string }; Returns: Json
                            },
+"bot_transcription_allowed":
+{ Args: { "p_charge"?: boolean,"p_seconds": number,"p_user_id": string }; Returns: string
+                           },
 "bot_undo_entry":
 { Args: { "p_transaction_id": string,"p_user_id": string }; Returns: string
+                           },
+"bot_undo_wish":
+{ Args: { "p_user_id": string,"p_wish_id": string }; Returns: string
+                           },
+"bot_wish":
+{ Args: { "p_user_id": string,"p_wish_id": string }; Returns: Json
+                           },
+"bot_wishes":
+{ Args: { "p_user_id": string }; Returns: Json
                            },
 "claim_telegram_alerts":
 { Args: { "p_user_id": string }; Returns: Json
@@ -407,6 +502,15 @@ isOneToOne: false
                            },
 "set_budget":
 { Args: { "p_category_id": string,"p_month": string,"p_planned_cents": number }; Returns: undefined
+                           },
+"set_budgets":
+{ Args: { "p_items": Json,"p_month": string }; Returns: number
+                           },
+"set_month_focus":
+{ Args: { "p_category_id": string,"p_max_count": number,"p_month": string }; Returns: string
+                           },
+"set_month_goal":
+{ Args: { "p_amount_cents": number,"p_goal_id": string,"p_month": string }; Returns: string
                            },
 "set_transaction_tags":
 { Args: { "p_tag_ids": (string)[],"p_transaction_id": string }; Returns: undefined

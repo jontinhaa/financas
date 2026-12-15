@@ -1,6 +1,7 @@
 import { AboutSection } from './AboutSection.tsx'
 import { AiSection } from './AiSection.tsx'
 import { MonitorsSection } from './MonitorsSection.tsx'
+import { PixSection } from './PixSection.tsx'
 import { PrivacySection } from './PrivacySection.tsx'
 import { SecuritySection } from './SecuritySection.tsx'
 import { TelegramSection } from './TelegramSection.tsx'
@@ -12,6 +13,7 @@ export function SettingsPage() {
       <SecuritySection />
       <TelegramSection />
       <MonitorsSection />
+      <PixSection />
       <AiSection />
       <PrivacySection />
       <AboutSection />

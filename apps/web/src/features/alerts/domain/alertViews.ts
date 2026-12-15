@@ -11,8 +11,14 @@ import {
 } from '@financas/core'
 
 import { formatBRL } from '../../../lib/format.ts'
-import { homePath, PATHS, transactionPath } from '../../auth/domain/authStep.ts'
-import type { Account, AlertRecord, Category, Transaction } from '../../ledger/domain/types.ts'
+import { closingPath, homePath, PATHS, transactionPath } from '../../auth/domain/authStep.ts'
+import type {
+  Account,
+  AlertRecord,
+  Category,
+  Transaction,
+  Wish,
+} from '../../ledger/domain/types.ts'
 
 /** Quantos avisos a tela lista (os mais novos). */
 export const ALERTS_LIMIT = 50
@@ -51,7 +57,14 @@ export function referencedTransactionIds(records: readonly AlertRecord[]): strin
   for (const { payload } of parse(records)) {
     if (payload.type === 'duplicate_charge') {
       for (const t of payload.transactions) ids.add(t.id)
-    } else if (payload.type === 'unusual_spend') {
+    } else if (
+      payload.type === 'unusual_spend' ||
+      payload.type === 'recurring_change' ||
+      payload.type === 'fee_spotted'
+    ) {
+      ids.add(payload.transactionId)
+      if (payload.type === 'recurring_change') ids.add(payload.previousTransactionId)
+    } else if (payload.type === 'annual_bill' && payload.transactionId !== null) {
       ids.add(payload.transactionId)
     }
   }
@@ -68,6 +81,14 @@ function linkOf(action: AlertAction, transactions: ReadonlyMap<string, Transacti
       return { to: PATHS.budget, label: 'Ver orçamento' }
     case 'month':
       return { to: homePath(action.month), label: 'Ver o mês' }
+    case 'wish':
+      return { to: PATHS.beforeBuying, label: 'Ver a geladeira' }
+    case 'recurring':
+      return { to: PATHS.recurring, label: 'Ver contas que voltam' }
+    case 'xray':
+      return { to: PATHS.xray, label: 'Ver o Raio-X' }
+    case 'closing':
+      return { to: closingPath(action.month), label: 'Fazer o fechamento' }
   }
 }
 
@@ -77,11 +98,14 @@ export function buildAlertViews(
     categories: readonly Category[]
     accounts: readonly Account[]
     transactions: readonly Transaction[]
+    /** Desejos da geladeira (só quando há lembrete dela). */
+    wishes?: readonly Wish[]
   },
 ): AlertView[] {
   const categories = new Map(data.categories.map((c) => [c.id, c.name]))
   const accounts = new Map(data.accounts.map((a) => [a.id, a.name]))
   const transactions = new Map(data.transactions.map((t) => [t.id, t]))
+  const wishes = new Map((data.wishes ?? []).map((w) => [w.id, w.title]))
 
   return parse(records).map(({ record, payload }) => {
     const rendered = renderAlert(payload, {
@@ -89,6 +113,7 @@ export function buildAlertViews(
       categoryName: (id) => categories.get(id) ?? MISSING_CATEGORY,
       accountName: (id) => accounts.get(id),
       transactionLabel: (id) => transactions.get(id)?.description,
+      wishLabel: (id) => wishes.get(id),
     })
     return {
       id: record.id,

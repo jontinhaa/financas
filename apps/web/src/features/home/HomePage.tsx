@@ -1,6 +1,14 @@
-import { currentStatement, sumCents, toLocalDate } from '@financas/core'
+import {
+  currentStatement,
+  monthName,
+  monthOf,
+  shiftMonth,
+  sumCents,
+  toLocalDate,
+  type LocalDate,
+} from '@financas/core'
 import { ChevronRight } from 'lucide-react'
-import { Fragment, useCallback, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 
 import { Button } from '../../components/ui/button.tsx'
@@ -9,9 +17,11 @@ import { formatBRL, formatShortDay } from '../../lib/format.ts'
 import { useLoad } from '../../lib/useLoad.ts'
 import { cn } from '../../lib/utils.ts'
 import { useUnreadAlerts } from '../alerts/session/unreadAlerts.ts'
+import { SHARE_TEXTS } from '../assistant/domain/texts.ts'
 import { AskBox } from '../assistant/ui/AskBox.tsx'
-import { cardStatementPath, PATHS } from '../auth/domain/authStep.ts'
+import { cardStatementPath, closingPath, PATHS } from '../auth/domain/authStep.ts'
 import { STATUS_CHIP, STATUS_LABELS } from '../card/domain/cardText.ts'
+import { CLOSING_REMINDER_LAST_DAY } from '../closing/session/closingData.ts'
 import {
   isCardAccount,
   statementInput,
@@ -24,6 +34,7 @@ import { useBalances, useLedgerData, useLedgerGateway } from '../ledger/session/
 import { Balance } from '../ledger/ui/Amount.tsx'
 import { LedgerGate } from '../ledger/ui/LedgerGate.tsx'
 import { TransactionRow } from '../ledger/ui/TransactionRow.tsx'
+import { forgetPendingShare, readPendingShare } from '../share/pendingShare.ts'
 
 /**
  * Início: a caixa "Lance ou pergunte" (ADR 0019), os avisos novos dos vigias
@@ -46,6 +57,11 @@ function Home() {
   const active = accounts.filter((a) => a.archivedAt === null)
   // Lançou pela caixa: o resto da tela relê (saldo, painel, recentes).
   const [version, setVersion] = useState(0)
+  // Texto do compartilhar (fatia 13b): lido uma vez e apagado do storage.
+  const [shared] = useState(readPendingShare)
+  useEffect(() => {
+    if (shared.state !== 'none') forgetPendingShare()
+  }, [shared])
 
   if (active.length === 0) {
     return (
@@ -60,6 +76,7 @@ function Home() {
             Cadastre onde o seu dinheiro fica (banco, cartão, carteira) com o saldo de hoje. Depois
             é só lançar gastos e receitas, ou importar o extrato do banco.
           </p>
+          {shared.state === 'fresh' && <p className="text-sm">{SHARE_TEXTS.noAccounts}</p>}
           <Button asChild>
             <Link to={PATHS.accounts}>Cadastrar conta</Link>
           </Button>
@@ -71,15 +88,19 @@ function Home() {
   return (
     <>
       <AskBox
+        shared={shared}
         onSaved={() => {
           setVersion((v) => v + 1)
         }}
       />
       <Fragment key={version}>
         <AlertsCard />
+        <ClosingCard />
         <ReviewCard />
         <MonthPanel />
         <CardsCard />
+        <BeforeBuyingCard />
+        <RecurringCard />
         <BalancesCard />
         <RecentCard />
       </Fragment>
@@ -108,6 +129,100 @@ function AlertsCard() {
         <Button asChild>
           <Link to={PATHS.alerts}>Ver avisos</Link>
         </Button>
+      </CardContent>
+    </Card>
+  )
+}
+
+/** Do dia 1 ao 10, o convite para o fechamento do mês que acabou (ADR 0028). */
+function ClosingCard() {
+  const today = toLocalDate(new Date())
+  if (Number(today.slice(8, 10)) > CLOSING_REMINDER_LAST_DAY) return null
+  return <ClosingInvite today={today} />
+}
+
+/**
+ * "Fechamento feito" é derivado do que existe: a sobra anotada ou o foco do
+ * mês que começou. Feito, o convite some; em erro, ele fica.
+ */
+function ClosingInvite({ today }: { today: LocalDate }) {
+  const gateway = useLedgerGateway()
+  const current = monthOf(today)
+  const load = useCallback(async () => {
+    const [allocation, focus] = await Promise.all([
+      gateway.getGoalAllocation(current),
+      gateway.getMonthFocus(current),
+    ])
+    return {
+      ok: true as const,
+      value: (allocation.ok && allocation.value !== null) || (focus.ok && focus.value !== null),
+    }
+  }, [gateway, current])
+  const { result } = useLoad(`closing-done-${current}`, load)
+  if (result === null || (result.ok && result.value)) return null
+  const closed = shiftMonth(current, -1)
+  const name = monthName(closed)
+  return (
+    <Card aria-labelledby="fechamento-do-mes">
+      <CardHeader>
+        <h2 id="fechamento-do-mes" className="text-lg font-semibold tracking-tight">
+          Fechamento de {name}
+        </h2>
+      </CardHeader>
+      <CardContent className="flex flex-col items-start gap-4">
+        <p className="text-sm">
+          Leva uns 5 minutos: três decisões para {monthName(monthOf(today))} começar no rumo.
+        </p>
+        <Button asChild>
+          <Link to={closingPath(closed)}>Fazer o fechamento</Link>
+        </Button>
+      </CardContent>
+    </Card>
+  )
+}
+
+/** Atalho para o "Cabe no bolso?" e a geladeira de desejos (ADR 0026). */
+function BeforeBuyingCard() {
+  return (
+    <Card aria-labelledby="antes-de-comprar">
+      <CardHeader>
+        <h2 id="antes-de-comprar" className="text-lg font-semibold tracking-tight">
+          Antes de comprar
+        </h2>
+      </CardHeader>
+      <CardContent className="flex flex-col items-start gap-4">
+        <p className="text-sm">
+          Veja se a compra cabe nas próximas faturas, ou guarde a vontade na geladeira por uns dias.
+        </p>
+        <Button asChild variant="outline">
+          <Link to={PATHS.beforeBuying}>Cabe no bolso?</Link>
+        </Button>
+      </CardContent>
+    </Card>
+  )
+}
+
+/** Atalho para as contas que voltam e o Raio-X do dinheiro perdido (ADR 0027). */
+function RecurringCard() {
+  return (
+    <Card aria-labelledby="contas-e-taxas">
+      <CardHeader>
+        <h2 id="contas-e-taxas" className="text-lg font-semibold tracking-tight">
+          Contas e taxas
+        </h2>
+      </CardHeader>
+      <CardContent className="flex flex-col items-start gap-4">
+        <p className="text-sm">
+          Veja o que se repete todo mês e quanto foi embora em juros e tarifas.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link to={PATHS.recurring}>Contas que voltam</Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link to={PATHS.xray}>Raio-X</Link>
+          </Button>
+        </div>
       </CardContent>
     </Card>
   )

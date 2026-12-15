@@ -2,7 +2,7 @@
 
 Regras deste projeto para qualquer agente (Claude Code, Codex, Antigravity). O `CLAUDE.md` importa este arquivo; mantenha as regras gerais aqui.
 
-Antes de qualquer tarefa, leia `docs/produto.md` (o que o app faz), `docs/arquitetura.md` (como as peças se encaixam e o fluxo do login) e `docs/adr/` (por que cada decisão foi tomada).
+Antes de qualquer tarefa, leia `docs/produto.md` (o que o app faz), `docs/arquitetura.md` (como as peças se encaixam e o fluxo do login) e `docs/adr/` (por que cada decisão foi tomada). Antes de começar uma fatia, leia também `docs/roadmap.md` (as próximas fatias e o porquê). Como os agentes, skills e ganchos se organizam: `docs/harness.md`.
 Não reabra uma decisão registrada em ADR sem avisar e explicar o motivo.
 
 ## Projeto
@@ -68,7 +68,8 @@ packages/core/         regras de negócio puras (sem banco, sem UI): parsers OFX
 supabase/migrations/   schema + RLS versionados
 supabase/functions/    bot (Telegram) e ia (adaptadores de provedor)
 supabase/seed.sql      dados FICTÍCIOS para demo e testes
-docs/                  produto.md + adr/
+docs/                  produto.md, roadmap.md, harness.md, arquitetura.md + adr/
+.claude/               agentes e skills do projeto (mapa em docs/harness.md)
 .github/workflows/     CI, backup, ping semanal
 ```
 
@@ -92,10 +93,26 @@ docs/                  produto.md + adr/
 - Dependência nova só com justificativa no pedido e aprovação do usuário.
 - Textos visíveis em português do Brasil, no tom definido acima.
 
+## Postura
+
+Atue como engenheiro de software sênior e engenheiro de dados sênior. Na prática, isso quer dizer:
+
+- **Medir antes de otimizar.** Otimização só com número antes e depois (tempo, consultas, tamanho do bundle).
+- **Dado entra uma vez só.** Toda ingestão é idempotente e tem chave natural ou externa; reprocessar não duplica nem perde.
+- **Reaproveitar antes de criar.** Procure no `core`, nas migrations e nos ADRs se a regra já existe antes de escrever uma nova.
+- **Transparente:** todo relatório de entrega separa o que foi verificado (com o comando que rodou), o que não foi e por quê.
+- **Conclusivo:** termina com uma recomendação e o próximo passo, nunca só com opções.
+- Quando a fatia mexe em banco ou ingestão, ouvir o `engenheiro-dados`; quando mexe em tela ou bot, o `designer-ux`. No Claude Code, chame os agentes; nos outros agentes (Codex, Antigravity), aplique o checklist de `.claude/agents/<nome>.md`. Eles desenham antes; o escritório revisa depois.
+
 ## Como trabalhar
 
-- Uma sessão por fatia (lista abaixo). Começar propondo o plano da fatia, esperar aprovação, depois implementar.
-- Ao terminar uma fatia: testes passando, lint e typecheck limpos, commit feito, e atualizar o status abaixo.
+- Uma sessão por fatia (lista abaixo). No Claude Code, use a skill `/fatia`. O loop, para qualquer agente:
+  1. Retomar: `.escritorio/estado.md`, `docs/roadmap.md` e os ADRs da fatia.
+  2. Planejar: pareceres dos especialistas, plano e rascunho do ADR, aprovação do usuário.
+  3. Construir: `core` com teste antes, depois migration com RLS e pgTAP, Edge Functions e UI.
+  4. Verificar em loop: os comandos de verificação até ficarem verdes (3 voltas sem melhora: parar e relatar).
+  5. Revisar (pente-fino), aplicar o aprovado, voltar ao passo 4; fechar com ADR aceito, status atualizado e passagem.
+- Ao terminar uma fatia: verificações verdes e status atualizado abaixo. O commit só sai com o pedido do usuário (seção Git).
 - Desenvolvimento local com `supabase start` (Docker). Nunca rodar migration direto na produção sem passar pelo local.
 
 ## Fatias (status)
@@ -119,6 +136,18 @@ docs/                  produto.md + adr/
 - [x] 11. Financin que conversa: assunto achado no aparelho (categoria, tag, conta ou descrição), pergunta de volta com botões, parser que admite o que não entendeu, previsão, "quanto posso gastar", lista e maiores gastos, destaque do mês ao abrir e próximas perguntas (ADR 0023)
   - [x] 11a. Resolvedor de assunto, pergunta de volta, sobra do parser e quatro intenções novas
   - [x] 11b. Destaque ao abrir, próximas perguntas e comparação com o mesmo ponto do mês anterior
+
+Próximas (detalhes, ordem e porta de decisão em `docs/roadmap.md`):
+
+- [ ] 12. Open Finance via MeuPluggy (depende da prova de conceito)
+- [ ] 13. Entrada na hora: lançar por voz no Telegram e pelo compartilhar do Android
+  - [x] 13a. Áudio no Telegram: transcrição com consentimento, teto de 30 s e cota diária
+  - [x] 13b. Compartilhar do Android: share target só de texto, prévia sem gravar nada (ADR 0013)
+  - [ ] 13c. Notificações do banco (ADR 0025, proposto: espera a amostra real)
+- [x] 14. Antes de comprar: "Cabe no bolso?" e geladeira de desejos, com a Preguiça (ADR 0026)
+- [x] 15. Detectores: contas que voltam e raio-X do dinheiro perdido (ADR 0027)
+- [x] 16. Ritual e cobrança: fechamento do mês em 5 minutos e cobrar com Pix (ADR 0028)
+- [ ] 17. Nota fiscal item por item (NFC-e), começando por prova de conceito
 
 ## Design system
 
