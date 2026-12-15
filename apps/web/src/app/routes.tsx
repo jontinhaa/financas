@@ -182,6 +182,31 @@ export const routes: RouteObject[] = [
             }),
           },
           {
+            path: PATHS.beforeBuying,
+            lazy: async () => ({
+              Component: (await import('../features/beforeBuying/ui/BeforeBuyingPage.tsx'))
+                .BeforeBuyingPage,
+            }),
+          },
+          {
+            path: PATHS.recurring,
+            lazy: async () => ({
+              Component: (await import('../features/recurring/ui/RecurringPage.tsx')).RecurringPage,
+            }),
+          },
+          {
+            path: PATHS.xray,
+            lazy: async () => ({
+              Component: (await import('../features/recurring/ui/XrayPage.tsx')).XrayPage,
+            }),
+          },
+          {
+            path: PATHS.closing,
+            lazy: async () => ({
+              Component: (await import('../features/closing/ui/ClosingPage.tsx')).ClosingPage,
+            }),
+          },
+          {
             path: PATHS.alerts,
             lazy: async () => ({
               Component: (await import('../features/alerts/ui/AlertsPage.tsx')).AlertsPage,

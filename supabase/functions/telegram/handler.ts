@@ -9,6 +9,12 @@
  * O handler não faz rede: lê e grava pela BotStore e fala com o Telegram pela
  * TelegramApi, as duas injetadas. Responde 200 a todo update válido, mesmo que
  * algo falhe no meio, para o Telegram não reenviar o que já agiu.
+ *
+ * Áudio de voz (fatia 13, aditivo ao ADR 0019): depois do vínculo e do claim,
+ * as recusas sem custo vêm primeiro (encaminhado, sem transcrição, duração,
+ * consentimento e cota, só conferida); só então o áudio é baixado, a cota é
+ * cobrada pela duração medida no arquivo e ele é transcrito. O texto segue o
+ * mesmo caminho de uma frase digitada.
  */
 import { balancesByAccount } from '../../../packages/core/src/ledger/transaction.ts'
 import { transactionInputSchema } from '../../../packages/core/src/ledger/transactionSchema.ts'
@@ -23,6 +29,11 @@ import {
   type ParsedEntry,
   type PhraseFailure,
 } from '../../../packages/core/src/phrase/entryPhrase.ts'
+import {
+  isLikelyHallucination,
+  normalizeSpokenEntry,
+} from '../../../packages/core/src/phrase/spoken.ts'
+import { redactForAi } from '../../../packages/core/src/assistant/redact.ts'
 import {
   AI_TASK_DEFINITIONS,
   entryPartsFromAi,
@@ -44,8 +55,11 @@ import { toLocalDate, type LocalDate } from '../../../packages/core/src/time.ts'
 import { errorResponse, jsonResponse, readJson } from '../_shared/http.ts'
 import { DISABLED_LLM, type LlmRouter } from '../_shared/llm/index.ts'
 import { sameSecret, usableSecret } from '../_shared/secret.ts'
-import type { TelegramApi } from '../_shared/telegramApi.ts'
-import { decodeCallback, type Callback } from './callback.ts'
+import { DISABLED_STT, type Transcriber } from '../_shared/stt/index.ts'
+import { VOICE_MAX_BYTES, type TelegramApi, type TelegramFiles } from '../_shared/telegramApi.ts'
+import { parseBeforeBuying } from '../../../packages/core/src/purchase/phrase.ts'
+import { onBeforeBuying, onWishButton, onWishList, type PlannerSession } from './beforeBuying.ts'
+import { decodeCallback, decodeWishCallback, type Callback } from './callback.ts'
 import { money } from './format.ts'
 import {
   balancesText,
@@ -53,6 +67,7 @@ import {
   entryCard,
   entryKeyboard,
   FOOTERS,
+  heardLine,
   monthText,
   phraseFailureText,
   questionFailureText,
@@ -64,6 +79,9 @@ import {
   reviewKeyboard,
   TEXTS,
   undoneText,
+  VOICE_MAX_SECONDS,
+  VOICE_TEXTS,
+  voiceTooLongText,
   type CategoryOption,
   type EntryView,
   type InlineKeyboard,
@@ -86,15 +104,25 @@ export interface TelegramDeps {
   log(message: string): void
   /** IA de reserva do parser (ADR 0019); sem ela, só o parser local. */
   llm?: LlmRouter
+  /** Transcrição de áudio (fatia 13); sem ela, o bot pede para mandar por texto. */
+  stt?: Transcriber
+  /** Download do áudio pela Bot API (o token fica lá dentro). */
+  files?: TelegramFiles | null
 }
 
 interface Session {
   store: BotStore
   api: TelegramApi
   llm: LlmRouter
+  stt: Transcriber
+  files: TelegramFiles | null
   chatId: number
   userId: string
   today: LocalDate
+  /** Respostas a um áudio saem como resposta a ele. */
+  replyTo?: number
+  /** O que foi ouvido (já mascarado): abre cada resposta com "Ouvi: ...". */
+  heard?: string
 }
 
 const START = /^\/start(?:@\w+)?(?:\s+(\S+))?\s*$/i
@@ -111,8 +139,11 @@ const NO_PREVIEW = { is_disabled: true } as const
 function send(s: Session, text: string, keyboard?: InlineKeyboard) {
   return s.api.call('sendMessage', {
     chat_id: s.chatId,
-    text,
+    text: s.heard === undefined ? text : `${heardLine(s.heard)}\n${text}`,
     link_preview_options: NO_PREVIEW,
+    ...(s.replyTo === undefined
+      ? {}
+      : { reply_parameters: { message_id: s.replyTo, allow_sending_without_reply: true } }),
     ...(keyboard === undefined ? {} : { reply_markup: keyboard }),
   })
 }
@@ -133,6 +164,18 @@ function editKeyboard(s: Session, messageId: number, keyboard: InlineKeyboard) {
     message_id: messageId,
     reply_markup: keyboard,
   })
+}
+
+/** A sessão do "antes de comprar" (ADR 0026) a partir da sessão do bot. */
+function plannerOf(s: Session): PlannerSession {
+  return {
+    store: s.store,
+    userId: s.userId,
+    today: s.today,
+    send: (text, keyboard) => send(s, text, keyboard),
+    edit: (messageId, text, keyboard) => edit(s, messageId, text, keyboard),
+    newId: () => crypto.randomUUID(),
+  }
 }
 
 function categoryNameOf(context: BotContext) {
@@ -225,7 +268,9 @@ async function onPhrase(s: Session, text: string) {
   if (parsed.ok) {
     entry = parsed.entry
   } else {
-    if (!AI_CAN_HELP.has(parsed.reason)) {
+    // Áudio sem nenhum número não vai à IA: quase sempre é ruído ou conversa.
+    const noSpokenAmount = s.heard !== undefined && !/\d/.test(text)
+    if (!AI_CAN_HELP.has(parsed.reason) || noSpokenAmount) {
       await send(s, phraseFailureText(parsed.reason, accountNames))
       return
     }
@@ -266,11 +311,98 @@ async function onPhrase(s: Session, text: string) {
     accountName: context.accounts.find((a) => a.id === input.data.accountId)?.name ?? '',
     categoryName: categoryNameOf(context)(input.data.categoryId),
   }
-  await send(
-    s,
-    entryCard(view, s.today, byAi ? FOOTERS.pendingAi : FOOTERS.pending),
-    entryKeyboard(id),
+  await send(s, entryCard(view, s.today, footerFor(byAi, s.heard !== undefined)), entryKeyboard(id))
+}
+
+function footerFor(byAi: boolean, voice: boolean): string {
+  if (voice) return byAi ? FOOTERS.pendingVoiceAi : FOOTERS.pendingVoice
+  return byAi ? FOOTERS.pendingAi : FOOTERS.pending
+}
+
+/** Lançamento ou pergunta, o mesmo caminho para texto digitado e ouvido. */
+async function onFreeText(s: Session, text: string) {
+  // "Posso comprar…" e "quero…" têm valor e virariam gasto pendente: são
+  // conferidas antes do lançamento (ADR 0026). A primeira leitura, sem as
+  // contas, só decide se vale buscar o contexto.
+  if (text.length <= PHRASE_MAX_LENGTH && parseBeforeBuying(text, []) !== null) {
+    const context = await s.store.context(s.userId)
+    const phrase = parseBeforeBuying(text, context.accounts)
+    if (phrase !== null) {
+      await onBeforeBuying(plannerOf(s), phrase, context)
+      return
+    }
+  }
+  // Sem valor e sem cara de pergunta ("almoço inter"): só é pergunta se o
+  // parser entender; senão é gasto sem valor, com a dica de lançamento (ADR 0023).
+  if (
+    classifyText(text) === 'question' &&
+    (looksLikeQuestion(text) || parseQuestion(text, s.today) !== null)
   )
+    await onQuestion(s, text)
+  else await onPhrase(s, text)
+}
+
+const isForwarded = (m: TelegramMessage) =>
+  m.forward_origin !== undefined ||
+  m.forward_from !== undefined ||
+  m.forward_from_chat !== undefined ||
+  m.forward_date !== undefined
+
+/**
+ * Bytes por segundo de voz, com folga: a voz do Telegram (Opus) fica bem
+ * abaixo de 64 kbit/s. Serve para não confiar só na duração que o aplicativo
+ * declara: um áudio longo declarado como curto é medido pelo tamanho.
+ */
+const VOICE_BYTES_PER_SECOND = 8000
+
+/**
+ * Áudio: do mais barato ao mais caro. Nada é baixado antes de passar por todas
+ * as recusas sem custo, e a cota só é cobrada depois que o download deu certo,
+ * pela maior entre a duração declarada e a medida. O log diz só a etapa, nunca
+ * o texto.
+ */
+async function onVoice(s: Session, message: TelegramMessage, log: (m: string) => void) {
+  s.replyTo = message.message_id
+  const refuse = async (why: string, text: string) => {
+    log(`voice: recusado (${why})`)
+    await send(s, text)
+  }
+  if (isForwarded(message)) return refuse('encaminhado', VOICE_TEXTS.forwarded)
+  const voice = message.voice
+  if (voice === undefined) {
+    return message.video_note === undefined
+      ? refuse('arquivo', VOICE_TEXTS.audioFile)
+      : refuse('video', VOICE_TEXTS.videoNote)
+  }
+  if (!s.stt.enabled || s.files === null) return refuse('sem_stt', VOICE_TEXTS.notConfigured)
+  if (voice.duration < 1) return refuse('curto', VOICE_TEXTS.tooShort)
+  if (voice.duration > VOICE_MAX_SECONDS || (voice.file_size ?? 0) > VOICE_MAX_BYTES) {
+    return refuse('longo', voiceTooLongText(voice.duration))
+  }
+
+  const check = await s.store.transcriptionAllowed(s.userId, voice.duration, false)
+  if (check === 'off') return refuse('desligado', VOICE_TEXTS.off)
+  if (check === 'rate_limited') return refuse('cota', VOICE_TEXTS.rateLimited)
+
+  await s.api.call('sendChatAction', { chat_id: s.chatId, action: 'typing' })
+  const audio = await s.files.fetchVoice(voice.file_id)
+  if (audio === null) return refuse('download', VOICE_TEXTS.downloadFailed)
+  const seconds = Math.max(voice.duration, Math.ceil(audio.byteLength / VOICE_BYTES_PER_SECOND))
+  if (seconds > VOICE_MAX_SECONDS) return refuse('longo', voiceTooLongText(seconds))
+  const gate = await s.store.transcriptionAllowed(s.userId, seconds, true)
+  if (gate === 'off') return refuse('desligado', VOICE_TEXTS.off)
+  if (gate === 'rate_limited') return refuse('cota', VOICE_TEXTS.rateLimited)
+  const result = await s.stt.transcribe(audio)
+  if (!result.ok) return refuse('stt', VOICE_TEXTS.unavailable)
+  if (isLikelyHallucination(result.text)) return refuse('ruido', VOICE_TEXTS.silent)
+
+  // CPF, cartão ou telefone falados não viram descrição nem vão à IA.
+  const heard = redactForAi(result.text)
+  const text = normalizeSpokenEntry(heard)
+  if (text.length > PHRASE_MAX_LENGTH) return refuse('comprido', VOICE_TEXTS.tooLongText)
+  log('voice: transcrito')
+  s.heard = heard
+  await onFreeText(s, text)
 }
 
 async function onQuestion(s: Session, text: string) {
@@ -421,11 +553,21 @@ async function onMessage(deps: TelegramDeps, updateId: number, message: Telegram
     store,
     api: deps.api,
     llm: deps.llm ?? DISABLED_LLM,
+    stt: deps.stt ?? DISABLED_STT,
+    files: deps.files ?? null,
     chatId,
     userId,
     today: toLocalDate(deps.now()),
   }
   try {
+    if (
+      message.voice !== undefined ||
+      message.audio !== undefined ||
+      message.video_note !== undefined
+    ) {
+      await onVoice(s, message, deps.log)
+      return
+    }
     if (text === undefined || text === '') {
       await send(s, TEXTS.notText)
       return
@@ -433,14 +575,7 @@ async function onMessage(deps: TelegramDeps, updateId: number, message: Telegram
     const command = commandOf(text)
     switch (command) {
       case null:
-        // Sem valor e sem cara de pergunta ("almoço inter"): só é pergunta se o
-        // parser entender; senão é gasto sem valor, com a dica de lançamento (ADR 0023).
-        if (
-          classifyText(text) === 'question' &&
-          (looksLikeQuestion(text) || parseQuestion(text, s.today) !== null)
-        )
-          await onQuestion(s, text)
-        else await onPhrase(s, text)
+        await onFreeText(s, text)
         return
       case 'start':
         await send(s, start?.[1] === undefined ? TEXTS.help : TEXTS.alreadyLinked)
@@ -458,6 +593,9 @@ async function onMessage(deps: TelegramDeps, updateId: number, message: Telegram
         return
       case 'revisar':
         await sendNextReview(s, null)
+        return
+      case 'geladeira':
+        await onWishList(plannerOf(s))
         return
       case 'sair':
         await store.unlinkChat(chatId)
@@ -594,22 +732,26 @@ async function onCallback(deps: TelegramDeps, updateId: number, query: TelegramC
 
   // Responde o toque já (some o "carregando" do botão); o resultado vem na edição.
   const cb = decodeCallback(query.data)
+  const wishCb = cb === null ? decodeWishCallback(query.data) : null
   await deps.api.call('answerCallbackQuery', {
     callback_query_id: query.id,
-    ...(cb === null ? { text: TEXTS.staleButton } : {}),
+    ...(cb === null && wishCb === null ? { text: TEXTS.staleButton } : {}),
   })
-  if (cb === null) return
+  if (cb === null && wishCb === null) return
 
   const s: Session = {
     store,
     api: deps.api,
     llm: deps.llm ?? DISABLED_LLM,
+    stt: DISABLED_STT,
+    files: null,
     chatId,
     userId,
     today: toLocalDate(deps.now()),
   }
   try {
-    await onEntryButton(s, message.message_id, cb)
+    if (wishCb !== null) await onWishButton(plannerOf(s), message.message_id, wishCb)
+    else if (cb !== null) await onEntryButton(s, message.message_id, cb)
   } catch (error) {
     await send(s, TEXTS.error)
     throw error

@@ -4,6 +4,7 @@
  * mercado?" pergunta. Regra simples e local, sem IA.
  */
 import { normalizeText } from '../import/normalize.ts'
+import { SPOKEN_NUMBER_WORDS } from '../phrase/spoken.ts'
 
 export type TextKind = 'entry' | 'question'
 
@@ -25,48 +26,11 @@ const QUESTION_WORDS = new Set([
 /**
  * Números por extenso que a IA sabe ler num lançamento ("almoço trinta
  * reais"). Frase sem algarismo e sem nenhum deles não tem valor, então não
- * é lançamento (ADR 0023): "a minha namorada" é conversa.
+ * é lançamento (ADR 0023): "a minha namorada" é conversa. A lista dos
+ * números é a mesma do normalizador da frase falada (fatia 13).
  */
-const NUMBER_WORDS = new Set([
-  'dois',
-  'duas',
-  'tres',
-  'quatro',
-  'cinco',
-  'seis',
-  'sete',
-  'oito',
-  'nove',
-  'dez',
-  'onze',
-  'doze',
-  'treze',
-  'quatorze',
-  'catorze',
-  'quinze',
-  'dezesseis',
-  'dezessete',
-  'dezoito',
-  'dezenove',
-  'vinte',
-  'trinta',
-  'quarenta',
-  'cinquenta',
-  'sessenta',
-  'setenta',
-  'oitenta',
-  'noventa',
-  'cem',
-  'cento',
-  'duzentos',
-  'trezentos',
-  'quatrocentos',
-  'quinhentos',
-  'seiscentos',
-  'setecentos',
-  'oitocentos',
-  'novecentos',
-  'mil',
+const NUMBER_WORDS: ReadonlySet<string> = new Set([
+  ...SPOKEN_NUMBER_WORDS,
   'real',
   'reais',
   'conto',

@@ -202,6 +202,12 @@ function CardStatement({ card }: { card: CardAccount }) {
               limitCents={card.card.limitCents}
               balanceCents={cardBalance(card, transactions)}
             />
+            <p className="mt-3 text-sm">
+              Pensando numa compra?{' '}
+              <Link to={PATHS.beforeBuying} className="underline underline-offset-4">
+                Veja se cabe nas próximas faturas
+              </Link>
+            </p>
           </CardContent>
         </Card>
       )}
