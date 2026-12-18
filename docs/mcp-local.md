@@ -22,13 +22,12 @@ Ele entra com o **seu** login (senha + 2FA) e vê só o que você vê no app. O 
 1. Pegue o código e instale:
 
    ```powershell
-   cd "D:\Meus Documentos\projetos apps\financas-pessoal"
-   git fetch origin
-   git switch feat/mcp-local
+   cd "C:\caminho\da\pasta\do\app"
+   git pull
    pnpm install
    ```
 
-   Se a pasta do projeto tiver outro nome, troque no `cd` e no passo 3.
+   Troque `C:\caminho\da\pasta\do\app` pela pasta onde você clonou, aqui e no passo 3. No macOS e no Linux, use o caminho normal (`~/fin4n`, por exemplo).
 
 2. Entre (uma vez por PC):
 
@@ -49,7 +48,7 @@ Ele entra com o **seu** login (senha + 2FA) e vê só o que você vê no app. O 
 3. Registre no Claude Code (vale em qualquer pasta):
 
    ```powershell
-   claude mcp add financas --scope user -- node "D:\Meus Documentos\projetos apps\financas-pessoal\apps\mcp\bin\servidor.mjs"
+   claude mcp add financas --scope user -- node "C:\caminho\da\pasta\do\app\apps\mcp\bin\servidor.mjs"
    claude mcp list
    ```
 
