@@ -2,6 +2,8 @@
 
 Regras deste projeto para qualquer agente (Claude Code, Codex, Antigravity). O `CLAUDE.md` importa este arquivo; mantenha as regras gerais aqui.
 
+**Se a pessoa quer instalar a própria instância do app** (e não mudar o código), siga o roteiro do [`INSTALAR.md`](INSTALAR.md). Ele diz o que você roda, o que a pessoa faz no navegador e como conferir cada etapa.
+
 Antes de qualquer tarefa, leia `docs/produto.md` (o que o app faz), `docs/arquitetura.md` (como as peças se encaixam e o fluxo do login) e `docs/adr/` (por que cada decisão foi tomada). Antes de começar uma fatia, leia também `docs/roadmap.md` (as próximas fatias e o porquê). Como os agentes, skills e ganchos se organizam: `docs/harness.md`.
 Não reabra uma decisão registrada em ADR sem avisar e explicar o motivo.
 

@@ -23,12 +23,11 @@ Ele entra com o **seu** login (senha + 2FA) e vê só o que você vê no app. O 
 
    ```powershell
    cd "C:\caminho\da\pasta\do\app"
-   git fetch origin
-   git switch feat/mcp-local
+   git pull
    pnpm install
    ```
 
-   Se a pasta do projeto tiver outro nome, troque no `cd` e no passo 3.
+   Troque `C:\caminho\da\pasta\do\app` pela pasta onde você clonou, aqui e no passo 3. No macOS e no Linux, use o caminho normal (`~/fin4n`, por exemplo).
 
 2. Entre (uma vez por PC):
 

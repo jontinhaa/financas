@@ -4,6 +4,10 @@ App de finanças pessoais que roda no PC e no celular (PWA). Você importa o ext
 
 > Este repositório é o portfólio. Todos os dados que aparecem aqui (seed e fixtures) são **fictícios**. A instância pessoal roda separada, num repositório privado (ADR 0020).
 
+## Quer o seu?
+
+Dá para ter o seu, de graça, nos planos gratuitos do Supabase, da Vercel e da Groq. Clone, abra o Claude (ou outro agente) na pasta e peça: "Leia o INSTALAR.md e me guie". Ele conduz etapa por etapa e confere cada uma. Quem cria as contas e digita as senhas é você. Detalhes em [`docs/instalacao.md`](docs/instalacao.md).
+
 ## O que ele faz
 
 - **Importa OFX e CSV** (Itaú e Inter) sem duplicar: cada lançamento guarda um hash, e reimportar o mesmo arquivo não cria nada de novo.

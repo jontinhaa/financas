@@ -11,7 +11,9 @@ coverage/
 !.env.example
 
 # supabase local
-supabase/.temp/
+**/supabase/.temp/
+# PowerShell não expande o ~: o CLI cria uma pasta chamada ~ aqui dentro
+/~/
 supabase/.branches/
 
 # backups e exportações com dados reais
@@ -38,6 +40,9 @@ dados-reais/
 # exceção: arquivos FICTÍCIOS de teste ficam em pastas fixtures/
 !**/fixtures/**/*.ofx
 !**/fixtures/**/*.csv
+
+# progresso da instalação guiada (INSTALAR.md)
+.instalacao/
 
 # escritório de agentes (arquivos locais)
 .escritorio/
