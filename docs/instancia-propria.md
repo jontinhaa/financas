@@ -8,10 +8,10 @@ O desenho e os motivos estão em `docs/arquitetura.md` e nos ADRs 0011, 0012 e 0
 
 O repositório já vem preparado para agentes: o `AGENTS.md` traz as regras (dinheiro em centavos, RLS em toda tabela, nada de segredo no git, IA com o mínimo de dados) e o `CLAUDE.md` liga essas regras ao Claude Code. Ao abrir uma sessão na pasta, um gancho traz a versão nova do GitHub quando é seguro (ADR 0022).
 
-Para montar a sua instância com a ajuda dele, clone, abra o Claude Code na pasta e peça algo como:
+O roteiro que o agente segue, etapa por etapa e com uma checagem no fim de cada uma, está no [`INSTALAR.md`](../INSTALAR.md). Para montar a sua instância com a ajuda dele, clone, abra o Claude Code na pasta e peça algo como:
 
 ```text
-Leia o AGENTS.md e o docs/instancia-propria.md e me guie para subir a minha instância, um passo por vez.
+Leia o INSTALAR.md e me guie para subir a minha instância, uma etapa por vez.
 Eu mesmo crio as contas e colo as chaves no .env e nos painéis; não leia nem escreva o .env.
 Antes de qualquer coisa que mexa em produção (migração, deploy de função, segredo), me mostre o comando e espere o meu ok.
 ```
@@ -74,6 +74,8 @@ pnpm test:integration      # fluxo real contra o Supabase local
    Dá para fazer tudo isso com `pnpm supabase config push`, mas revise antes o bloco `auth` do `config.jsonc`: ele tem URLs locais e o intervalo de 1 s.
 
 5. Edge Functions:
+
+   > **No PowerShell, troque `~` por `$HOME`** nos comandos abaixo. Ele não expande o `~`, e o CLI cria uma pasta chamada `~` dentro do repositório. No Git Bash, o `~` funciona.
 
    > **Cuidado com o `secrets set` na pasta do projeto.** Rodado ali, o CLI lê o `supabase/config.jsonc` e manda junto os segredos de desenvolvimento do bloco `edge_runtime.secrets`: token falso do bot, segredo público do webhook, `TELEGRAM_API_BASE` e IA apontando para `127.0.0.1`. Com isso, o bot e a IA quebram em produção, e o segredo do webhook fica igual ao do repositório. Por isso, todo `secrets set` deste guia usa `--workdir` numa pasta sem `supabase/` e `--remote` com o ref do projeto. Os comandos continuam saindo da raiz do repositório, por causa do `pnpm`.
 
