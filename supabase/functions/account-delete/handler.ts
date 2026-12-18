@@ -8,7 +8,7 @@
  */
 import { z } from 'zod'
 
-import { bearerToken, secondsSinceTotp, type Claims } from '../_shared/auth.ts'
+import { bearerToken, isAppToken, secondsSinceTotp, type Claims } from '../_shared/auth.ts'
 import { corsHeaders, errorResponse, jsonResponse, readJson } from '../_shared/http.ts'
 
 export const RECENT_TOTP_SECONDS = 10 * 60
@@ -31,7 +31,7 @@ export function createAccountDeleteHandler(deps: AccountDeleteDeps) {
     try {
       const token = bearerToken(req)
       const claims = token === null ? null : await deps.verifyToken(token)
-      if (claims === null) return errorResponse('unauthorized', cors)
+      if (claims === null || isAppToken(claims)) return errorResponse('unauthorized', cors)
       if (claims.aal !== 'aal2') return errorResponse('mfa_required', cors)
 
       const elapsed = secondsSinceTotp(claims, deps.nowSeconds())

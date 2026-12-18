@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { Button } from '../../../components/ui/button.tsx'
 import { Checkbox } from '../../../components/ui/checkbox.tsx'
 import { Label } from '../../../components/ui/label.tsx'
+import { ClaudeNotice } from '../../connect/ui/ClaudeNotice.tsx'
 import { PRIVACY_POLICY_VERSION } from '../../legal/policy.ts'
 import { PATHS } from '../domain/authStep.ts'
 import type { AuthErrorCode } from '../domain/errors.ts'
@@ -24,12 +25,13 @@ export function AcceptPolicyPage() {
       description="Antes de continuar, leia e aceite a versão atual da política."
       footer={<SignOutButton />}
     >
+      <ClaudeNotice step="policy" />
       <p className="text-sm">
         Em resumo: guardamos só o que você digita ou importa, para fazer o app funcionar. Outras
         contas não enxergam os seus dados, e você pode exportar ou apagar tudo quando quiser.
       </p>
       <Link
-        className="text-sm text-primary underline underline-offset-4"
+        className="text-sm text-link underline underline-offset-4"
         to={PATHS.privacy}
         target="_blank"
         rel="noopener"

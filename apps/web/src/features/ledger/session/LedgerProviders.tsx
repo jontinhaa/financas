@@ -5,6 +5,7 @@ import type { LedgerGateway } from '../data/ledgerGateway.ts'
 import { ok, type LedgerResult } from '../domain/errors.ts'
 import type { Account, Category, Tag } from '../domain/types.ts'
 import { LedgerDataContext, LedgerGatewayContext, type LedgerData } from './ledgerContext.ts'
+import { trackLedgerWrites } from './ledgerWrites.ts'
 import { useLedgerGateway } from './useLedger.ts'
 
 export function LedgerGatewayProvider({
@@ -14,7 +15,8 @@ export function LedgerGatewayProvider({
   gateway: LedgerGateway
   children: ReactNode
 }) {
-  return <LedgerGatewayContext value={gateway}>{children}</LedgerGatewayContext>
+  const tracked = useMemo(() => trackLedgerWrites(gateway), [gateway])
+  return <LedgerGatewayContext value={tracked}>{children}</LedgerGatewayContext>
 }
 
 const EMPTY: never[] = []

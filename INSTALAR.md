@@ -198,8 +198,6 @@ Guia: [`docs/mcp-local.md`](docs/mcp-local.md).
 
 ## Etapa 12 (opcional). Claude e Muse como conector, no celular e na web
 
-**Só se existir a pasta `supabase/functions/mcp`.** Ela chega com a fatia 19. Se não existir, diga à pessoa que esse passo ainda não está nesta versão e pule.
-
 Guia: `docs/mcp-remoto.md`. Pontos de atenção:
 
 - O cliente do Claude é **confidencial**, com `client_secret_post`; o segredo dele vai só no claude.ai.

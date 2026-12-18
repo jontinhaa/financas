@@ -5,7 +5,7 @@
 -- de escrever teste para ela. Regras no ADR 0012.
 -- =============================================================================
 begin;
-select plan(12);
+select plan(14);
 
 select is(
   (select array_agg(tablename::text order by tablename) from pg_tables
@@ -21,11 +21,33 @@ select is(
         select 1 from pg_policies p
         where p.schemaname = 'public' and p.tablename = t.tablename
           and p.permissive = 'RESTRICTIVE'
-          and p.qual like '%aal2%'
+          and ((p.qual like '%aal2%' and p.qual like '%client_id%') or p.qual like '%mcp_gate%')
           and 'authenticated' = any (p.roles)
       )),
   null,
-  'toda tabela de public tem política restrictive exigindo aal2'
+  'toda tabela de public tem política restrictive exigindo aal2 sem cliente OAuth (ou o portão do MCP)'
+);
+
+-- Toda política que exige aal2 também recusa token de cliente OAuth (ADR 0030):
+-- se um dia o token do Claude sair aal2, ele não abre a tabela nova. Escreva
+-- (select auth.jwt() ->> 'aal') = 'aal2' and (select auth.jwt() ->> 'client_id') is null.
+select is(
+  (select array_agg(policyname::text order by policyname) from pg_policies
+    where schemaname = 'public' and permissive = 'RESTRICTIVE'
+      and (coalesce(qual, '') || coalesce(with_check, '')) like '%aal2%'
+      and (coalesce(qual, '') || coalesce(with_check, '')) not like '%client_id%'),
+  null,
+  'nenhuma política exige aal2 sem recusar o token de cliente OAuth'
+);
+
+-- O portão do MCP remoto (ADR 0030) só vale nas tabelas que o conector usa.
+-- Uma tabela nova com ele abriria dados para o Claude sem ninguém decidir.
+select is(
+  (select array_agg(distinct tablename::text order by tablename::text) from pg_policies
+    where schemaname = 'public'
+      and (qual like '%mcp_gate%' or with_check like '%mcp_gate%')),
+  array['accounts', 'budgets', 'categories', 'category_rules', 'reimbursements', 'transactions'],
+  'o portão do MCP fica só nas 6 tabelas do conector'
 );
 
 select is(

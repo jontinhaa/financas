@@ -7,6 +7,9 @@ import type { BudgetRow, CategoryRule, ReimbursementLink, TransactionInput } fro
 
 import type { FinancasStore, StoreAccount, StoreCategory, StoreTransaction } from './store.ts'
 
+/** Quanto a prévia de exclusão vale, como em mcp_preview_delete. */
+const PREVIEW_MS = 5 * 60 * 1000
+
 export const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 
 export const ACCOUNTS = {
@@ -152,6 +155,9 @@ export function createFakeStore(data: FakeData = sampleData(), now = () => new D
     ...input,
   })
 
+  // Prévias de exclusão, como private.mcp_delete_previews: uma por lançamento.
+  const previews = new Map<string, { token: string; at: number }>()
+
   return {
     data,
     listAccounts: () => Promise.resolve(byName(data.accounts)),
@@ -182,10 +188,22 @@ export function createFakeStore(data: FakeData = sampleData(), now = () => new D
       data.transactions[index] = apply(current, input)
       return Promise.resolve(true)
     },
-    deleteTransaction: (txId) => {
+    previewDelete: (txId) => {
+      if (!data.transactions.some((t) => t.id === txId)) return Promise.resolve(null)
+      const token = crypto.randomUUID()
+      previews.set(txId, { token, at: now().getTime() })
+      return Promise.resolve(token)
+    },
+    confirmDelete: (txId, token) => {
+      const preview = previews.get(txId)
+      const valid = preview?.token === token && now().getTime() - preview.at <= PREVIEW_MS
+      if (!valid) {
+        return Promise.resolve('expired' as const)
+      }
+      previews.delete(txId)
       const before = data.transactions.length
       data.transactions = data.transactions.filter((t) => t.id !== txId)
-      return Promise.resolve(data.transactions.length < before)
+      return Promise.resolve(data.transactions.length < before ? 'deleted' : 'not_found')
     },
   }
 }

@@ -20,6 +20,7 @@ import {
   TRANSACTION_KINDS,
   WISH_STATUSES,
   type BudgetRow,
+  type InsightRow,
   type StoredSeries,
 } from '@financas/core'
 
@@ -61,6 +62,9 @@ const ACCOUNT_COLUMNS =
 const CATEGORY_COLUMNS = 'id, name, kind, parent_id, archived_at'
 const TRANSACTION_COLUMNS =
   'id, account_id, category_id, amount_cents, occurred_on, description, source, status, created_at, import_id, bank_description, transfer_id, installment_group_id, installment_number, installment_count, transaction_tags(tag_id)'
+/** Só o que o InsightRow usa: os painéis leem o histórico inteiro (ADR 0035). */
+const INSIGHT_COLUMNS =
+  'id, account_id, category_id, amount_cents, occurred_on, description, status, bank_description, transfer_id, installment_group_id, installment_number, installment_count, transaction_tags(tag_id)'
 const IMPORT_COLUMNS =
   'id, account_id, format, first_date, last_date, rows_total, rows_inserted, created_at'
 const RULE_COLUMNS = 'id, pattern, category_id, hits, updated_at'
@@ -127,6 +131,7 @@ interface TransactionRow {
   installment_count: number | null
   transaction_tags: { tag_id: string }[]
 }
+type InsightDbRow = Omit<TransactionRow, 'source' | 'created_at' | 'import_id'>
 interface ImportRow {
   id: string
   account_id: string
@@ -200,6 +205,27 @@ const toTransaction = (r: TransactionRow): Transaction => ({
           count: r.installment_count,
         },
 })
+
+/** Parcela só com as três colunas juntas, como em toTransaction. */
+const toInsightRow = (r: InsightDbRow): InsightRow => {
+  const installment =
+    r.installment_group_id !== null && r.installment_number !== null && r.installment_count !== null
+  return {
+    id: r.id,
+    accountId: r.account_id,
+    categoryId: r.category_id,
+    amountCents: r.amount_cents,
+    occurredOn: r.occurred_on,
+    transferId: r.transfer_id,
+    description: r.description,
+    bankDescription: r.bank_description,
+    tagIds: r.transaction_tags.map((t) => t.tag_id),
+    status: oneOf(STATUSES, r.status),
+    installmentGroupId: installment ? r.installment_group_id : null,
+    installmentNumber: installment ? r.installment_number : null,
+    installmentCount: installment ? r.installment_count : null,
+  }
+}
 
 const toImport = (r: ImportRow): ImportRecord => ({
   id: r.id,
@@ -908,6 +934,25 @@ export function createSupabaseLedgerGateway(supabase: AppSupabaseClient): Ledger
           .order('occurred_on')
           .limit(1)
         return settle(response, (rows) => rows[0]?.occurred_on ?? null)
+      }),
+
+    listInsightRows: () =>
+      guard(async () => {
+        // Ordem total (data e id): sem ela, a paginação pode repetir ou pular linha.
+        const rows = await fetchAllPages<InsightDbRow>((from, to) =>
+          supabase
+            .from('transactions')
+            .select(INSIGHT_COLUMNS)
+            .order('occurred_on')
+            .order('id')
+            .range(from, to),
+        )
+        if (!rows.ok) return rows
+        try {
+          return ok(rows.value.map(toInsightRow))
+        } catch {
+          return fail('unknown')
+        }
       }),
 
     listBudgets: () =>

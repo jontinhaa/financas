@@ -48,6 +48,12 @@ export {
   TAG_NAME_MAX_LENGTH,
 } from './ledger/transaction.ts'
 export type { PeriodSummary } from './ledger/transaction.ts'
+export {
+  findRecentTwin,
+  LIKELY_REPEAT_WINDOW_MS,
+  SAME_ENTRY_WINDOW_MS,
+} from './ledger/recentTwin.ts'
+export type { RecentTwin, TwinCandidate, TwinEntry } from './ledger/recentTwin.ts'
 export { openingBalanceSchema, transactionInputSchema } from './ledger/transactionSchema.ts'
 export type { TransactionInput } from './ledger/transactionSchema.ts'
 export { ACCOUNT_KINDS, TRANSACTION_KINDS } from './ledger/kinds.ts'
@@ -63,5 +69,6 @@ export * from './assistant/index.ts'
 export * from './purchase/index.ts'
 export * from './recurring/index.ts'
 export * from './pix/index.ts'
+export * from './insights/index.ts'
 export { FOCUS_MAX_COUNT, focusFilterSchema } from './alerts/focusFilter.ts'
 export type { FocusFilter } from './alerts/focusFilter.ts'

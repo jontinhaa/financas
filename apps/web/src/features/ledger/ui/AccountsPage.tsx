@@ -181,7 +181,7 @@ function Accounts() {
       )}
 
       {archived.length > 0 && (
-        <details className="rounded-xl border bg-card px-4 py-1">
+        <details className="rounded-2xl border bg-card px-4 py-1">
           <summary className="cursor-pointer py-3 text-sm font-medium">
             Arquivadas ({archived.length})
           </summary>

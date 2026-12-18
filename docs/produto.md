@@ -39,6 +39,7 @@ Documentos de origem (Claude Docs):
 - Financin: botão flutuante que abre um chat com as perguntas e os lançamentos do app, com continuações ("e no mês passado?") e "onde mais gastei" (ADR 0021)
 - Financin que conversa: acha o assunto por categoria, tag, conta ou nome na descrição ("quanto gastei com a Bia?"), pergunta de volta com botões quando não tem certeza, responde previsão, "quanto ainda posso gastar", lista e maiores gastos, e abre com um destaque do mês (ADR 0023)
 - Confirmar, editar ou desfazer lançamento por botões no Telegram; fila de revisão também pelo bot
+- Lupa: botão de busca no topo que leva direto à tela ou ao gráfico certo ("qual o gráfico do meu dia mais gastão?"). A busca roda no aparelho, com sinônimos e tolerância a erro de digitação; quando ela não basta, a pessoa toca em Perguntar à IA, que só escolhe entre as telas que a busca achou. Se o app não tem aquilo, a lupa diz que não tem, explica quando é algo fora do app e mostra as telas mais parecidas. Todo texto da lupa vem do catálogo de telas, nunca da IA (ADR 0037)
 
 ## Próximas fatias
 

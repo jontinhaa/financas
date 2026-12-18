@@ -6,9 +6,11 @@
  * Quem filtra por pessoa é a RLS do banco: nenhum método recebe user_id.
  */
 import type {
+  AiTask,
   BudgetRow,
   Cents,
   ImportFormat,
+  InsightRow,
   LocalDate,
   StoredSeries,
   WishStatus,
@@ -158,6 +160,11 @@ export interface LedgerGateway {
   listTransactionsByIds: (ids: readonly string[]) => Promise<LedgerResult<Transaction[]>>
   /** Data do lançamento mais antigo; null = nenhum ainda. */
   firstTransactionDate: () => Promise<LedgerResult<LocalDate | null>>
+  /**
+   * O histórico inteiro para os painéis (ADR 0035), do mais antigo ao mais
+   * novo, só com as colunas que o InsightRow usa, lido em páginas.
+   */
+  listInsightRows: () => Promise<LedgerResult<InsightRow[]>>
 
   /** Todos os tetos já definidos; o core escolhe o que vale em cada mês. */
   listBudgets: () => Promise<LedgerResult<BudgetRow[]>>
@@ -245,7 +252,7 @@ export interface LedgerGateway {
    * Manda à função assistant o texto que o parser local não entendeu. Volta a
    * leitura da IA ainda sem validar: quem confere é o core, fora da carga inicial.
    */
-  interpretWithAi: (task: 'entry' | 'question', text: string) => Promise<LedgerResult<unknown>>
+  interpretWithAi: (task: AiTask, text: string) => Promise<LedgerResult<unknown>>
 
   /**
    * Chave Pix da própria pessoa, para o "Cobrar" (ADR 0028). Só o app lê:

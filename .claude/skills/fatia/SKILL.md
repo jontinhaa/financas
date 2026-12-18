@@ -1,6 +1,6 @@
 ---
 name: fatia
-description: Conduz uma fatia do roadmap do Finanças de ponta a ponta, em loop - retomar, planejar com os especialistas (engenheiro-dados e designer-ux), construir, verificar até ficar verde, revisar com o pente-fino e fechar. Use quando o usuário disser "/fatia", "bora a fatia 12", "começa a próxima fatia", "toca a prova do Open Finance" ou pedir para executar um item do docs/roadmap.md.
+description: Conduz uma fatia do roadmap do Fin4n de ponta a ponta, em loop - retomar, planejar com os especialistas (engenheiro-dados e designer-ux), construir, verificar até ficar verde, revisar com o pente-fino e fechar. Use quando o usuário disser "/fatia", "bora a fatia 12", "começa a próxima fatia", "toca a prova do Open Finance" ou pedir para executar um item do docs/roadmap.md.
 when_to_use: Início ou retomada de qualquer fatia ou prova de conceito listada em docs/roadmap.md. Não use para correções pontuais fora do roadmap.
 argument-hint: "[número da fatia ou nome; vazio = a próxima do roadmap]"
 ---

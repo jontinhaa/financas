@@ -68,7 +68,7 @@ function CardStatementGate() {
   if (account === undefined || !isCardAccount(account)) {
     return (
       <>
-        <h1 className="text-2xl font-semibold tracking-tight">Fatura</h1>
+        <h1 className="text-3xl font-bold tracking-tight">Fatura</h1>
         <Card>
           <CardContent className="flex flex-col items-start gap-3 pt-6">
             <p className="text-sm">
@@ -105,7 +105,7 @@ function CardStatement({ card }: { card: CardAccount }) {
 
   const header = (
     <div className="flex flex-col gap-1">
-      <h1 className="text-2xl font-semibold tracking-tight">{card.name}</h1>
+      <h1 className="text-3xl font-bold tracking-tight">{card.name}</h1>
       <p className="text-sm text-muted-foreground">
         Fecha dia {card.card.closingDay} · vence dia {card.card.dueDay}
       </p>

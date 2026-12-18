@@ -24,4 +24,6 @@ export const SECURITY_EVENT_LABELS: Record<string, string> = {
   data_exported: 'Dados exportados',
   pix_key_changed: 'Chave Pix trocada',
   pix_key_removed: 'Chave Pix apagada',
+  oauth_grant_approved: 'Claude conectado',
+  oauth_grant_revoked: 'Acesso do Claude cortado',
 }

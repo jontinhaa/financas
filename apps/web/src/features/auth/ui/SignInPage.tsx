@@ -10,6 +10,7 @@ import { PATHS } from '../domain/authStep.ts'
 import { signInSchema } from '../domain/schemas.ts'
 import type { SignOutNotice } from '../session/authContext.ts'
 import { useAuth } from '../session/useAuth.ts'
+import { ClaudeNotice } from '../../connect/ui/ClaudeNotice.tsx'
 import { SharedNotice } from '../../share/SharedNotice.tsx'
 import { AuthLayout } from './AuthLayout.tsx'
 import { FormError } from './FormError.tsx'
@@ -44,21 +45,19 @@ export function SignInPage() {
       description="Use o e-mail e a senha da sua conta. Depois, o código do app autenticador."
       footer={
         <>
-          <Link
-            className="text-primary underline-offset-4 hover:underline"
-            to={PATHS.forgotPassword}
-          >
+          <Link className="text-link underline-offset-4 hover:underline" to={PATHS.forgotPassword}>
             Esqueci a senha
           </Link>
           <span className="text-muted-foreground">
             Ainda não tem conta?{' '}
-            <Link className="text-primary underline-offset-4 hover:underline" to={PATHS.signUp}>
+            <Link className="text-link underline-offset-4 hover:underline" to={PATHS.signUp}>
               Criar conta
             </Link>
           </span>
         </>
       }
     >
+      <ClaudeNotice step="sign_in" />
       <SharedNotice step="sign_in" />
       {notice !== null && <Alert>{NOTICES[notice]}</Alert>}
       <FormError code={form.formError} />

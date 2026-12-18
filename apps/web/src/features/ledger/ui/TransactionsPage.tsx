@@ -7,7 +7,7 @@ import {
   summarizeLedger,
   type YearMonth,
 } from '@financas/core'
-import { ChevronLeft, ChevronRight, Upload } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Shapes, Upload } from 'lucide-react'
 import { useCallback, useId } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 
@@ -89,12 +89,20 @@ function Transactions() {
       <PageHeader
         title="Lançamentos"
         action={
-          <Button asChild variant="outline" size="sm">
-            <Link to={PATHS.importStatement}>
-              <Upload aria-hidden />
-              Importar extrato
-            </Link>
-          </Button>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button asChild variant="outline" size="sm">
+              <Link to={PATHS.categories}>
+                <Shapes aria-hidden />
+                Categorias
+              </Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link to={PATHS.importStatement}>
+                <Upload aria-hidden />
+                Importar extrato
+              </Link>
+            </Button>
+          </div>
         }
       />
 

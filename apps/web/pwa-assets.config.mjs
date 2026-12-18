@@ -3,7 +3,7 @@
 //   pnpm dlx @vite-pwa/assets-generator@2.0.0
 // O SVG já tem fundo cheio e a marca dentro da zona segura (80% do centro),
 // então nenhum ícone precisa de margem.
-const background = '#0f4d44' // --primary do tema claro (index.css)
+const background = '#000000' // fundo do ícone: o preto do tema Noite (ADR 0033 e 0034)
 
 export default {
   headLinkOptions: { preset: '2023' },

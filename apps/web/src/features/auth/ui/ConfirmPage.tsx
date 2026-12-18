@@ -51,11 +51,11 @@ export function ConfirmPage() {
       footer={
         error !== null && (
           <>
-            <Link className="text-primary underline-offset-4 hover:underline" to={PATHS.signIn}>
+            <Link className="text-link underline-offset-4 hover:underline" to={PATHS.signIn}>
               Ir para entrar
             </Link>
             <Link
-              className="text-primary underline-offset-4 hover:underline"
+              className="text-link underline-offset-4 hover:underline"
               to={PATHS.forgotPassword}
             >
               Pedir link de senha de novo
