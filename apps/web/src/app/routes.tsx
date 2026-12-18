@@ -96,12 +96,30 @@ export const routes: RouteObject[] = [
         }),
       },
       {
+        path: PATHS.oauthConsent,
+        lazy: async () => ({
+          Component: (await import('../features/connect/ui/ConsentPage.tsx')).ConsentPage,
+        }),
+      },
+      {
         element: <AppShell />,
         children: [
           {
             path: PATHS.home,
             lazy: async () => ({
               Component: (await import('../features/home/HomePage.tsx')).HomePage,
+            }),
+          },
+          {
+            path: PATHS.panels,
+            lazy: async () => ({
+              Component: (await import('../features/insights/ui/PanelsPage.tsx')).PanelsPage,
+            }),
+          },
+          {
+            path: PATHS.wrapped,
+            lazy: async () => ({
+              Component: (await import('../features/wrapped/ui/WrappedPage.tsx')).WrappedPage,
             }),
           },
           {

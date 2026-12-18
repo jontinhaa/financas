@@ -28,11 +28,11 @@ export function KindToggle({
           <label
             key={kind}
             className={cn(
-              'flex h-11 cursor-pointer items-center justify-center rounded-md text-sm font-medium has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring',
+              'flex h-11 cursor-pointer items-center justify-center rounded-md text-sm font-medium transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring',
               value === kind
                 ? kind === 'expense'
-                  ? 'bg-card text-expense shadow-xs'
-                  : 'bg-card text-income shadow-xs'
+                  ? 'bg-secondary text-expense'
+                  : 'bg-secondary text-income'
                 : 'text-muted-foreground',
             )}
           >

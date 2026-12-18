@@ -23,7 +23,7 @@ export function AlertsPage() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Avisos</h1>
+        <h1 className="text-3xl font-bold tracking-tight">Avisos</h1>
         <p className="text-sm text-muted-foreground">
           Os vigias olham seus lançamentos a cada 15 minutos e avisam aqui.{' '}
           <Link to={PATHS.settings} className="font-medium underline underline-offset-4">

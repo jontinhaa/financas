@@ -68,7 +68,7 @@ export function EnrollMfaPage() {
             <>
               <img
                 src={enrollment.qrCode}
-                alt="QR code para adicionar o Finanças no app autenticador"
+                alt="QR code para adicionar o Fin4n no app autenticador"
                 width={192}
                 height={192}
                 className="self-center rounded-lg bg-white p-2"

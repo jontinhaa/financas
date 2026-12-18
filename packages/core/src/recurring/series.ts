@@ -322,11 +322,33 @@ function yearlySeries(
 export function detectSeries(rows: readonly SeriesRow[], today: LocalDate): Series[] {
   const from = addDays(today, -SERIES_LOOKBACK_DAYS)
   const groups = new Map<string, Group>()
+  // O extrato repete as mesmas descrições: normaliza cada texto uma vez só.
+  interface Text {
+    key: string | null
+    installment: boolean
+    toPerson: boolean
+    yearlyWord: boolean
+  }
+  const texts = new Map<string, Text>()
+  const textOf = (description: string): Text => {
+    let text = texts.get(description)
+    if (text === undefined) {
+      const key = seriesKeyOf(description)
+      text = {
+        key,
+        installment: looksLikeInstallment(description),
+        toPerson: key !== null && isPersonTransfer(description),
+        yearlyWord: key !== null && hasYearlyWord(description),
+      }
+      texts.set(description, text)
+    }
+    return text
+  }
   for (const row of rows) {
     if (row.amountCents >= 0 || row.transferId !== null || row.installmentGroupId !== null) continue
     if (row.occurredOn < from || row.occurredOn > today) continue
-    if (row.onCard && looksLikeInstallment(row.description)) continue
-    const key = seriesKeyOf(row.description)
+    const { key, installment, toPerson, yearlyWord } = textOf(row.description)
+    if (row.onCard && installment) continue
     if (key === null) continue
     const charge = {
       id: row.id,
@@ -336,16 +358,11 @@ export function detectSeries(rows: readonly SeriesRow[], today: LocalDate): Seri
     }
     const group = groups.get(key)
     if (group === undefined) {
-      groups.set(key, {
-        key,
-        charges: [charge],
-        toPerson: isPersonTransfer(row.description),
-        yearlyWord: hasYearlyWord(row.description),
-      })
+      groups.set(key, { key, charges: [charge], toPerson, yearlyWord })
     } else {
       group.charges.push(charge)
-      group.toPerson ||= isPersonTransfer(row.description)
-      group.yearlyWord ||= hasYearlyWord(row.description)
+      group.toPerson ||= toPerson
+      group.yearlyWord ||= yearlyWord
     }
   }
 

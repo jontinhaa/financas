@@ -52,7 +52,7 @@ async function getStore() {
 
 const options = {
   tools: TOOLS,
-  context: { getStore, now: () => new Date(), deletePreviews: new Map() },
+  context: { getStore, now: () => new Date() },
   log: (message) => process.stderr.write(`[financas-mcp] ${message}\n`),
 }
 

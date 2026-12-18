@@ -35,3 +35,21 @@ Object.defineProperty(navigator, 'clipboard', {
 Element.prototype.scrollIntoView = function scrollIntoView(): void {
   // nada a rolar no jsdom
 }
+
+// O jsdom não tem matchMedia. Padrão: nenhuma preferência ligada; o teste de
+// "menos movimento" troca por um que responde sim.
+if (typeof window.matchMedia !== 'function') {
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    writable: true,
+    value: (query: string): MediaQueryList =>
+      ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        dispatchEvent: () => false,
+      }) as unknown as MediaQueryList,
+  })
+}

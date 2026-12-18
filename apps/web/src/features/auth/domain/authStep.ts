@@ -83,6 +83,14 @@ export const PATHS = {
   recurring: '/contas-que-voltam',
   xray: '/raio-x',
   closing: '/fechamento',
+  /**
+   * Painéis e retrospectiva (plano dos painéis, fatia 20). A rota e a
+   * liberação no passo `ready` entram junto com as telas, na fatia 20b.
+   */
+  panels: '/paineis',
+  wrapped: '/retrospectiva',
+  /** Aprovação do conector do Claude (fatia 19); o caminho é o do config do Auth. */
+  oauthConsent: '/oauth/consent',
 } as const
 
 /** Painel do mês na tela inicial ("AAAA-MM"). */
@@ -146,6 +154,9 @@ const ALLOWED: Record<Exclude<AuthStep, 'loading' | 'error'>, readonly string[]>
     PATHS.recurring,
     PATHS.xray,
     PATHS.closing,
+    PATHS.panels,
+    PATHS.wrapped,
+    PATHS.oauthConsent,
   ],
 }
 
@@ -173,11 +184,14 @@ export function isAlwaysOpen(pathname: string): boolean {
  * A primeira rota da lista de cada passo é o destino padrão.
  * `recoveryCodesReturnTo`: quem gerou códigos novos a partir de outra tela
  * (Ajustes) volta para ela ao sair da tela dos códigos, e não para o Início.
+ * `consentPending`: o Claude espera a aprovação (fatia 19); ao terminar a
+ * entrada (2FA, códigos, política), a pessoa vai para ela, e não para o Início.
  */
 export function redirectFor(
   step: AuthStep,
   pathname: string,
   recoveryCodesReturnTo: string | null = null,
+  consentPending = false,
 ): string | null {
   // Carregando ou com erro: a pessoa fica onde está (o StepGate mostra o aviso).
   if (step === 'loading' || step === 'error' || ALWAYS_OPEN.includes(pathname)) return null
@@ -190,5 +204,6 @@ export function redirectFor(
   ) {
     return recoveryCodesReturnTo
   }
+  if (step === 'ready' && consentPending) return PATHS.oauthConsent
   return allowed[0] ?? PATHS.signIn
 }

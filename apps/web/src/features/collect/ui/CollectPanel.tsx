@@ -113,7 +113,7 @@ function ChargePreview({
           value={message}
           rows={4}
           maxLength={500}
-          className="w-full rounded-lg border border-input bg-card px-3 py-2 text-base text-card-foreground"
+          className="w-full rounded-lg border border-input bg-background px-3 py-2 text-base text-foreground"
           onChange={(e) => {
             setMessage(e.target.value)
             setCopied(false)

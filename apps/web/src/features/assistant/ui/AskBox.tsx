@@ -256,7 +256,7 @@ function Result({
           Lançado: {view.description}.{' '}
           <Link
             to={transactionPath(view.id)}
-            className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline"
+            className="inline-flex min-h-11 items-center font-medium text-link underline-offset-4 hover:underline"
           >
             Editar
           </Link>

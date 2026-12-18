@@ -14,9 +14,20 @@ export const claimsSchema = z.object({
   aal: z.enum(['aal1', 'aal2']),
   amr: z.array(amrEntrySchema).default([]),
   session_id: z.string().optional(),
+  /** Só nos tokens que o servidor OAuth emite para um app (o conector do Claude, ADR 0030). */
+  client_id: z.string().optional(),
 })
 
 export type Claims = z.infer<typeof claimsSchema>
+
+/**
+ * Token emitido pelo servidor OAuth para um app (o conector do Claude). Só a
+ * função mcp aceita esse token; as outras recusam, mesmo que um dia ele saia
+ * aal2 (ADR 0030).
+ */
+export function isAppToken(claims: Claims): boolean {
+  return claims.client_id !== undefined
+}
 
 export function bearerToken(req: Request): string | null {
   const header = req.headers.get('Authorization') ?? ''

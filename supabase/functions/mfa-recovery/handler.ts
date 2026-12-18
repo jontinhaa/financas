@@ -19,7 +19,7 @@
 import { z } from 'zod'
 
 import { normalizeRecoveryCode } from '../../../packages/core/src/auth/recoveryCode.ts'
-import { bearerToken, type Claims } from '../_shared/auth.ts'
+import { bearerToken, isAppToken, type Claims } from '../_shared/auth.ts'
 import { corsHeaders, errorResponse, jsonResponse, readJson } from '../_shared/http.ts'
 
 export interface MfaRecoveryDeps {
@@ -49,7 +49,9 @@ export function createMfaRecoveryHandler(deps: MfaRecoveryDeps) {
     try {
       const token = bearerToken(req)
       const claims = token === null ? null : await deps.verifyToken(token)
-      if (token === null || claims === null) return errorResponse('unauthorized', cors)
+      if (token === null || claims === null || isAppToken(claims)) {
+        return errorResponse('unauthorized', cors)
+      }
 
       const body = bodySchema.safeParse(await readJson(req))
       if (!body.success) return errorResponse('invalid_input', cors)

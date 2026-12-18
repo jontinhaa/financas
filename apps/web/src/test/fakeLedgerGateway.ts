@@ -18,9 +18,11 @@ import {
   BUILTIN_MONITOR_KEYS,
   monthRange,
   transactionInputSchema,
+  type AiTask,
   type BudgetRow,
   type Cents,
   type ImportFormat,
+  type InsightRow,
   type LocalDate,
   type MonitorKey,
   type StoredSeries,
@@ -710,6 +712,33 @@ export class FakeLedgerGateway implements LedgerGateway {
   firstTransactionDate = () =>
     this.respond(() => ok(this.transactions.map((t) => t.occurredOn).sort()[0] ?? null))
 
+  listInsightRows = () =>
+    this.respond(() =>
+      ok(
+        [...this.transactions]
+          .sort(
+            (a, b) =>
+              (a.occurredOn < b.occurredOn ? -1 : a.occurredOn > b.occurredOn ? 1 : 0) ||
+              (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+          )
+          .map((t): InsightRow => ({
+            id: t.id,
+            accountId: t.accountId,
+            categoryId: t.categoryId,
+            amountCents: t.amountCents,
+            occurredOn: t.occurredOn,
+            transferId: t.transferId,
+            description: t.description,
+            bankDescription: t.bankDescription,
+            tagIds: [...t.tagIds],
+            status: t.status,
+            installmentGroupId: t.installment?.groupId ?? null,
+            installmentNumber: t.installment?.number ?? null,
+            installmentCount: t.installment?.count ?? null,
+          })),
+      ),
+    )
+
   listBudgets = () => this.respond(() => ok(this.budgets.map((b) => ({ ...b }))))
 
   setBudget = (categoryId: string, month: YearMonth, plannedCents: Cents) =>
@@ -1005,7 +1034,7 @@ export class FakeLedgerGateway implements LedgerGateway {
   /** O que a função assistant devolve, na ordem; sem resposta na fila, ai_unavailable. */
   aiReplies: LedgerResult<unknown>[] = []
   /** Cada texto mandado à IA, para conferir que só a frase saiu. */
-  aiCalls: { task: 'entry' | 'question'; text: string }[] = []
+  aiCalls: { task: AiTask; text: string }[] = []
 
   /** Consentimentos da transcrição de áudio do bot (fatia 13). */
   voiceConsents: { granted: boolean; policyVersion: string }[] = []
@@ -1023,7 +1052,7 @@ export class FakeLedgerGateway implements LedgerGateway {
       return ok(undefined)
     })
 
-  interpretWithAi = (task: 'entry' | 'question', text: string) =>
+  interpretWithAi = (task: AiTask, text: string) =>
     this.respond((): LedgerResult<unknown> => {
       this.aiCalls.push({ task, text })
       if (this.aiConsents.at(-1)?.granted !== true) return fail('ai_off')

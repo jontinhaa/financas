@@ -44,7 +44,7 @@ import { forgetPendingShare, readPendingShare } from '../share/pendingShare.ts'
 export function HomePage() {
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Início</h1>
+      <h1 className="text-3xl font-bold tracking-tight">Início</h1>
       <LedgerGate>
         <Home />
       </LedgerGate>
@@ -394,7 +394,7 @@ function RecentCard() {
         </h2>
         <Link
           to={PATHS.transactions}
-          className="inline-flex min-h-11 items-center text-sm font-medium text-primary"
+          className="inline-flex min-h-11 items-center text-sm font-medium text-link"
         >
           Ver todos
         </Link>

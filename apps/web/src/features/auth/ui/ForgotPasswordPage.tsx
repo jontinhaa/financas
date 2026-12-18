@@ -31,7 +31,7 @@ export function ForgotPasswordPage() {
       title="Esqueci a senha"
       description="Mandamos um link para você criar uma senha nova."
       footer={
-        <Link className="text-primary underline-offset-4 hover:underline" to={PATHS.signIn}>
+        <Link className="text-link underline-offset-4 hover:underline" to={PATHS.signIn}>
           Voltar para entrar
         </Link>
       }

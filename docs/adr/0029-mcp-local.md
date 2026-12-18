@@ -1,6 +1,6 @@
 # 0029 — MCP local: o Claude Code do PC lê e lança no app como a própria pessoa
 
-Status: aceito (2026-12-14). Abre uma exceção pessoal e explícita à regra 5 do AGENTS.md (ver "Dados que saem"); a regra continua valendo para a IA de dentro do app (ADR 0004, 0019 e 0021).
+Status: aceito (2026-12-14). Abre uma exceção pessoal e explícita à regra 5 do AGENTS.md (ver "Dados que saem"); a regra continua valendo para a IA de dentro do app (ADR 0004, 0019 e 0021). O MCP remoto, conector do claude.ai, está no ADR 0030.
 
 ## Contexto
 O Jhonatan usa o Claude Code no PC e quer pedir coisas como "quanto gastei com mercado esse mês?" ou "lança almoço 32 no inter" sem abrir o app. O jeito padrão de dar ferramentas ao Claude é um servidor MCP (Model Context Protocol).
@@ -46,7 +46,7 @@ Sete, com nomes em pt-BR. Toda conta e toda regra vêm do core (regra 7):
 | `orcamento_do_mes` | teto, gasto, quanto falta e nível de cada teto | `effectiveBudgets`, `budgetProgress` |
 | `lancar` | frase ("almoço 32 inter") ou campos (descrição, valor, tipo, conta, categoria, data) | `parseEntryPhrase`, `resolveEntryParts`, `transactionInputSchema` |
 | `editar_lancamento` | muda descrição, valor, tipo, conta, categoria ou data pelo id | `parseBRL`, `transactionInputSchema` |
-| `excluir_lancamento` | sem `confirmar: true` só mostra o lançamento; o `confirmar: true` só vale para um id mostrado nos últimos 5 minutos | — |
+| `excluir_lancamento` | sem `confirmacao` só mostra o lançamento e devolve um código; o código vale 5 minutos, uma vez só, e só para aquele id (ADR 0030) | — |
 
 Regras de escrita:
 - Entrada validada com Zod; o texto de erro volta em pt-BR para o Claude corrigir.
@@ -54,9 +54,9 @@ Regras de escrita:
   - Não criamos um `source` novo: precisaria de migration, e o app trata valor desconhecido como erro.
   - Consequência: no app, um lançamento do MCP não se distingue de um manual.
 - Conta de reserva só quando há uma conta ativa só. Com mais de uma, o MCP pede a conta.
-- Trava de repetido: mesmo valor, conta, data e descrição gravados há menos de 10 minutos pedem `repetir_mesmo_assim: true`. Pega a retentativa sem querer do modelo.
+- Trava de repetido (`findRecentTwin` do core): mesmo valor, conta, data e descrição gravados há menos de 10 minutos pedem `repetir_mesmo_assim: true`, o que pega a retentativa sem querer do modelo. Com menos de 2 minutos, a resposta é "já está lançado" e não grava, nem com `repetir_mesmo_assim`: é a mesma chamada repetida porque a resposta se perdeu na rede (ADR 0030).
 - Fora do MCP, só pelo app: compra parcelada, data futura, transferência, parcelas, importação, reembolso e tetos. Num lançamento importado, o MCP só muda descrição e categoria.
-- `excluir_lancamento` é marcada como destrutiva (`destructiveHint`). O servidor guarda, na memória da conexão, os ids que passaram pela prévia: não exclui numa chamada só, mesmo que o modelo mande `confirmar: true` direto.
+- `excluir_lancamento` é marcada como destrutiva (`destructiveHint`). A prévia grava no banco o hash de um código de uso único (`mcp_preview_delete`), e só `mcp_confirm_delete` com esse código exclui. Assim o modelo não exclui numa chamada só, e a regra vale igual no MCP remoto, que não guarda estado entre chamadas (ADR 0030).
 - Descrições podem vir de terceiros (extrato, mensagem de Pix) e chegam ao modelo. Por isso vão numa linha só, com até 120 caracteres, e as instruções do servidor dizem que são dados, não ordens. O guia exige que `lancar`, `editar_lancamento` e `excluir_lancamento` sempre perguntem no Claude Code.
 
 ### Dados que saem (exceção à regra 5)
@@ -76,4 +76,4 @@ O app, o bot e o Financin continuam com a regra 5 como está.
 - O que sai para a Anthropic depende do que a pessoa pede ao Claude. É escolha dela, registrada aqui.
 - Testes: unitários com uma porta falsa (`src/testing.ts`) e integração contra o Supabase local (`tests/integration/mcp.test.ts`): login com TOTP, recusa de sessão sem 2FA, ponta a ponta das ferramentas e isolamento entre duas pessoas.
 - Para o repositório público: copiar `apps/mcp`, este ADR, o guia `docs/mcp-local.md`, o teste de integração e as linhas do AGENTS.md, `package.json`, `vitest.config.ts` e `pnpm-lock.yaml`. Nada aqui tem dado real.
-- Próximos passos possíveis: MCP remoto (Edge Function com OAuth); trocar o protocolo à mão pelo SDK oficial, se aprovado.
+- O MCP remoto (Edge Function com OAuth) saiu na fatia 19: ADR 0030. Continua possível trocar o protocolo à mão pelo SDK oficial, se aprovado.

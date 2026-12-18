@@ -41,7 +41,7 @@ export function SignUpPage() {
       footer={
         <span className="text-muted-foreground">
           Já tem conta?{' '}
-          <Link className="text-primary underline-offset-4 hover:underline" to={PATHS.signIn}>
+          <Link className="text-link underline-offset-4 hover:underline" to={PATHS.signIn}>
             Entrar
           </Link>
         </span>
@@ -82,7 +82,7 @@ export function SignUpPage() {
         <p className="text-sm text-muted-foreground">
           No primeiro acesso, você lê e aceita a{' '}
           <Link
-            className="text-primary underline underline-offset-4"
+            className="text-link underline underline-offset-4"
             to={PATHS.privacy}
             target="_blank"
             rel="noopener"

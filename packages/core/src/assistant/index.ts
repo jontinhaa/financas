@@ -46,6 +46,10 @@ export {
   AI_TASKS,
   aiEntrySchema,
   aiInterpretationSchema,
+  aiLensSchema,
   entryPartsFromAi,
+  LENS_PROMPT,
+  lensAiTask,
+  lensAnswerSchema,
 } from './aiTasks.ts'
 export type { AiEntry, AiInterpretation, AiTask, AiTaskDefinition } from './aiTasks.ts'

@@ -67,7 +67,7 @@ export function MonthPanel() {
           {month !== thisMonth && (
             <Link
               to={PATHS.home}
-              className="inline-flex min-h-11 items-center self-start text-sm font-medium text-primary"
+              className="inline-flex min-h-11 items-center self-start text-sm font-medium text-link"
             >
               Voltar para o mês atual
             </Link>
@@ -243,7 +243,7 @@ function BudgetCard({ dashboard, month }: { dashboard: Dashboard; month: YearMon
         </h2>
         <Link
           to={budgetPath(month)}
-          className="inline-flex min-h-11 items-center text-sm font-medium text-primary"
+          className="inline-flex min-h-11 items-center text-sm font-medium text-link"
         >
           {dashboard.budgets.length === 0 ? 'Definir tetos' : 'Ajustar tetos'}
         </Link>
@@ -370,7 +370,7 @@ function ReceivablesCard({ dashboard }: { dashboard: Dashboard }) {
         </h2>
         <Link
           to={PATHS.receivables}
-          className="inline-flex min-h-11 items-center text-sm font-medium text-primary"
+          className="inline-flex min-h-11 items-center text-sm font-medium text-link"
         >
           Ver e dar baixa
         </Link>

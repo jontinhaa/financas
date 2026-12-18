@@ -118,7 +118,7 @@ export function PrivacySection() {
       <SettingsItem title="Política de privacidade">
         <p className="text-sm">
           Você aceitou a versão {PRIVACY_POLICY_VERSION}.{' '}
-          <Link className="text-primary underline underline-offset-4" to={PATHS.privacy}>
+          <Link className="text-link underline underline-offset-4" to={PATHS.privacy}>
             Ler a política
           </Link>
         </p>

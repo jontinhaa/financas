@@ -5,6 +5,7 @@ import { Button } from '../../../components/ui/button.tsx'
 import { PATHS } from '../domain/authStep.ts'
 import { totpCodeSchema } from '../domain/schemas.ts'
 import { useAuth } from '../session/useAuth.ts'
+import { ClaudeNotice } from '../../connect/ui/ClaudeNotice.tsx'
 import { SharedNotice } from '../../share/SharedNotice.tsx'
 import { AuthLayout } from './AuthLayout.tsx'
 import { FormError } from './FormError.tsx'
@@ -28,19 +29,17 @@ export function ChallengeMfaPage() {
   return (
     <AuthLayout
       title="Código do 2FA"
-      description="Abra o app autenticador e digite o código do Finanças."
+      description="Abra o app autenticador e digite o código do Fin4n."
       footer={
         <>
-          <Link
-            className="text-primary underline-offset-4 hover:underline"
-            to={PATHS.useRecoveryCode}
-          >
+          <Link className="text-link underline-offset-4 hover:underline" to={PATHS.useRecoveryCode}>
             Perdi o acesso ao app autenticador
           </Link>
           <SignOutButton />
         </>
       }
     >
+      <ClaudeNotice step="mfa" />
       <SharedNotice step="mfa" />
       <form
         ref={formRef}

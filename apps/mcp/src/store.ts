@@ -50,7 +50,8 @@ export interface StoreTransaction {
 }
 
 /** Erros esperados: viram texto em pt-BR nas ferramentas (errors.ts). */
-export type StoreErrorCode = 'network' | 'signed_out' | 'not_allowed' | 'invalid' | 'unknown'
+export type StoreErrorCode =
+  'network' | 'signed_out' | 'not_allowed' | 'invalid' | 'rate_limited' | 'unknown'
 
 export class StoreError extends Error {
   readonly code: StoreErrorCode
@@ -83,6 +84,14 @@ export interface FinancasStore {
   createTransaction: (input: TransactionInput) => Promise<StoreTransaction>
   /** false = não achou o lançamento. */
   updateTransaction: (id: string, input: TransactionInput) => Promise<boolean>
-  /** false = não achou o lançamento. */
-  deleteTransaction: (id: string) => Promise<boolean>
+  /**
+   * Prévia de exclusão: devolve um código de uso único que vale 5 minutos.
+   * Quem guarda é o banco (só o hash), então vale igual no MCP local e no
+   * remoto, que não tem memória entre chamadas. null = não achou o lançamento.
+   */
+  previewDelete: (id: string) => Promise<string | null>
+  /** Exclui só com o código da prévia; 'expired' = código errado, vencido ou já usado. */
+  confirmDelete: (id: string, token: string) => Promise<DeleteOutcome>
 }
+
+export type DeleteOutcome = 'deleted' | 'expired' | 'not_found'

@@ -66,7 +66,7 @@ export function TelegramSection({
             Quer mandar gasto por áudio? Ligue em{' '}
             <a
               href="#ia"
-              className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline"
+              className="inline-flex min-h-11 items-center text-link underline-offset-4 hover:underline"
             >
               Ajustes › IA
             </a>

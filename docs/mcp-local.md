@@ -10,6 +10,8 @@ Com isto, o Claude Code do seu PC consegue ler e lançar no app. Exemplos:
 
 Ele entra com o **seu** login (senha + 2FA) e vê só o que você vê no app. O porquê de cada escolha está no ADR 0029.
 
+Quer usar pelo celular ou pelo claude.ai? Veja o conector em [`mcp-remoto.md`](mcp-remoto.md). Os dois podem ficar ligados ao mesmo tempo.
+
 ## Antes de começar
 
 - Node 24 ou mais novo (`node -v`) e o pnpm do projeto (`corepack enable pnpm`).
@@ -73,7 +75,7 @@ O Claude Code pergunta antes de usar cada ferramenta. Para não perguntar nas de
 }
 ```
 
-**Libere só essas quatro, que são de leitura.** `lancar`, `editar_lancamento` e `excluir_lancamento` precisam perguntar sempre. As descrições dos lançamentos podem vir de terceiros (extrato do banco, mensagem de um Pix), e um texto desses pode tentar dar ordens ao Claude. A pergunta do Claude Code antes de gravar é a trava que fica com você. A exclusão tem ainda uma trava no servidor: só apaga um lançamento que foi mostrado antes, nos últimos 5 minutos.
+**Libere só essas quatro, que são de leitura.** `lancar`, `editar_lancamento` e `excluir_lancamento` precisam perguntar sempre. As descrições dos lançamentos podem vir de terceiros (extrato do banco, mensagem de um Pix), e um texto desses pode tentar dar ordens ao Claude. A pergunta do Claude Code antes de gravar é a trava que fica com você. A exclusão tem ainda uma trava no banco: só apaga com o código que a prévia devolveu, que vale 5 minutos e uma vez só.
 
 ## O que fica de fora (só pelo app)
 

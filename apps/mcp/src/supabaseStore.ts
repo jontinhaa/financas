@@ -101,6 +101,12 @@ interface DbError {
   message: string
 }
 
+/** Resposta de RPC sem o schema gerado: o dado é conferido com Zod. */
+interface RpcResponse {
+  data: unknown
+  error: DbError | null
+}
+
 /** Código do PostgREST/Postgres → erro esperado da porta. */
 export function storeErrorFor(error: DbError): StoreError {
   switch (error.code) {
@@ -114,6 +120,9 @@ export function storeErrorFor(error: DbError): StoreError {
     // RLS ou GRANT recusou: no app, quase sempre sessão sem 2FA.
     case '42501':
       return new StoreError('not_allowed')
+    // Limite de tentativas das RPCs (private.rate_limit_hit).
+    case '54000':
+      return new StoreError('rate_limited')
     case '23502':
     case '23503':
     case '23505':
@@ -328,10 +337,27 @@ export function createSupabaseStore(supabase: FinancasClient): FinancasStore {
         return rows(z.object({ id: z.string() }), response).length > 0
       }),
 
-    deleteTransaction: (id) =>
+    previewDelete: (id) =>
       guard(async () => {
-        const response = await supabase.from('transactions').delete().eq('id', id).select('id')
-        return rows(z.object({ id: z.string() }), response).length > 0
+        const response: RpcResponse = await supabase.rpc('mcp_preview_delete', { p_id: id })
+        if (response.error !== null) throw storeErrorFor(response.error)
+        const parsed = z.string().min(1).nullable().safeParse(response.data)
+        if (!parsed.success) throw new StoreError('unknown')
+        return parsed.data
+      }),
+
+    confirmDelete: (id, token) =>
+      guard(async () => {
+        const response: RpcResponse = await supabase.rpc('mcp_confirm_delete', {
+          p_id: id,
+          p_token: token,
+        })
+        // 22023: código errado, vencido ou já usado (a RPC não exclui nada).
+        if (response.error?.code === '22023') return 'expired'
+        if (response.error !== null) throw storeErrorFor(response.error)
+        const parsed = z.boolean().safeParse(response.data)
+        if (!parsed.success) throw new StoreError('unknown')
+        return parsed.data ? 'deleted' : 'not_found'
       }),
   }
 }

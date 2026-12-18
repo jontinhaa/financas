@@ -1,4 +1,4 @@
-# AGENTS.md — Finanças
+# AGENTS.md — Fin4n
 
 Regras deste projeto para qualquer agente (Claude Code, Codex, Antigravity). O `CLAUDE.md` importa este arquivo; mantenha as regras gerais aqui.
 
@@ -43,6 +43,7 @@ pnpm test:integration  # fluxo real contra o Supabase local (Auth, Edge Function
 pnpm db:types          # regenera apps/web/src/lib/database.types.ts depois de mudar migration
 pnpm mcp:entrar        # conecta o MCP local à conta (senha + 2FA; guia em docs/mcp-local.md)
 pnpm mcp:sair          # desconecta e apaga a sessão do MCP deste PC
+                       # conector do claude.ai (MCP remoto): guia em docs/mcp-remoto.md
 ```
 
 Segredos (mesmo comando do CI, precisa do Docker):
@@ -67,11 +68,12 @@ O pente-fino roda estes comandos, nesta ordem, antes de entregar. Todos precisam
 
 ```
 apps/web/              PWA
-apps/mcp/              servidor MCP local (stdio) para o Claude Code do PC (ADR 0029)
+apps/mcp/              ferramentas do MCP: servidor local (stdio) do Claude Code do PC (ADR 0029)
+                       e o mesmo código servido pela função mcp (ADR 0030)
 packages/core/         regras de negócio puras (sem banco, sem UI): parsers OFX/CSV,
                        parser de frase, fatura e parcelas, orçamento, previsão
 supabase/migrations/   schema + RLS versionados
-supabase/functions/    bot (Telegram) e ia (adaptadores de provedor)
+supabase/functions/    bot (Telegram), ia (adaptadores de provedor) e mcp (conector do Claude, ADR 0030)
 supabase/seed.sql      dados FICTÍCIOS para demo e testes
 docs/                  produto.md, roadmap.md, harness.md, arquitetura.md + adr/
 .claude/               agentes e skills do projeto (mapa em docs/harness.md)
@@ -97,6 +99,10 @@ docs/                  produto.md, roadmap.md, harness.md, arquitetura.md + adr/
 - Validação de entrada com Zod (formulários, arquivos importados, payload do webhook).
 - Dependência nova só com justificativa no pedido e aprovação do usuário.
 - Textos visíveis em português do Brasil, no tom definido acima.
+- Ação que muda a tela (salvar, remover, erro, abrir painel) leva o foco ao resultado ou anuncia numa região `aria-live` já montada antes da mudança; alvo de toque com no mínimo 44 px.
+- Todo valor em reais lido de texto (frase, áudio, compartilhar, compra) passa pelo `parseBRL` do core e tem teste com `1.234`, `1.234,56`, `12.50`, `32,5`, `10x de 240` e número dentro do nome (`iphone 15 de 5000`).
+- Mudou um comportamento descrito em ADR, na política de privacidade ou num texto que promete algo à pessoa: atualize o texto no mesmo commit. Dado novo guardado, prazo de guarda ou envio à IA entra na política de privacidade.
+- Botões do app e callbacks do bot aguentam toque duplo e nova tentativa depois de falha: não duplicam registro nem apagam estado (desabilite durante o envio; grave com upsert ou chave natural).
 
 ## Postura
 
@@ -154,10 +160,16 @@ Próximas (detalhes, ordem e porta de decisão em `docs/roadmap.md`):
 - [x] 16. Ritual e cobrança: fechamento do mês em 5 minutos e cobrar com Pix (ADR 0028)
 - [ ] 17. Nota fiscal item por item (NFC-e), começando por prova de conceito
 - [x] 18. MCP local: o Claude Code do PC lê e lança no app como a própria pessoa (senha + 2FA uma vez, sessão fora do repo), 7 ferramentas pelo core, exclusão com confirmação (ADR 0029)
+- [ ] 19. MCP remoto: o Fin4n como conector do claude.ai (celular, web e Claude Code), OAuth do Supabase com concessão própria e portão nas políticas, aprovação com 2FA, vale até cortar com aviso no Telegram, exclusão por código de uso único (ADR 0030)
+- [ ] 20. Painéis e retrospectiva: aba Painéis e retrospectiva em telas, calculadas pelo core no aparelho, sem migration (plano dos painéis, seções 1 a 3)
+  - [x] 20a (contratos). Período, entrada dos cálculos (InsightsInput, ajustes padrão achados pelo nome da categoria), catálogo de gráficos com status ready/soon/excluded, assinaturas finais das funções (ainda "não implementado"), links diretos (/paineis e /retrospectiva) e histórico inventado para testes
+  - [x] 20a (dados). Funções dos painéis e da retrospectiva no core, histórico completo carregado no app com cache de 2 minutos, ajustes no aparelho, conquistas, desempenho abaixo de 300 ms com 20 mil linhas e auditoria contra a produção batendo no centavo (ADR 0035)
+  - [x] 20b (telas). Aba Painéis com os 27 cartões em quatro grupos, período, ajustes e links diretos; Painéis no lugar de Categorias na barra (Categorias segue em Ajustes e em Lançamentos); retrospectiva em telas tipo stories, com toque, arrastar e teclado, e imagem de resumo gerada no aparelho (canvas, sem dependência nova); cores de gráfico no design system (ADR 0036)
+- [x] 21. Lupa: busca em linguagem natural que leva à tela certa, busca local (BM25F + trigramas, fundidos por RRF, com sinônimos e erro de digitação), IA opcional que só escolhe ids entre as candidatas, trava no código, gabarito de 109 perguntas no CI e `pnpm lupa:avaliar` com a IA de verdade (ADR 0037)
 
 ## Design system
 
-- Fonte da verdade: `apps/web/src/index.css` (tokens da identidade Igarapé no `@theme`, claro e escuro) e os componentes em `apps/web/src/components/ui/` (estilo shadcn, sobre radix-ui).
+- Fonte da verdade: `apps/web/src/index.css` (tokens do tema Noite no `@theme`, escuro sempre, ADR 0033) e os componentes em `apps/web/src/components/ui/` (estilo shadcn, sobre radix-ui). Guia da direção e tabela de contraste: `docs/design.md`. Nome Fin4n e marca (ícone em `apps/web/public/icon.svg`, logotipo no componente `Wordmark`): ADR 0034.
 - Use os tokens e as classes do design system; nada de cor, espaçamento, raio, sombra ou fonte fixos no código.
 - Breakpoints: os padrões do Tailwind v4 (`sm` 40rem, `md` 48rem, `lg` 64rem, `xl` 80rem). Telas pensadas primeiro para o celular.
 

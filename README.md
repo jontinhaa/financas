@@ -1,4 +1,4 @@
-# Finanças
+# Fin4n
 
 App de finanças pessoais que roda no PC e no celular (PWA). Você importa o extrato do banco, lança um gasto por frase ("almoço 32 inter") no app ou no Telegram, e o app mostra o ritmo do mês, o orçamento e a previsão do saldo. Vigias com nome e personalidade avisam quando algo sai do normal.
 

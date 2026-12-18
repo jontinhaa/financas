@@ -115,7 +115,7 @@ export function AiSection() {
         Detalhes na{' '}
         <Link
           to={PATHS.privacy}
-          className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline"
+          className="inline-flex min-h-11 items-center text-link underline-offset-4 hover:underline"
         >
           política de privacidade
         </Link>
