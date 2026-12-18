@@ -69,3 +69,12 @@ Deno.test('sem token: 401', async () => {
   const { handler } = setup()
   assertEquals((await handler(post({ email: 'ana@exemplo.test' }, null))).status, 401)
 })
+
+Deno.test('token do conector do Claude é recusado, mesmo aal2 (ADR 0030)', async () => {
+  const { handler, deleted } = setup({
+    verifyToken: () => Promise.resolve(claims({ client_id: 'cliente-claude' })),
+  })
+  const res = await handler(post({ email: 'ana@exemplo.test' }))
+  assertEquals(await errorCode(res), 'unauthorized')
+  assertEquals(deleted, [])
+})

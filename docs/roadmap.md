@@ -174,6 +174,13 @@ O caminho atual do OFX **não serve como está** para uma fonte que sincroniza s
 
 **Esforço:** alto.
 
+## Fatias 18 e 19 — O Claude lendo e lançando no app
+
+Vieram de um pedido do Jhonatan, fora da rodada de ideias: usar o Fin4n pelo Claude em vez de abrir o app.
+
+- **Fatia 18 — MCP local** (ADR 0029): o Claude Code do PC, com login próprio (senha + 2FA uma vez) e 7 ferramentas pelo core.
+- **Fatia 19 — MCP remoto** (ADR 0030): as mesmas 7 ferramentas numa Edge Function com OAuth, como conector do claude.ai. Funciona no app do celular, no site, no Desktop e no Claude Code. A conexão vale até a pessoa cortar, com aviso no Telegram a cada conexão. Guia em [`mcp-remoto.md`](mcp-remoto.md).
+
 ## Fora, ou não agora
 
 | Ideia | Decisão | Motivo |

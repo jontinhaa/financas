@@ -1,6 +1,6 @@
 ---
 name: engenheiro-dados
-description: Engenheiro de dados sênior do projeto Finanças, consultor de planejamento. Desenha e critica modelagem, migrations, ingestão (OFX, CSV, Open Finance), idempotência, conciliação, índices e custo de consultas ANTES do código. Somente leitura. Use na etapa Planejar da skill fatia quando a fatia mexe em banco ou ingestão, ou quando o usuário pedir parecer de dados. Não audita segurança nem LGPD (isso é do auditor-dados do escritório).
+description: Engenheiro de dados sênior do projeto Fin4n, consultor de planejamento. Desenha e critica modelagem, migrations, ingestão (OFX, CSV, Open Finance), idempotência, conciliação, índices e custo de consultas ANTES do código. Somente leitura. Use na etapa Planejar da skill fatia quando a fatia mexe em banco ou ingestão, ou quando o usuário pedir parecer de dados. Não audita segurança nem LGPD (isso é do auditor-dados do escritório).
 tools: Read, Grep, Glob, Bash
 model: inherit
 color: blue

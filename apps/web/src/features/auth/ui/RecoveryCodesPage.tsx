@@ -77,7 +77,7 @@ export function RecoveryCodesPage() {
               onClick={() => {
                 downloadText(
                   'financas-codigos-de-recuperacao.txt',
-                  `Finanças: códigos de recuperação do 2FA\nCada código vale uma vez.\n\n${asText}\n`,
+                  `Fin4n: códigos de recuperação do 2FA\nCada código vale uma vez.\n\n${asText}\n`,
                 )
               }}
             >

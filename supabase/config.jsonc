@@ -293,15 +293,15 @@
       // Em produção, os mesmos textos vão no painel (Auth > Email Templates).
       "template": {
         "confirmation": {
-          "subject": "Confirme seu e-mail no Finanças",
+          "subject": "Confirme seu e-mail no Fin4n",
           "content_path": "./supabase/templates/confirmacao.html"
         },
         "recovery": {
-          "subject": "Trocar a senha do Finanças",
+          "subject": "Trocar a senha do Fin4n",
           "content_path": "./supabase/templates/recuperacao.html"
         },
         "email_change": {
-          "subject": "Confirme o novo e-mail do Finanças",
+          "subject": "Confirme o novo e-mail do Fin4n",
           "content_path": "./supabase/templates/troca-email.html"
         }
       },
@@ -310,17 +310,17 @@
       "notification": {
         "password_changed": {
           "enabled": true,
-          "subject": "Sua senha do Finanças foi trocada",
+          "subject": "Sua senha do Fin4n foi trocada",
           "content_path": "./supabase/templates/aviso-senha-trocada.html"
         },
         "mfa_factor_enrolled": {
           "enabled": true,
-          "subject": "2FA ativado no Finanças",
+          "subject": "2FA ativado no Fin4n",
           "content_path": "./supabase/templates/aviso-2fa-ativado.html"
         },
         "mfa_factor_unenrolled": {
           "enabled": true,
-          "subject": "Um 2FA foi removido do Finanças",
+          "subject": "Um 2FA foi removido do Fin4n",
           "content_path": "./supabase/templates/aviso-2fa-removido.html"
         }
       },
@@ -466,8 +466,9 @@
 
     // OAuth server configuration
     "oauth_server": {
-      // Enable OAuth server functionality
-      "enabled": false,
+      // Liga o servidor OAuth 2.1 para o MCP remoto (fatia 19, ADR 0030). O cliente
+      // do Claude é registrado à mão; o registro dinâmico fica desligado.
+      "enabled": true,
       // Path for OAuth consent flow UI
       "authorization_url_path": "/oauth/consent",
       // Allow dynamic client registration
@@ -478,7 +479,8 @@
   // Edge Functions: todas usam o mesmo deno.json (versões fixas de supabase-js e zod).
   // verify_jwt fica ligado: o gateway já recusa token inválido, e a função confere de novo.
   // As exceções são a monitors (quem chama é o pg_cron, com o header
-  // x-monitors-secret, ADR 0017) e a telegram (quem chama é o Telegram, ADR 0018).
+  // x-monitors-secret, ADR 0017), a telegram (quem chama é o Telegram, ADR 0018)
+  // e a mcp (o 401 precisa do endereço de descoberta do OAuth, ADR 0030).
   "functions": {
     "mfa-recovery": {
       "verify_jwt": true,
@@ -499,6 +501,13 @@
     },
     // Quem chama é o Telegram, com o header X-Telegram-Bot-Api-Secret-Token (ADR 0018).
     "telegram": {
+      "verify_jwt": false,
+      "import_map": "./functions/deno.json"
+    },
+    // Conector do Claude (ADR 0030). O gateway responderia 401 sem o cabeçalho
+    // WWW-Authenticate que leva o Claude ao OAuth; a função confere o JWT, o
+    // client_id do Claude e a concessão no banco.
+    "mcp": {
       "verify_jwt": false,
       "import_map": "./functions/deno.json"
     }
@@ -532,7 +541,11 @@
       "TELEGRAM_API_BASE": "http://127.0.0.1:9",
       "LLM_CHAIN": "local",
       "LLM_LOCAL_BASE_URL": "http://127.0.0.1:9/v1",
-      "LLM_LOCAL_MODEL": "local-only-fake-model"
+      "LLM_LOCAL_MODEL": "local-only-fake-model",
+      // Conector do Claude no local: o teste de integração registra o cliente
+      // OAuth com este id; o endereço público é o da API local.
+      "MCP_OAUTH_CLIENT_ID": "00000000-0000-4000-8000-00000000c1a0",
+      "MCP_PUBLIC_BASE_URL": "http://127.0.0.1:55421"
     }
   },
 

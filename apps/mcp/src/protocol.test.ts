@@ -14,7 +14,6 @@ function server(
     context: {
       getStore,
       now: () => new Date('2026-12-14T15:00:00Z'),
-      deletePreviews: new Map(),
     },
     log: (m) => logs.push(m),
     logs,
@@ -117,6 +116,27 @@ describe('protocolo MCP', () => {
     expect(result.isError).toBe(true)
     expect(result.content[0]?.text).toContain('pnpm mcp:entrar')
     expect(options.logs).toEqual(['resumo_do_mes: erro do banco (signed_out)'])
+  })
+
+  it('no conector do Claude, o erro manda reconectar, sem citar o terminal', async () => {
+    for (const code of ['signed_out', 'not_allowed'] as const) {
+      const options = {
+        ...server(() => Promise.reject(new StoreError(code))),
+        transport: 'http' as const,
+      }
+      const response = await handleMessage(
+        {
+          jsonrpc: '2.0',
+          id: 5,
+          method: 'tools/call',
+          params: { name: 'resumo_do_mes', arguments: { mes: '2026-12' } },
+        },
+        options,
+      )
+      const text = (response?.result as { content: { text: string }[] }).content[0]?.text
+      expect(text).toMatch(/reconecte o conector/i)
+      expect(text).not.toContain('pnpm')
+    }
   })
 
   it('erro inesperado não vaza a mensagem', async () => {

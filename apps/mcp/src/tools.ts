@@ -14,9 +14,11 @@ import {
   budgetProgress,
   currentMonth,
   effectiveBudgets,
+  findRecentTwin,
   incomeBySource,
   isLedgerMonth,
   isLocalDate,
+  localClock,
   MIN_TRANSACTION_DATE,
   monthOf,
   monthRange,
@@ -57,16 +59,7 @@ export interface ToolContext {
   /** A porta de dados com a sessão da pessoa; lança StoreError('signed_out') sem login. */
   getStore: () => Promise<FinancasStore>
   now: () => Date
-  /**
-   * Prévias de exclusão mostradas nesta conexão (id → quando, em ms). A
-   * exclusão só vale para um id que passou pela prévia há pouco: o servidor
-   * não apaga numa chamada só, mesmo que o modelo mande confirmar: true direto.
-   */
-  deletePreviews: Map<string, number>
 }
-
-/** Quanto tempo a prévia de uma exclusão vale para o confirmar. */
-export const DELETE_PREVIEW_MS = 5 * 60 * 1000
 
 /** Erro que o Claude deve ler e repassar (entrada errada, item que não existe). */
 export class ToolError extends Error {
@@ -324,9 +317,6 @@ const PHRASE_MESSAGES: Record<PhraseFailure, string> = {
   needs_account: 'Diga em qual conta foi.',
 }
 
-/** Retentativa do mesmo lançamento em pouco tempo: provavelmente repetido sem querer. */
-const DUPLICATE_WINDOW_MS = 10 * 60 * 1000
-
 // ---------------------------------------------------------------------------
 // Entradas
 // ---------------------------------------------------------------------------
@@ -396,10 +386,15 @@ const editInput = z.strictObject({
 
 const deleteInput = z.strictObject({
   id: uuid,
-  confirmar: z
-    .boolean()
-    .default(false)
-    .describe('true só depois que a pessoa viu o lançamento e disse que pode excluir.'),
+  confirmacao: z
+    .string()
+    .trim()
+    .min(1)
+    .max(64)
+    .describe(
+      'O código que a prévia devolveu. Mande só depois que a pessoa viu o lançamento e disse que pode excluir.',
+    )
+    .optional(),
 })
 
 // ---------------------------------------------------------------------------
@@ -692,23 +687,23 @@ const createEntry = defineTool({
     if (!parsed.success) throw new ToolError(describeIssues(parsed.error))
     const values: TransactionInput = parsed.data
 
-    if (!input.repetir_mesmo_assim) {
-      const sameDay = await store.listTransactionsBetween(
-        values.occurredOn,
-        addDays(values.occurredOn, 1),
+    const sameDay = await store.listTransactionsBetween(
+      values.occurredOn,
+      addDays(values.occurredOn, 1),
+    )
+    const recent = findRecentTwin(sameDay, values, now)
+    // Menos de 2 minutos é a mesma chamada repetida (a resposta se perdeu na
+    // rede): não grava outro, nem com repetir_mesmo_assim.
+    if (recent.kind === 'already_saved') {
+      const at = localClock(new Date(recent.twin.createdAt)).time
+      throw new ToolError(
+        `Já está lançado, às ${at}: ${lineOf(recent.twin, accounts, categories)}. Não lance de novo.`,
       )
-      const twin = sameDay.find(
-        (t) =>
-          t.accountId === values.accountId &&
-          t.amountCents === values.amountCents &&
-          normalizeText(t.description) === normalizeText(values.description) &&
-          now.getTime() - Date.parse(t.createdAt) < DUPLICATE_WINDOW_MS,
+    }
+    if (recent.kind === 'likely_repeat' && !input.repetir_mesmo_assim) {
+      throw new ToolError(
+        `Parece repetido: um lançamento igual foi gravado há poucos minutos (${lineOf(recent.twin, accounts, categories)}). Se for mesmo outro, chame de novo com repetir_mesmo_assim: true.`,
       )
-      if (twin !== undefined) {
-        throw new ToolError(
-          `Parece repetido: um lançamento igual foi gravado há poucos minutos (${lineOf(twin, accounts, categories)}). Se for mesmo outro, chame de novo com repetir_mesmo_assim: true.`,
-        )
-      }
     }
 
     const created = await store.createTransaction(values)
@@ -816,7 +811,7 @@ const deleteEntry = defineTool({
   name: 'excluir_lancamento',
   title: 'Excluir lançamento',
   description:
-    'Exclui um lançamento pelo id. Sem "confirmar: true" só mostra o que seria excluído: mostre à pessoa e só chame de novo com confirmar depois que ela disser que pode. Não dá para desfazer. Transferências e parcelas só pelo app.',
+    'Exclui um lançamento pelo id, em dois passos. Sem "confirmacao" só mostra o que seria excluído e devolve um código: mostre à pessoa e, só depois que ela disser que pode, chame de novo com o código em "confirmacao". O código vale 5 minutos e uma vez só. Não dá para desfazer. Transferências e parcelas só pelo app.',
   input: deleteInput,
   readOnly: false,
   destructive: true,
@@ -829,25 +824,23 @@ const deleteEntry = defineTool({
     ])
     assertSingleEntry(current, 'excluir')
     const line = lineOf(current, accounts, categories)
-    const now = ctx.now().getTime()
-    for (const [id, at] of ctx.deletePreviews) {
-      if (now - at > DELETE_PREVIEW_MS) ctx.deletePreviews.delete(id)
-    }
-    if (!input.confirmar) {
-      ctx.deletePreviews.set(current.id, now)
+    if (input.confirmacao === undefined) {
+      // O código fica no banco (só o hash): o modelo não exclui numa chamada
+      // só, nem inventando o código, nem no remoto, que não guarda estado.
+      const token = await store.previewDelete(current.id)
+      if (token === null) throw new ToolError(`Não achei o lançamento ${current.id}.`)
       return [
         `Nada foi excluído ainda. Este é o lançamento: ${line}.`,
-        'Mostre à pessoa. Se ela disser que pode excluir, chame de novo com confirmar: true. Não tem como desfazer.',
+        `Mostre à pessoa. Se ela disser que pode excluir, chame de novo com confirmacao: "${token}" (vale 5 minutos, uma vez só). Não tem como desfazer.`,
       ].join('\n')
     }
-    if (!ctx.deletePreviews.has(current.id)) {
+    const outcome = await store.confirmDelete(current.id, input.confirmacao)
+    if (outcome === 'expired') {
       throw new ToolError(
-        'Antes de excluir, chame sem confirmar para ver o lançamento e mostre à pessoa. Só depois do sim dela, chame de novo com confirmar: true.',
+        'Esse código de confirmação não vale (venceu, já foi usado ou é de outro lançamento). Chame sem confirmacao para ver o lançamento de novo, mostre à pessoa e só exclua depois do sim dela.',
       )
     }
-    ctx.deletePreviews.delete(current.id)
-    const deleted = await store.deleteTransaction(current.id)
-    if (!deleted) throw new ToolError(`Não achei o lançamento ${current.id}.`)
+    if (outcome === 'not_found') throw new ToolError(`Não achei o lançamento ${current.id}.`)
     return `Excluído: ${line}.`
   },
 })
@@ -862,15 +855,30 @@ export const TOOLS: readonly Tool[] = [
   deleteEntry,
 ]
 
+/**
+ * Onde o MCP roda: no PC (stdio, sessão do `pnpm mcp:entrar`) ou na nuvem
+ * (função mcp, conector do Claude com OAuth). Muda só o que a pessoa faz para
+ * reconectar.
+ */
+export type Transport = 'stdio' | 'http'
+
 /** Texto em pt-BR para os erros esperados do banco e da sessão. */
-export function storeErrorMessage(error: StoreError): string {
+export function storeErrorMessage(error: StoreError, transport: Transport = 'stdio'): string {
   switch (error.code) {
     case 'network':
-      return 'Não consegui falar com o Supabase. Confira a internet e tente de novo.'
+      return transport === 'stdio'
+        ? 'Não consegui falar com o Supabase. Confira a internet e tente de novo.'
+        : 'O servidor do Fin4n não conseguiu falar com o banco. Tente de novo em instantes.'
     case 'signed_out':
-      return 'O MCP não está conectado à conta (ou a sessão venceu). No terminal, na pasta do projeto, rode: pnpm mcp:entrar'
+      return transport === 'stdio'
+        ? 'O MCP não está conectado à conta (ou a sessão venceu). No terminal, na pasta do projeto, rode: pnpm mcp:entrar'
+        : 'A conexão com o Fin4n venceu ou foi cortada. Reconecte o conector do Fin4n nas configurações do Claude.'
     case 'not_allowed':
-      return 'O banco recusou: a sessão precisa estar com o segundo fator (2FA). Rode pnpm mcp:entrar de novo.'
+      return transport === 'stdio'
+        ? 'O banco recusou: a sessão precisa estar com o segundo fator (2FA). Rode pnpm mcp:entrar de novo.'
+        : 'O banco recusou: o acesso do Claude ao Fin4n foi cortado. Para voltar, reconecte o conector nas configurações do Claude e aprove de novo no app.'
+    case 'rate_limited':
+      return 'Muitas tentativas seguidas. Espere um minuto e tente de novo.'
     case 'invalid':
       return 'O banco recusou os dados (algum campo fora da regra, ou o lançamento está ligado a um reembolso).'
     case 'unknown':

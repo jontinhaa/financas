@@ -29,7 +29,7 @@ export function UseRecoveryCodePage() {
       title="Usar código de recuperação"
       description="Use um dos 10 códigos que você guardou ao ativar o 2FA. Cada código vale uma vez."
       footer={
-        <Link className="text-primary underline-offset-4 hover:underline" to={PATHS.challenge}>
+        <Link className="text-link underline-offset-4 hover:underline" to={PATHS.challenge}>
           Voltar para o código do app
         </Link>
       }

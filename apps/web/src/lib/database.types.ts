@@ -476,6 +476,34 @@ isOneToOne: false
 "mark_card_payment":
 { Args: { "p_from_account_id": string,"p_imported_id": string }; Returns: string
                            },
+"mcp_authorization_client":
+{ Args: { "p_authorization_id": string }; Returns: {
+              "client_id": string,"has_grant": boolean
+            }[]
+                           },
+"mcp_call_gate":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
+"mcp_confirm_delete":
+{ Args: { "p_id": string,"p_token": string }; Returns: boolean
+                           },
+"mcp_grant":
+{ Args: { "p_client_id": string }; Returns: undefined
+                           },
+"mcp_grants_list":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "approved_at": string,"client_id": string
+            }[]
+                           },
+"mcp_preview_delete":
+{ Args: { "p_id": string }; Returns: string
+                           },
+"mcp_revoke":
+{ Args: { "p_client_id": string }; Returns: boolean
+                           },
+"mcp_take_connect_notice":
+{ Args: { "p_client_id": string }; Returns: number
+                           },
 "merge_manual_duplicate":
 { Args: { "p_category_id"?: string,"p_imported_id": string,"p_manual_id": string }; Returns: boolean
                            },

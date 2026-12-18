@@ -10,6 +10,7 @@ flowchart LR
   subgraph Navegador
     PWA["PWA React<br/>(Vercel)"]
   end
+  Claude["Claude<br/>(nuvem da Anthropic)"]
   subgraph Supabase
     Auth["Auth<br/>(senha, TOTP, e-mail)"]
     Rest["PostgREST<br/>(/rest/v1)"]
@@ -21,6 +22,8 @@ flowchart LR
   PWA -- "HTTPS + JWT" --> Auth
   PWA -- "HTTPS + JWT" --> Rest
   PWA -- "HTTPS + JWT" --> Fn
+  Claude -- "OAuth (cliente confidencial)" --> Auth
+  Claude -- "HTTPS + token OAuth" --> Fn
   Rest --> DB
   Fn -- "chave de serviço<br/>(só no servidor)" --> DB
   Fn -- "API admin" --> Auth
@@ -31,11 +34,13 @@ flowchart LR
 
 - **PWA** (`apps/web`): só mostra e coleta. Não decide nada de segurança: tudo o que ela checa, o servidor checa de novo.
 - **PostgREST**: expõe só o schema `public`. Cada requisição roda como o papel `authenticated`, com o JWT da pessoa; quem filtra é a RLS do Postgres.
-- **Edge Functions** (`supabase/functions`): só o que exige a chave de serviço ou a API admin do Auth. Hoje são quatro:
+- **Edge Functions** (`supabase/functions`): o que exige a chave de serviço, a API admin do Auth ou uma chamada de fora (Telegram, provedor de IA, Claude). Hoje são sete:
   - `mfa-recovery`: usar código de recuperação;
   - `account-delete`: excluir a conta;
   - `monitors`: rodada dos vigias, chamada pelo pg_cron a cada 15 minutos com um segredo do Vault, sem pessoa logada (ADR 0017);
-  - `telegram`: webhook do bot, chamado pelo Telegram com o header `X-Telegram-Bot-Api-Secret-Token`; a pessoa vem do chat vinculado (ADR 0018).
+  - `telegram`: webhook do bot, chamado pelo Telegram com o header `X-Telegram-Bot-Api-Secret-Token`; a pessoa vem do chat vinculado (ADR 0018);
+  - `assistant`: reserva do parser e tradução de perguntas pela IA, com o JWT da pessoa (ADR 0019);
+  - `mcp`: o Fin4n como conector do Claude (ADR 0030) e do Muse, da Meta (ADR 0031). Recebe o token OAuth do Claude e lê e grava com ele, sem a chave de serviço: a RLS e o portão do banco decidem.
 - **Core** (`packages/core`): regras de negócio sem banco nem UI. A web e as funções importam o mesmo código.
 - **Service worker**: guarda só a casca do app (HTML, JS, CSS, ícones e fonte). Nenhuma chamada ao Supabase passa por cache (ADR 0013).
 
@@ -86,8 +91,9 @@ O cliente nunca é confiável. Cada camada abaixo funciona sozinha, mesmo que a 
 | 12 | Sem GraphQL | Introspecção do schema | `api.schemas` |
 | 13 | Trigger da árvore de categorias | Neta, mistura de gasto com receita, mãe que vira filha | `private.check_category_tree` |
 | 14 | CSP e cabeçalhos | Script de fora, iframe, envio de formulário para outro site | `apps/web/vercel.json` |
+| 15 | Portão do conector (`private.mcp_gate`); `client_id` recusado no `require_aal2`, nas outras políticas `aal2` e nas funções fora a `mcp` | Token OAuth do Claude sem concessão ativa, fora das 6 tabelas do MCP, apagando lançamento direto ou chamando RPC e função do app | migration `mcp_remoto`, `_shared/auth.ts` (ADR 0030) |
 
-O teste `00_estrutura.test.sql` varre o catálogo: **uma tabela nova em `public` sem RLS ou sem a política `aal2` quebra o CI**.
+O teste `00_estrutura.test.sql` varre o catálogo: **uma tabela nova em `public` sem RLS ou sem a política `aal2` quebra o CI**. Só as 6 tabelas do MCP aceitam o portão no lugar do `aal2` puro.
 
 ## 3. Máquina de estados da autenticação
 
@@ -282,6 +288,40 @@ sequenceDiagram
 
 Perguntas seguem o mesmo caminho com `parseQuestion` e a tarefa `question`. A resposta é calculada por `answerQuestion` com as funções do painel e escrita por `renderAnswer`: no app, no navegador com os dados da RLS; no bot, com o `monthSnapshot`. Nenhum dado do banco vai para o provedor.
 
+### Claude: MCP local e conector
+
+As mesmas 7 ferramentas (`apps/mcp/src/tools.ts`) rodam de dois jeitos. As contas vêm do core, e os dados, do PostgREST com o token da própria pessoa.
+
+- **MCP local** (ADR 0029): processo no PC, iniciado pelo Claude Code por stdio. Entra uma vez com senha e TOTP (`pnpm mcp:entrar`) e guarda só a sessão, fora do repositório. O token é `aal2` comum.
+- **Conector** (ADR 0030): a função `mcp`, chamada pela nuvem da Anthropic. O token OAuth sai `aal1` com `client_id`; o que abre os dados é a concessão em `private.mcp_grants`, conferida pelo portão.
+- **Muse, da Meta** (ADR 0031): o mesmo conector, chamado pela nuvem da Meta. A tela de consentimento reconhece o app pelo domínio de volta (`agent.meta.ai`), e a função aceita a lista de clientes de `MCP_OAUTH_CLIENT_ID`.
+
+```mermaid
+sequenceDiagram
+  actor P as Pessoa
+  participant C as Claude (nuvem)
+  participant Au as Auth (OAuth 2.1)
+  participant W as PWA /oauth/consent
+  participant F as mcp (Edge Function)
+  participant DB as Postgres (RLS + portão)
+  C->>F: POST sem token
+  F-->>C: 401 + resource_metadata
+  C->>Au: authorize (client_id, PKCE S256)
+  Au->>W: redireciona com authorization_id
+  P->>W: login + 2FA (se preciso)
+  W->>DB: mcp_grant (aal2 + TOTP de até 5 min)
+  W->>Au: approveAuthorization
+  Au-->>C: código → token (com client_secret)
+  W->>F: POST /conectado (sessão do PWA)
+  F->>P: aviso no Telegram
+  C->>F: tools/call com o token OAuth
+  F->>DB: mcp_call_gate (concessão + 60/min)
+  F->>DB: leituras e escritas com o token (portão nas 6 tabelas)
+  F-->>C: resposta da ferramenta
+```
+
+Cortar em Ajustes › Apps conectados grava `revoked_at` (o próximo pedido já não passa no portão) e depois esquece o consentimento no Auth. A exclusão, nos dois MCPs, só sai com o código de uso único da prévia (`mcp_preview_delete` → `mcp_confirm_delete`).
+
 ### Cartão de crédito
 
 A fatura não é guardada: o core (`packages/core/src/card/`) calcula a partir das datas e da configuração do cartão (ADR 0015).
@@ -461,6 +501,11 @@ Conta cartão exige dia de fechamento e de vencimento (diferentes); as outras n�
 | **S**poofing | Estranho conversando com o bot | Só o chat vinculado por link de uso único (128 bits, 10 min) é atendido; o resto fica sem resposta |
 | **T**ampering | Botão forjado (`callback_data` com id de outra pessoa) | Funções do bot filtram por `p_user_id` vindo do chat; Desfazer só apaga pendente do próprio bot |
 | **T**ampering | Update reenviado lançando duas vezes | `update_id` reivindicado antes de agir (`private.telegram_updates`); botões idempotentes pelo estado |
+| **S**poofing | App falso pedindo conexão em nome do Claude | Cliente OAuth confidencial registrado à mão, sem registro dinâmico; redirect exato do claude.ai; a tela mostra o domínio de volta e bloqueia o que não é do Claude |
+| **E**levation of privilege | Token do Claude usado para mexer em 2FA, ajustes ou exportação | Token sai `aal1`; o portão abre só 6 tabelas (4 só leitura); `client_id` recusado em toda RPC, nas outras tabelas e nas funções do app; o Auth recusa trocar senha, e-mail e fator (teste de integração) |
+| **E**levation of privilege | Quem tem só a senha aprova o Claude | `mcp_grant` exige `aal2` e TOTP de até 5 minutos; o token só sai com o segredo do cliente |
+| **T**ampering | Texto no extrato manda o Claude apagar lançamentos, ou o token vaza | Exclusão só pela `mcp_confirm_delete`, com o código de uso único da prévia (5 min); `DELETE` direto exige sessão comum; a pessoa aprova as ferramentas de escrita no Claude |
+| **I**nformation disclosure | Conta do Claude tomada | Lê as 6 tabelas e lança até alguém cortar; aviso no Telegram a cada conexão, corte na hora e `security_events` (risco aceito, ADR 0030) |
 | **I**nformation disclosure | Conta do Telegram tomada | Vê saldos e o mês e lança pendentes, mas não apaga, não exporta e não mexe no login; desvincular nos Ajustes (risco aceito, ADR 0018) |
 
 ## 7. Testes
@@ -469,9 +514,9 @@ Conta cartão exige dia de fechamento e de vencimento (diferentes); as outras n�
 |---|---|---|---|
 | Core | Vitest | Dinheiro, datas, meses, sinal e saldo, senha, códigos, filtro de alerta, OFX e CSV (fixtures inventadas), codificação, hash de importação, regras e duplicados, fatura e parcelas, painel do mês (fluxos, ritmo, teto, previsão, comparativo, reembolsos), vigias, parser de frase e resumo do mês do bot, perguntas (parser, cálculo, voz), mascaramento e contrato JSON Schema = Zod das tarefas da IA | `pnpm test` |
 | Telas | Vitest + Testing Library (jsdom) + `FakeAuthGateway` e `FakeLedgerGateway` | Cada fluxo de login, contas, categorias, lançamentos, importação, revisão, regras, tags e a caixa "Lance ou pergunte" (com e sem IA) de ponta a ponta na interface, acessibilidade dos formulários, CSP do `vercel.json` | `pnpm test` |
-| Edge Functions | `deno test`, com dependências injetadas | Regras das funções sem rede, inclusive o bot inteiro (vínculo, frase, botões, fila, /saldo, /mes, perguntas e reserva da IA) com o Telegram e o banco falsos; roteador de IA (cadeia, disjuntor, `retry-after`, prazo) e payload mínimo enviado ao provedor | `pnpm test` |
-| Banco | pgTAP | RLS em toda tabela, `aal2`, isolamento entre pessoas, FKs compostas, grants, append-only, hook de cadastro, árvore de categorias, saldo inicial, importação idempotente e atômica, revisão, regras, "é o mesmo", tags, cartão e transferência, reembolsos e teto do orçamento, vigias, vínculo do Telegram e funções do bot por pessoa, consentimento e cota diária da IA, geladeira de desejos e funções do bot da geladeira, decisões das contas que voltam (só hash, âncora, retrato e exportação), chave Pix (tudo ou nada, só ASCII, registro da troca), metas, tetos em lote e foco do mês (um por mês, filtro conferido) | `pnpm test:db` |
-| Integração | Vitest contra o Supabase local | Cadastro com e-mail real (Mailpit), TOTP gerado no teste, recuperação, exclusão, superfície da API anônima, adaptador do ledger (erros traduzidos, paginação acima de 1000 linhas, isolamento), importação ponta a ponta (core + RPC), cartão e painel (teto, reembolso com erro adiado traduzido), vigias e bot do Telegram (link do app → webhook → lançamento pendente, sem duplicar), geladeira, o hash das contas que voltam casando entre o app e a função monitors, e o fechamento (chave Pix só da dona, meta e foco um por mês, aviso do foco pela rodada real sem repetir) | `pnpm test:integration` |
+| Edge Functions | `deno test`, com dependências injetadas | Regras das funções sem rede, inclusive o bot inteiro (vínculo, frase, botões, fila, /saldo, /mes, perguntas e reserva da IA) com o Telegram e o banco falsos; roteador de IA (cadeia, disjuntor, `retry-after`, prazo) e payload mínimo enviado ao provedor; função `mcp` (401 com metadados do OAuth, token errado, limite, `Origin`, log) | `pnpm test` |
+| Banco | pgTAP | RLS em toda tabela, `aal2`, isolamento entre pessoas, FKs compostas, grants, append-only, hook de cadastro, árvore de categorias, saldo inicial, importação idempotente e atômica, revisão, regras, "é o mesmo", tags, cartão e transferência, reembolsos e teto do orçamento, vigias, vínculo do Telegram e funções do bot por pessoa, consentimento e cota diária da IA, geladeira de desejos e funções do bot da geladeira, decisões das contas que voltam (só hash, âncora, retrato e exportação), chave Pix (tudo ou nada, só ASCII, registro da troca), metas, tetos em lote e foco do mês (um por mês, filtro conferido), portão e concessão do conector do Claude (corte na hora, `require_aal2` recusando `client_id`) e prévia de exclusão de uso único | `pnpm test:db` |
+| Integração | Vitest contra o Supabase local | Cadastro com e-mail real (Mailpit), TOTP gerado no teste, recuperação, exclusão, superfície da API anônima, adaptador do ledger (erros traduzidos, paginação acima de 1000 linhas, isolamento), importação ponta a ponta (core + RPC), cartão e painel (teto, reembolso com erro adiado traduzido), vigias e bot do Telegram (link do app → webhook → lançamento pendente, sem duplicar), geladeira, o hash das contas que voltam casando entre o app e a função monitors, e o fechamento (chave Pix só da dona, meta e foco um por mês, aviso do foco pela rodada real sem repetir), o MCP local (login com TOTP, ferramentas, isolamento) e o conector do Claude (OAuth completo, aviso uma vez, corte na hora) | `pnpm test:integration` |
 
 O CI roda tudo: o job `verificar` (lint, tipos, testes rápidos, build) e o job `banco` (Supabase em Docker, lint do banco, pgTAP, tipos gerados em dia e integração).
 

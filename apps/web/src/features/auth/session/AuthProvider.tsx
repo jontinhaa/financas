@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import { clearRuntimeCaches } from '../../../lib/clearRuntimeCaches.ts'
+import { forgetPendingConsent } from '../../connect/pendingConsent.ts'
 import { forgetPendingShare } from '../../share/pendingShare.ts'
 import type { AuthGateway, SessionData } from '../data/authGateway.ts'
 import { deriveAuthStep } from '../domain/authStep.ts'
@@ -32,7 +33,11 @@ export function AuthProvider({ gateway, children }: { gateway: AuthGateway; chil
     // A sessão caiu sem passar pelo Sair (outra aba, revogada, vencida): o
     // texto compartilhado que esperava sai junto. Quem abre o app deslogado
     // não perde o texto que acabou de compartilhar.
-    if (wasSignedIn.current && !next.signedIn) forgetPendingShare()
+    // O pedido do Claude também: a próxima pessoa a entrar não o herda.
+    if (wasSignedIn.current && !next.signedIn) {
+      forgetPendingShare()
+      forgetPendingConsent()
+    }
     wasSignedIn.current = next.signedIn
     if (!next.signedIn) {
       // Qualquer saída limpa o cache do aparelho: botão Sair, outra aba,
@@ -68,6 +73,7 @@ export function AuthProvider({ gateway, children }: { gateway: AuthGateway; chil
         // Mesmo se o servidor não responder, o aparelho fica limpo, inclusive
         // de um texto compartilhado que ainda não virou lançamento.
         forgetPendingShare()
+        forgetPendingConsent()
         await clearRuntimeCaches()
       }
       setNotice(why ?? null)

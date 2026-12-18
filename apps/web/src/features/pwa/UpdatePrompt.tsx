@@ -18,7 +18,7 @@ export function UpdatePrompt() {
   return (
     <div
       role="status"
-      className="fixed inset-x-4 top-4 z-30 mx-auto flex max-w-md flex-wrap items-center gap-3 rounded-xl border bg-card p-4 text-sm text-card-foreground shadow-lg"
+      className="fixed inset-x-4 top-4 z-30 mx-auto flex max-w-md flex-wrap items-center gap-3 rounded-2xl border border-border-strong bg-secondary p-4 text-sm text-secondary-foreground shadow-lg shadow-black/60"
     >
       <p className="mr-auto">Saiu uma versão nova do app.</p>
       <Button

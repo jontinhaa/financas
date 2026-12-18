@@ -4,3 +4,9 @@
 # env.test.ts: chaves inventadas (0123456789abcdef) para testar a validação.
 6cf95d917ec15e0aca4cef50a62062bec101d698:apps/web/src/lib/env.test.ts:generic-api-key:11
 6cf95d917ec15e0aca4cef50a62062bec101d698:apps/web/src/lib/env.test.ts:generic-api-key:37
+# fakeConnectGateway.ts: ID de autorização OAuth inventado, só para o teste da tela de consentimento.
+57dba13acb30827825387aac263a820b1aa64173:apps/web/src/test/fakeConnectGateway.ts:generic-api-key:18
+apps/web/src/test/fakeConnectGateway.ts:generic-api-key:20
+# mcp-remoto.test.ts: senha inventada para provar que o token do Claude não troca a senha.
+57dba13acb30827825387aac263a820b1aa64173:tests/integration/mcp-remoto.test.ts:generic-api-key:267
+tests/integration/mcp-remoto.test.ts:generic-api-key:267

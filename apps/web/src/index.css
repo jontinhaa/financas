@@ -1,61 +1,76 @@
 /*
- * Design system do Finanças — identidade "Igarapé" (ver AGENTS.md > Design system).
+ * Design system do Fin4n — tema "Noite" (ADR 0033, guia em docs/design.md).
  *
  * Fonte da verdade dos tokens: este arquivo. Componentes usam só as classes
  * geradas daqui (bg-background, text-primary, rounded-lg...), nunca cor ou
- * raio fixos. Modo escuro segue o sistema (prefers-color-scheme).
+ * raio fixos. O app é escuro sempre: fundo preto, superfícies em camadas de
+ * cinza (cada camada um pouco mais clara), bordas finas e uma cor de destaque
+ * só (azul) para link e foco.
  * Verde e vermelho são reservados para entrada e saída de dinheiro (income/expense).
+ * Todo par texto/fundo daqui passa no WCAG AA (contas no docs/design.md).
  */
 @import 'tailwindcss';
 @import '@fontsource-variable/inter';
 
 :root {
-  --background: #f6f4ee;
-  --foreground: #17201e;
-  --card: #ffffff;
-  --card-foreground: #17201e;
-  --muted: #ece9e0;
-  --muted-foreground: #5b6461;
-  --border: #dad6cb;
-  --input: #bdb8aa;
-  --ring: #0f4d44;
-  --primary: #0f4d44;
-  --primary-foreground: #f6f4ee;
-  --secondary: #e4ede9;
-  --secondary-foreground: #0f4d44;
-  --warning: #8f560c;
-  --warning-soft: #fbefdc;
-  --destructive: #b3402e;
-  --destructive-foreground: #ffffff;
-  --destructive-soft: #f8e4df;
-  --income: #1f7a4d;
-  --expense: #b3402e;
-  --radius: 0.625rem;
-}
+  /* Superfícies, da mais funda para a mais alta. */
+  --background: #000000;
+  --card: #0e0e10;
+  --muted: #1a1a1d;
+  --secondary: #26262b;
+  --secondary-hover: #303036;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0f1614;
-    --foreground: #eceae3;
-    --card: #16201d;
-    --card-foreground: #eceae3;
-    --muted: #1c2825;
-    --muted-foreground: #9aa5a1;
-    --border: #2a3632;
-    --input: #44534e;
-    --ring: #7db5a2;
-    --primary: #7db5a2;
-    --primary-foreground: #0f1614;
-    --secondary: #1d2c28;
-    --secondary-foreground: #b6d6ca;
-    --warning: #f0a23b;
-    --warning-soft: #2b2112;
-    --destructive: #e07a66;
-    --destructive-foreground: #0f1614;
-    --destructive-soft: #2e1a16;
-    --income: #6cc59a;
-    --expense: #e07a66;
-  }
+  /* Texto. */
+  --foreground: #f5f5f7;
+  --card-foreground: #f5f5f7;
+  --muted-foreground: #a1a1aa;
+  --secondary-foreground: #f5f5f7;
+
+  /* Linhas: border separa áreas; border-strong contorna botão; input contorna campo (3:1). */
+  --border: #262629;
+  --border-strong: #3a3a40;
+  --input: #6b6b74;
+
+  /* Ação principal: botão claro sobre o preto. Destaque (link e foco): azul. */
+  --primary: #f5f5f7;
+  --primary-foreground: #000000;
+  --link: #4da3ff;
+  --ring: #4da3ff;
+
+  /* Estados. */
+  --warning: #ffa826;
+  --warning-soft: #2a1c06;
+  --destructive: #ff5a4f;
+  --destructive-foreground: #000000;
+  --destructive-soft: #2c100e;
+
+  /* Dinheiro. */
+  --income: #32d65f;
+  --expense: #ff5a4f;
+
+  /*
+   * Gráficos (ADR 0036). Oito cores de categoria, nesta ordem fixa, conferidas
+   * no validador da skill dataviz sobre o card (#0e0e10): faixa de claridade,
+   * croma, separação para daltonismo e contraste 3:1. Sem verde nem vermelho,
+   * que são de entrada e saída de dinheiro. "Outras" usa --chart-other.
+   */
+  --chart-1: #338ced;
+  --chart-2: #e76624;
+  --chart-3: #00a888;
+  --chart-4: #d28e05;
+  --chart-5: #e24d8b;
+  --chart-6: #9887ef;
+  --chart-7: #b9772e;
+  --chart-8: #22a9c4;
+  --chart-other: #6b6b74;
+  /* Calendário de calor: um azul só, do mais apagado ao mais forte; 0 = sem gasto. */
+  --heat-0: #1a1a1d;
+  --heat-1: #1b5fb8;
+  --heat-2: #2370cd;
+  --heat-3: #519ced;
+  --heat-4: #9dc8f7;
+
+  --radius: 0.75rem;
 }
 
 @theme inline {
@@ -66,11 +81,14 @@
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-link: var(--link);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
+  --color-secondary-hover: var(--secondary-hover);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
@@ -79,13 +97,46 @@
   --color-destructive-soft: var(--destructive-soft);
   --color-income: var(--income);
   --color-expense: var(--expense);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --color-chart-7: var(--chart-7);
+  --color-chart-8: var(--chart-8);
+  --color-chart-other: var(--chart-other);
+  --color-heat-0: var(--heat-0);
+  --color-heat-1: var(--heat-1);
+  --color-heat-2: var(--heat-2);
+  --color-heat-3: var(--heat-3);
+  --color-heat-4: var(--heat-4);
 
-  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, sans-serif;
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+
+  /* Movimento: curto e com saída suave. Some com prefers-reduced-motion (abaixo). */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --default-transition-duration: 160ms;
+  --default-transition-timing-function: var(--ease-out);
+
+  /* Troca de tela dos stories: entra de leve. */
+  --animate-story-in: story-in 240ms var(--ease-out) 1;
+  @keyframes story-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.99);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
 
   /* Piscada do Financin (ADR 0021): rápida, a cada 6 s. Só com motion-safe. */
   --animate-financin-blink: financin-blink 6s ease-in-out infinite;
@@ -106,12 +157,30 @@
     @apply border-border;
   }
   html {
-    color-scheme: light dark;
+    color-scheme: dark;
+    -webkit-tap-highlight-color: transparent;
+    scrollbar-color: var(--border-strong) transparent;
   }
   body {
     @apply bg-background text-foreground font-sans antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background-color: color-mix(in srgb, var(--link) 35%, transparent);
   }
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-ring;
+  }
+}
+
+/* Quem pediu menos movimento no sistema não vê transição nem animação. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

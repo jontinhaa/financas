@@ -17,7 +17,7 @@ export function FinancinLauncher() {
       <Dialog.Trigger
         aria-label={`Conversar com o ${FINANCIN_NAME}`}
         className={cn(
-          'fixed right-4 z-20 grid size-14 place-items-center rounded-full border bg-card shadow-lg transition-transform',
+          'fixed right-4 z-20 grid size-14 place-items-center rounded-full border border-border-strong bg-secondary shadow-lg shadow-black/60 transition-transform',
           '[@media(hover:hover)_and_(pointer:fine)]:hover:scale-105 active:scale-95',
           'bottom-[calc(8.25rem+env(safe-area-inset-bottom))] md:right-6 md:bottom-6',
         )}

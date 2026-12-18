@@ -111,3 +111,12 @@ Deno.test('só aceita POST', async () => {
   const res = await handler(new Request('http://localhost/fn', { method: 'GET' }))
   assertEquals(res.status, 405)
 })
+
+Deno.test('token do conector do Claude é recusado (ADR 0030)', async () => {
+  const { handler, calls } = setup({
+    verifyToken: () => Promise.resolve(claims({ aal: 'aal1', client_id: 'cliente-claude' })),
+  })
+  const res = await handler(post({ code: 'abcd-2345-efgh' }))
+  assertEquals(await errorCode(res), 'unauthorized')
+  assertEquals(calls, [])
+})

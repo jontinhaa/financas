@@ -8,17 +8,17 @@ import type { ManifestOptions } from 'vite-plugin-pwa'
 import { SHARE_ACTION } from '../share/shareInbox.ts'
 
 export const PWA_MANIFEST: Partial<ManifestOptions> = {
-  name: 'Finanças',
-  short_name: 'Finanças',
+  name: 'Fin4n',
+  short_name: 'Fin4n',
   description: 'Suas finanças pessoais no celular e no PC.',
   lang: 'pt-BR',
   dir: 'ltr',
   start_url: '/',
   scope: '/',
   display: 'standalone',
-  // Cores do tema claro (index.css): fundo e primária.
-  background_color: '#f6f4ee',
-  theme_color: '#0f4d44',
+  // Fundo do tema Noite (index.css, ADR 0033): splash e barra do sistema pretos.
+  background_color: '#000000',
+  theme_color: '#000000',
   icons: [
     { src: 'pwa-64x64.png', sizes: '64x64', type: 'image/png' },
     { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },

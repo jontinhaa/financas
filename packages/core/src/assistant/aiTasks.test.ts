@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
-import { AI_TASK_DEFINITIONS, aiEntrySchema, entryPartsFromAi } from './aiTasks.ts'
+import { CATALOG } from '../insights/catalog.ts'
+import {
+  AI_TASK_DEFINITIONS,
+  aiEntrySchema,
+  aiLensSchema,
+  entryPartsFromAi,
+  LENS_PROMPT,
+  lensAiTask,
+  lensAnswerSchema,
+} from './aiTasks.ts'
 import { REDACTED, redactForAi } from './redact.ts'
 
 describe('AI_TASK_DEFINITIONS', () => {
@@ -94,6 +103,65 @@ describe('redactForAi', () => {
     }
     expect(redactForAi('almoço trinta e dois no inter ontem')).toBe(
       'almoço trinta e dois no inter ontem',
+    )
+  })
+})
+
+describe('lensAiTask', () => {
+  const candidates = CATALOG.filter((e) =>
+    ['calendario-de-calor', 'recordes', 'horario-do-dia', 'fatura'].includes(e.id),
+  )
+  const task = lensAiTask(candidates)
+  const schema = task.jsonSchema as {
+    additionalProperties: boolean
+    required: string[]
+    properties: Record<
+      string,
+      { enum?: unknown[]; items?: { enum?: unknown[] }; maxItems?: number }
+    >
+  }
+
+  it('o JSON Schema strict e o Zod têm os mesmos campos', () => {
+    expect(schema.additionalProperties).toBe(false)
+    expect([...schema.required].sort()).toEqual(Object.keys(schema.properties).sort())
+    expect(Object.keys(aiLensSchema.shape).sort()).toEqual(Object.keys(schema.properties).sort())
+    expect(Object.keys(lensAnswerSchema.shape).sort()).toEqual(
+      Object.keys(schema.properties).sort(),
+    )
+  })
+
+  it('fecha os ids nas candidatas daquela pergunta', () => {
+    const ids = candidates.map((e) => e.id)
+    expect(schema.properties.match?.enum).toEqual([...ids, null])
+    expect(schema.properties.excluded?.enum).toEqual([...ids, null])
+    expect(schema.properties.alternatives?.items?.enum).toEqual(ids)
+    expect(schema.properties.alternatives?.maxItems).toBe(3)
+  })
+
+  it('o prompt é o fixo mais o texto do catálogo, e nada da pessoa', () => {
+    expect(task.system.startsWith(LENS_PROMPT)).toBe(true)
+    expect(LENS_PROMPT).not.toMatch(/\$\{|\{\{/)
+    const block = task.system.slice(LENS_PROMPT.length)
+    expect(block).toContain('CANDIDATAS:')
+    expect(block).toContain('- id: calendario-de-calor')
+    expect(block).toContain('fora_do_app_porque: a fatura do Inter não traz a hora da compra')
+    expect(block).not.toMatch(/R\$\s?\d/)
+  })
+
+  it('o Zod barra campo a mais, cobertura inventada e período fora da lista', () => {
+    const ok = {
+      match: 'fatura',
+      coverage: 'exact',
+      alternatives: [],
+      excluded: null,
+      period: null,
+    }
+    expect(aiLensSchema.safeParse(ok).success).toBe(true)
+    expect(aiLensSchema.safeParse({ ...ok, texto: 'oi' }).success).toBe(false)
+    expect(aiLensSchema.safeParse({ ...ok, coverage: 'talvez' }).success).toBe(false)
+    expect(aiLensSchema.safeParse({ ...ok, period: 'today' }).success).toBe(false)
+    expect(lensAnswerSchema.safeParse({ ...ok, alternatives: ['a', 'b', 'c', 'd'] }).success).toBe(
+      false,
     )
   })
 })

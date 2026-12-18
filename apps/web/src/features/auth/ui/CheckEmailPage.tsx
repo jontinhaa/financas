@@ -43,7 +43,7 @@ export function CheckEmailPage() {
           : 'Se o e-mail puder criar conta aqui, o link de confirmação chega em instantes.'
       }
       footer={
-        <Link className="text-primary underline-offset-4 hover:underline" to={PATHS.signIn}>
+        <Link className="text-link underline-offset-4 hover:underline" to={PATHS.signIn}>
           Voltar para entrar
         </Link>
       }

@@ -5,6 +5,7 @@ import {
   ACCOUNTS,
   CATEGORIES,
   createFakeStore,
+  id,
   sampleData,
   transaction,
   type FakeStore,
@@ -14,13 +15,13 @@ import { ToolError, TOOLS, type ToolContext } from './tools.ts'
 const NOW = new Date('2026-12-14T15:00:00Z') // 12h em Belém
 const LINE_SEPARATOR = String.fromCharCode(0x2028)
 
-function setup(store: FakeStore = createFakeStore(sampleData(), () => NOW)) {
-  // O relógio das ferramentas anda só quando o teste manda (prévia que vence).
+function setup(given?: FakeStore) {
+  // O relógio anda só quando o teste manda (prévia que vence, repetido antigo).
   const clock = { now: NOW }
+  const store = given ?? createFakeStore(sampleData(), () => clock.now)
   const ctx: ToolContext = {
     getStore: () => Promise.resolve(store),
     now: () => clock.now,
-    deletePreviews: new Map(),
   }
   const call = (name: string, args: unknown = {}) => {
     const tool = TOOLS.find((t) => t.name === name)
@@ -110,9 +111,23 @@ describe('lancar', () => {
     await expect(call('lancar', { descricao: 'almoço' })).rejects.toThrow('"descricao" e "valor"')
   })
 
-  it('segura o repetido recente, a menos que a pessoa confirme', async () => {
-    const { store, call } = setup()
+  it('a mesma chamada em menos de 2 minutos não grava de novo, nem com repetir', async () => {
+    const { store, call, clock } = setup()
     await call('lancar', { frase: 'almoço 32 inter' })
+    clock.now = new Date(NOW.getTime() + 90 * 1000)
+    await expect(call('lancar', { frase: 'almoço 32 inter' })).rejects.toThrow(
+      'Já está lançado, às 12:00',
+    )
+    await expect(
+      call('lancar', { frase: 'almoço 32 inter', repetir_mesmo_assim: true }),
+    ).rejects.toThrow('Não lance de novo')
+    expect(store.data.transactions).toHaveLength(1)
+  })
+
+  it('segura o repetido de até 10 minutos, a menos que a pessoa confirme', async () => {
+    const { store, call, clock } = setup()
+    await call('lancar', { frase: 'almoço 32 inter' })
+    clock.now = new Date(NOW.getTime() + 3 * 60 * 1000)
     await expect(call('lancar', { frase: 'Almoço 32 inter' })).rejects.toThrow('Parece repetido')
     await call('lancar', { frase: 'almoço 32 inter', repetir_mesmo_assim: true })
     expect(store.data.transactions).toHaveLength(2)
@@ -361,46 +376,60 @@ describe('editar_lancamento', () => {
 })
 
 describe('excluir_lancamento', () => {
-  it('sem confirmar só mostra; com confirmar exclui', async () => {
+  /** O código que a prévia devolve, do jeito que o Claude lê. */
+  const tokenOf = (preview: string) => /confirmacao: "([^"]+)"/.exec(preview)?.[1] ?? ''
+
+  it('sem confirmacao só mostra e devolve o código; com o código exclui', async () => {
     const { store, call } = setup()
     const t = transaction({ description: 'Café', amountCents: -500 })
     store.data.transactions.push(t)
     const preview = await call('excluir_lancamento', { id: t.id })
     expect(preview).toContain('Nada foi excluído ainda')
+    expect(tokenOf(preview)).not.toBe('')
     expect(store.data.transactions).toHaveLength(1)
-    expect(await call('excluir_lancamento', { id: t.id, confirmar: true })).toContain(
+    expect(await call('excluir_lancamento', { id: t.id, confirmacao: tokenOf(preview) })).toContain(
       'Excluído: 10/12/2026 · Café',
     )
     expect(store.data.transactions).toHaveLength(0)
   })
 
-  it('não exclui numa chamada só: confirmar sem prévia recente é recusado', async () => {
+  it('não exclui numa chamada só: código inventado, de outro id ou vencido é recusado', async () => {
     const { store, call, clock } = setup()
     const t = transaction({ description: 'Café', amountCents: -500 })
     const other = transaction({ description: 'Pão', amountCents: -300 })
     store.data.transactions.push(t, other)
-    await expect(call('excluir_lancamento', { id: t.id, confirmar: true })).rejects.toThrow(
-      'chame sem confirmar',
+    await expect(call('excluir_lancamento', { id: t.id, confirmacao: 'sim' })).rejects.toThrow(
+      'Chame sem confirmacao',
     )
-    // A prévia de um id não libera outro.
-    await call('excluir_lancamento', { id: other.id })
-    await expect(call('excluir_lancamento', { id: t.id, confirmar: true })).rejects.toThrow(
+    // O código de um id não libera outro.
+    const otherToken = tokenOf(await call('excluir_lancamento', { id: other.id }))
+    await expect(call('excluir_lancamento', { id: t.id, confirmacao: otherToken })).rejects.toThrow(
       ToolError,
     )
     // A prévia vence em 5 minutos.
-    await call('excluir_lancamento', { id: t.id })
+    const token = tokenOf(await call('excluir_lancamento', { id: t.id }))
     clock.now = new Date(NOW.getTime() + 5 * 60 * 1000 + 1)
-    await expect(call('excluir_lancamento', { id: t.id, confirmar: true })).rejects.toThrow(
+    await expect(call('excluir_lancamento', { id: t.id, confirmacao: token })).rejects.toThrow(
       ToolError,
     )
     expect(store.data.transactions).toHaveLength(2)
-    // E vale uma vez só.
-    await call('excluir_lancamento', { id: other.id })
-    await call('excluir_lancamento', { id: other.id, confirmar: true })
-    store.data.transactions.push(other)
-    await expect(call('excluir_lancamento', { id: other.id, confirmar: true })).rejects.toThrow(
+  })
+
+  it('o código vale uma vez só, e uma prévia nova troca o código', async () => {
+    const { store, call } = setup()
+    const t = transaction({ description: 'Café', amountCents: -500 })
+    store.data.transactions.push(t)
+    const first = tokenOf(await call('excluir_lancamento', { id: t.id }))
+    const second = tokenOf(await call('excluir_lancamento', { id: t.id }))
+    await expect(call('excluir_lancamento', { id: t.id, confirmacao: first })).rejects.toThrow(
       ToolError,
     )
+    await call('excluir_lancamento', { id: t.id, confirmacao: second })
+    store.data.transactions.push(t)
+    await expect(call('excluir_lancamento', { id: t.id, confirmacao: second })).rejects.toThrow(
+      ToolError,
+    )
+    expect(store.data.transactions).toHaveLength(1)
   })
 
   it('descrição de terceiros vai numa linha só e com tamanho limitado', async () => {
@@ -417,14 +446,22 @@ describe('excluir_lancamento', () => {
     expect(preview.split('\n')).toHaveLength(2)
   })
 
-  it('confirmar precisa ser true de verdade, não texto', async () => {
+  it('o campo antigo confirmar: true não exclui mais', async () => {
     const { store, call } = setup()
     const t = transaction({})
     store.data.transactions.push(t)
-    await expect(call('excluir_lancamento', { id: t.id, confirmar: 'sim' })).rejects.toThrow(
+    await call('excluir_lancamento', { id: t.id })
+    await expect(call('excluir_lancamento', { id: t.id, confirmar: true })).rejects.toThrow(
       ToolError,
     )
     expect(store.data.transactions).toHaveLength(1)
+  })
+
+  it('transferência e parcela não ganham código', async () => {
+    const { store, call } = setup()
+    const transfer = transaction({ transferId: id(900) })
+    store.data.transactions.push(transfer)
+    await expect(call('excluir_lancamento', { id: transfer.id })).rejects.toThrow('transferência')
   })
 
   it('erro do banco passa como StoreError', async () => {
