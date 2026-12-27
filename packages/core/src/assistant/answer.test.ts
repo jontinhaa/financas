@@ -110,7 +110,7 @@ describe('answerQuestion', () => {
     const all = ask({ intent: 'budget_status', month: '2026-12', categoryHint: null })
     expect(all.kind === 'budget_status' && all.items.map((i) => [i.categoryId, i.percent])).toEqual(
       [
-        ['mercado', 92],
+        ['mercado', 93],
         ['delivery', 40],
       ],
     )
@@ -309,7 +309,7 @@ describe('onde mais gastei (ADR 0021)', () => {
   it('texto: três linhas com valor e fatia do total', () => {
     const text = render(ask({ intent: 'top_categories', month: '2026-12', categoryHint: null }))
     expect(text).toBe(
-      'Dezembro, onde mais foi dinheiro:\n1. Mercado: R$ 185,00 (58%)\n2. Casa: R$ 90,00 (28%)\n3. Delivery: R$ 40,00 (12%)\nO painel do mês mostra o resto.',
+      'Dezembro, onde mais foi dinheiro:\n1. Mercado: R$ 185,00 (59%)\n2. Casa: R$ 90,00 (28%)\n3. Delivery: R$ 40,00 (13%)\nO painel do mês mostra o resto.',
     )
   })
 
@@ -412,6 +412,7 @@ describe('assunto além da categoria e perguntas novas (ADR 0023)', () => {
       forecastCents: 150000,
       cashBalanceCents: 200000,
       cardDueCents: 30000,
+      scheduledCents: 0,
       expectedSpendingCents: 40000,
       expectedIncomeCents: 20000,
       historyMonths: 3,
@@ -452,6 +453,7 @@ describe('assunto além da categoria e perguntas novas (ADR 0023)', () => {
           forecastCents: 44000,
           cashBalanceCents: 0,
           cardDueCents: 0,
+          scheduledCents: 0,
           expectedSpendingCents: 0,
           expectedIncomeCents: 0,
           historyMonths: 1,

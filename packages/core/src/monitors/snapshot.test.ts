@@ -46,6 +46,20 @@ describe('toMonitorInput', () => {
     ).toThrow()
   })
 
+  it('aceita o grupo de parcelas da fatura do Inter, que vem de md5 e não tem versão RFC', () => {
+    // md5('')::uuid no Postgres: versão "b" e variante "e", que z.uuid() recusa.
+    const md5Group = 'd41d8cd9-8f00-b204-e980-0998ecf8427e'
+    const parcela = { ...snapshot.transactions[0], installmentGroupId: md5Group }
+    const input = toMonitorInput({ ...snapshot, transactions: [parcela] }, now)
+    expect(input.transactions[0]?.installmentGroupId).toBe(md5Group)
+    expect(() =>
+      toMonitorInput(
+        { ...snapshot, transactions: [{ ...parcela, installmentGroupId: 'não é id' }] },
+        now,
+      ),
+    ).toThrow()
+  })
+
   it('recusa campo a mais (o nome de quem deve nunca entra), centavo quebrado e vigia desconhecido', () => {
     const withDebtor = {
       ...snapshot,

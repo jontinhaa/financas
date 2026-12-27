@@ -8,8 +8,8 @@ import { currentMonth, shiftMonth, toLocalDate } from '@financas/core'
 import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
-import { PATHS } from '../features/auth/domain/authStep.ts'
-import { FakeLedgerGateway } from '../test/fakeLedgerGateway.ts'
+import { PATHS } from '@financas/app-data/auth/domain/authStep.ts'
+import { FakeLedgerGateway } from '@financas/app-data/testing/fakeLedgerGateway.ts'
 import { renderSignedIn } from '../test/renderApp.tsx'
 
 // Intl usa espaço não separável entre "R$" e o número.
@@ -134,7 +134,7 @@ describe('antes de comprar', () => {
     renderSignedIn(PATHS.alerts, ledger)
 
     expect(
-      await screen.findByText(/Fone de R\$\s300,00 está esperando na geladeira/, undefined, LOAD),
+      await screen.findByText(/Fone de R\$\s300,00 está esperando a sua decisão/, undefined, LOAD),
     ).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Ver a geladeira' })).toHaveAttribute(
       'href',

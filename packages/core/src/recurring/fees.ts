@@ -273,3 +273,58 @@ export function payoffPlan(
         reason: 'too_long',
       }
 }
+
+export interface PayoffOption {
+  /** `more`: pagar mais por mês. `savings`: usar agora o que está guardado. */
+  kind: 'more' | 'savings'
+  /** A parcela nova, ou quanto sai do guardado. */
+  cents: Cents
+  months: number
+  interestCents: Cents
+  /** Juros a menos que no plano de partida. */
+  savedCents: Cents
+}
+
+/** A parcela da comparação: metade a mais, para cima em R$ 10. */
+const MORE_SHARE = 1.5
+const MORE_ROUNDING_CENTS = 1000
+
+/**
+ * O mesmo plano com mais dinheiro, para comparar. Só mostra a conta: não sugere
+ * crédito novo nem diz para esvaziar a reserva (ADR 0027).
+ */
+export function payoffOptions(
+  debts: readonly Debt[],
+  { monthlyPaymentCents, savingsCents }: { monthlyPaymentCents: Cents; savingsCents: Cents },
+): PayoffOption[] {
+  const base = payoffPlan(debts, { monthlyPaymentCents })
+  if (!base.feasible) return []
+  const option = (kind: PayoffOption['kind'], cents: Cents, plan: PayoffPlan): PayoffOption[] =>
+    plan.months === null || plan.interestCents >= base.interestCents
+      ? []
+      : [
+          {
+            kind,
+            cents,
+            months: plan.months,
+            interestCents: plan.interestCents,
+            savedCents: base.interestCents - plan.interestCents,
+          },
+        ]
+  const more =
+    Math.ceil((monthlyPaymentCents * MORE_SHARE) / MORE_ROUNDING_CENTS) * MORE_ROUNDING_CENTS
+  // O guardado abate primeiro a de juros mais altos, na mesma ordem do plano.
+  let left = Math.max(0, savingsCents)
+  const reduced = base.order.flatMap((id) => {
+    const debt = debts.find((d) => d.id === id)
+    if (debt === undefined) return []
+    const paid = Math.min(left, debt.balanceCents)
+    left -= paid
+    return [{ ...debt, balanceCents: debt.balanceCents - paid }]
+  })
+  const used = Math.max(0, savingsCents) - left
+  return [
+    ...option('more', more, payoffPlan(debts, { monthlyPaymentCents: more })),
+    ...(used === 0 ? [] : option('savings', used, payoffPlan(reduced, { monthlyPaymentCents }))),
+  ]
+}

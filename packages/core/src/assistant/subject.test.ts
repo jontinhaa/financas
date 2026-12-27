@@ -103,8 +103,11 @@ describe('resolveSubject', () => {
     })
   })
 
-  it('arquivada, de receita, curto demais e nada parecido: não acha', () => {
-    expect(resolveSubject('academia', sources)).toEqual({ kind: 'none' })
+  it('arquivada responde pelo nome igual, porque ainda tem história', () => {
+    expect(resolveSubject('academia', sources)).toMatchObject({ subject: { id: 'velha' } })
+  })
+
+  it('de receita, curto demais e nada parecido: não acha', () => {
     expect(resolveSubject('salario', sources)).toEqual({ kind: 'none' })
     expect(resolveSubject('a', sources)).toEqual({ kind: 'none' })
     expect(resolveSubject('farmacia', sources)).toEqual({ kind: 'none' })

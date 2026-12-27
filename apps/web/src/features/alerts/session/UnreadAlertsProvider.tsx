@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
 
-import { useLoad } from '../../../lib/useLoad.ts'
-import { useLedgerGateway } from '../../ledger/session/useLedger.ts'
-import { UnreadAlertsContext, type UnreadAlerts } from './unreadAlerts.ts'
+import { useLoad } from '@financas/app-data/lib/useLoad.ts'
+import { useLedgerGateway } from '@financas/app-data/ledger/session/useLedger.ts'
+import {
+  UnreadAlertsContext,
+  type UnreadAlerts,
+} from '@financas/app-data/alerts/session/unreadAlerts.ts'
 
 /**
  * Quantos avisos dos vigias ainda não foram lidos (ADR 0009), para o sino do

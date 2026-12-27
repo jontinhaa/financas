@@ -4,15 +4,19 @@ import { Link } from 'react-router'
 
 import { Button } from '../../../components/ui/button.tsx'
 import { Card, CardContent } from '../../../components/ui/card.tsx'
-import { formatDateTime } from '../../../lib/format.ts'
-import { useLoad } from '../../../lib/useLoad.ts'
-import { PATHS } from '../../auth/domain/authStep.ts'
-import { LEDGER_ERROR_MESSAGES, ok, type LedgerErrorCode } from '../../ledger/domain/errors.ts'
-import { useLedgerData, useLedgerGateway } from '../../ledger/session/useLedger.ts'
+import { formatDateTime } from '@financas/app-data/lib/format.ts'
+import { useLoad } from '@financas/app-data/lib/useLoad.ts'
+import { PATHS } from '@financas/app-data/auth/domain/authStep.ts'
+import {
+  LEDGER_ERROR_MESSAGES,
+  type LedgerErrorCode,
+} from '@financas/app-data/ledger/domain/errors.ts'
+import { useLedgerData, useLedgerGateway } from '@financas/app-data/ledger/session/useLedger.ts'
 import { LedgerError } from '../../ledger/ui/LedgerError.tsx'
 import { LedgerGate } from '../../ledger/ui/LedgerGate.tsx'
-import { ALERTS_LIMIT, buildAlertViews, referencedTransactionIds } from '../domain/alertViews.ts'
-import { useUnreadAlerts } from '../session/unreadAlerts.ts'
+import { buildAlertViews } from '@financas/app-data/alerts/domain/alertViews.ts'
+import { loadAlerts } from '@financas/app-data/alerts/session/loadAlerts.ts'
+import { useUnreadAlerts } from '@financas/app-data/alerts/session/unreadAlerts.ts'
 
 /**
  * Caixa de avisos dos vigias (ADR 0009): o que a Coruja, a Onça, o Jabuti, a
@@ -23,7 +27,7 @@ export function AlertsPage() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Avisos</h1>
+        <h1 className="text-3xl font-bold tracking-tight">Avisos</h1>
         <p className="text-sm text-muted-foreground">
           Os vigias olham seus lançamentos a cada 15 minutos e avisam aqui.{' '}
           <Link to={PATHS.settings} className="font-medium underline underline-offset-4">
@@ -45,23 +49,7 @@ function Alerts() {
   const [error, setError] = useState<LedgerErrorCode | null>(null)
   const [dismissing, setDismissing] = useState<string | null>(null)
 
-  const load = useCallback(async () => {
-    const alerts = await gateway.listAlerts(ALERTS_LIMIT)
-    if (!alerts.ok) return alerts
-    const ids = referencedTransactionIds(alerts.value)
-    const transactions = ids.length === 0 ? ok([]) : await gateway.listTransactionsByIds(ids)
-    if (!transactions.ok) return transactions
-    // O nome do desejo só existe no banco: lê a geladeira só se houver lembrete dela.
-    const wishes = alerts.value.some((a) => a.monitorKey === 'wish_check')
-      ? await gateway.listWishes()
-      : ok([])
-    if (!wishes.ok) return wishes
-    return ok({
-      alerts: alerts.value,
-      transactions: transactions.value,
-      wishes: wishes.value,
-    })
-  }, [gateway])
+  const load = useCallback(() => loadAlerts(gateway), [gateway])
   const { result, reload } = useLoad('alerts', load)
 
   // Quem abriu a tela leu: marca e atualiza o sino.
@@ -79,10 +67,9 @@ function Alerts() {
       !result?.ok
         ? []
         : buildAlertViews(result.value.alerts, {
+            ...result.value,
             categories,
             accounts,
-            transactions: result.value.transactions,
-            wishes: result.value.wishes,
           }),
     [result, categories, accounts],
   )

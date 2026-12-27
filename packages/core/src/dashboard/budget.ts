@@ -8,6 +8,7 @@
  */
 import type { YearMonth } from '../ledger/month.ts'
 import { assertCents, sumCents, type Cents } from '../money.ts'
+import { progressPercent } from '../shares.ts'
 import type { Flow } from './flows.ts'
 
 export const BUDGET_WARNING_PERCENT = 80
@@ -67,7 +68,7 @@ export interface BudgetProgress {
   spentCents: Cents
   /** Quanto falta até o teto (negativo = passou). */
   leftCents: Cents
-  /** Percentual do teto já gasto, arredondado para baixo (pode passar de 100). */
+  /** Percentual do teto já gasto (progressPercent; pode passar de 100). */
   percent: number
   level: BudgetLevel
 }
@@ -82,9 +83,13 @@ export function budgetProgress(
     const raw = spent.get(categoryId) ?? 0
     // Estorno maior que as compras não vira "gasto negativo" na barra.
     const spentCents = Math.max(raw, 0)
-    const percent = Math.floor((spentCents * 100) / plannedCents)
+    const percent = progressPercent(spentCents, plannedCents)
     const level: BudgetLevel =
-      spentCents >= plannedCents ? 'over' : percent >= BUDGET_WARNING_PERCENT ? 'warning' : 'ok'
+      spentCents >= plannedCents
+        ? 'over'
+        : spentCents * 100 >= plannedCents * BUDGET_WARNING_PERCENT
+          ? 'warning'
+          : 'ok'
     items.push({
       categoryId,
       plannedCents,
@@ -94,5 +99,9 @@ export function budgetProgress(
       level,
     })
   }
-  return items.sort((a, b) => b.percent - a.percent || a.categoryId.localeCompare(b.categoryId))
+  return items.sort(
+    (a, b) =>
+      b.spentCents / b.plannedCents - a.spentCents / a.plannedCents ||
+      a.categoryId.localeCompare(b.categoryId),
+  )
 }

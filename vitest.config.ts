@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config'
 
-// Quatro projetos: o core, os scripts e o MCP rodam em Node puro; o web roda em jsdom com
+// Cinco projetos: o core, o app-data, os scripts e o MCP rodam em Node puro; o web roda em jsdom com
 // Testing Library. Os testes rodam em UTC, não no fuso da máquina: assim, qualquer
 // código que dependa sem querer do fuso local (em vez de America/Belem) quebra aqui.
 export default defineConfig({
@@ -9,7 +9,15 @@ export default defineConfig({
       {
         test: {
           name: 'core',
-          include: ['packages/*/src/**/*.test.ts'],
+          include: ['packages/core/src/**/*.test.ts'],
+          environment: 'node',
+          env: { TZ: 'UTC' },
+        },
+      },
+      {
+        test: {
+          name: 'app-data',
+          include: ['packages/app-data/src/**/*.test.ts'],
           environment: 'node',
           env: { TZ: 'UTC' },
         },

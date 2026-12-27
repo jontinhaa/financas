@@ -66,9 +66,9 @@ select is(:'again_imp'::text, 'nenhuma'::text, 'reimportar sem novidade não cri
 select is((select count(*)::int from public.imports), 1, 'continua uma importação só');
 
 select throws_ok(
-  format($$select * from public.import_transactions(%L, 'csv', '[{"occurred_on":"2026-11-06","amount_cents":-1,"description":"X","import_hash":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}]')$$, :'card'),
+  format($$select * from public.import_transactions(%L, 'csv_inter', '[{"occurred_on":"2026-11-06","amount_cents":-1,"description":"X","import_hash":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}]')$$, :'card'),
   '0A000', 'import_credit_card',
-  'fatura de cartão em CSV ainda não entra (só OFX, ADR 0015)'
+  'extrato de conta não entra no cartão (só fatura em OFX ou CSV, ADR 0051)'
 );
 select throws_ok(
   format($$select * from public.import_transactions(%L, 'ofx', '[{"occurred_on":"2026-11-06","amount_cents":-1,"description":"X","import_hash":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}]')$$, :'b_acc'),

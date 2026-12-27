@@ -7,16 +7,16 @@ import { Button } from '../../../components/ui/button.tsx'
 import { Input } from '../../../components/ui/input.tsx'
 import { cn } from '../../../lib/utils.ts'
 import { EntryPreview } from '../../assistant/ui/AskBox.tsx'
-import { transactionPath } from '../../auth/domain/authStep.ts'
+import { transactionPath } from '@financas/app-data/auth/domain/authStep.ts'
 import {
   BUSY,
   FINANCIN_NAME,
   FINANCIN_TAGLINE,
   PRIVACY_NOTE,
   SUGGESTIONS,
-} from '../domain/texts.ts'
-import type { ChatMessage } from '../session/financinContext.ts'
-import { useFinancin } from '../session/useFinancin.ts'
+} from '@financas/app-data/financin/domain/texts.ts'
+import type { ChatMessage } from '@financas/app-data/financin/session/financinContext.ts'
+import { useFinancin } from '@financas/app-data/financin/session/useFinancin.ts'
 import { FinancinAvatar } from './FinancinAvatar.tsx'
 
 /**
@@ -52,7 +52,7 @@ export function FinancinChat() {
       aria-describedby={undefined}
       className={cn(
         'fixed inset-0 z-50 flex flex-col bg-background',
-        'md:inset-auto md:right-6 md:bottom-6 md:h-[min(40rem,calc(100dvh-3rem))] md:w-[26rem] md:overflow-hidden md:rounded-xl md:border md:bg-card md:shadow-xl',
+        'md:inset-auto md:right-6 md:bottom-6 md:h-[min(40rem,calc(100dvh-3rem))] md:w-[26rem] md:overflow-hidden md:rounded-2xl md:border md:border-border-strong md:bg-card md:shadow-2xl md:shadow-black',
       )}
     >
       <header className="flex items-center gap-3 border-b bg-card px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3">
@@ -210,7 +210,7 @@ function EntryBubble({ message }: { message: Extract<ChatMessage, { kind: 'entry
             <Dialog.Close asChild>
               <Link
                 to={transactionPath(message.savedId)}
-                className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline"
+                className="inline-flex min-h-11 items-center font-medium text-link underline-offset-4 hover:underline"
               >
                 Editar
               </Link>

@@ -6,8 +6,8 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import type { LedgerGateway } from '../../apps/web/src/features/ledger/data/ledgerGateway.ts'
-import { createSupabaseLedgerGateway } from '../../apps/web/src/features/ledger/data/supabaseLedgerGateway.ts'
+import type { LedgerGateway } from '@financas/app-data/ledger/data/ledgerGateway.ts'
+import { createSupabaseLedgerGateway } from '@financas/app-data/ledger/data/supabaseLedgerGateway.ts'
 import { effectiveBudgets } from '../../packages/core/src/index.ts'
 import { createReadyUser, type ReadyUser } from './support.ts'
 

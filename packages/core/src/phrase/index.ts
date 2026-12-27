@@ -9,5 +9,6 @@ export type {
   PhraseCategory,
   PhraseContext,
   PhraseFailure,
+  PhrasePartial,
   PhraseResult,
 } from './entryPhrase.ts'

@@ -1,4 +1,4 @@
-# AGENTS.md — Finanças
+# AGENTS.md — Fin4n
 
 Regras deste projeto para qualquer agente (Claude Code, Codex, Antigravity). O `CLAUDE.md` importa este arquivo; mantenha as regras gerais aqui.
 
@@ -18,6 +18,7 @@ Não reabra uma decisão registrada em ADR sem avisar e explicar o motivo.
 
 - Backend: Supabase (Postgres + Auth + RLS + Edge Functions em Deno). Plano Free.
 - Frontend: Vite + React + TypeScript + vite-plugin-pwa, Tailwind + shadcn/ui, Recharts.
+- App Android: Expo SDK 58 + React Native em `apps/mobile/`, APK pelo GitHub Actions (ADR 0038). Tokens do design em `apps/mobile/src/theme/tokens.ts` (ADR 0039).
 - Bot: Telegram, com grammY, rodando numa Edge Function via webhook.
 - IA: Groq (gpt-oss, API compatível com OpenAI) como principal; gpt-oss no Amazon Bedrock como reserva; qualquer provedor no formato OpenAI por variável de ambiente (ADR 0019).
 - Monorepo com pnpm workspaces (pnpm 12, Node 24, TypeScript 6 estrito). App em: `apps/web/`. Ferramentas no ADR 0010.
@@ -36,13 +37,17 @@ pnpm lint              # ESLint + Prettier --check
 pnpm format            # Prettier --write
 pnpm typecheck
 pnpm build
+pnpm --filter @financas/mobile test     # Jest do app Android (já entra no pnpm test)
+pnpm --filter @financas/mobile bundle   # confere se o pacote do Android fecha (Metro + Hermes)
+                       # APK de teste: mude apps/mobile/apk-teste.json (versão e o que mudou, que o app mostra) e dê push
 pnpm supabase start    # banco local (Docker Desktop ligado)
 pnpm supabase stop
 pnpm test:db           # pgTAP: RLS, grants e hook de cadastro (Supabase ligado)
 pnpm test:integration  # fluxo real contra o Supabase local (Auth, Edge Functions, Mailpit)
-pnpm db:types          # regenera apps/web/src/lib/database.types.ts depois de mudar migration
+pnpm db:types          # regenera packages/app-data/src/lib/database.types.ts depois de mudar migration
 pnpm mcp:entrar        # conecta o MCP local à conta (senha + 2FA; guia em docs/mcp-local.md)
 pnpm mcp:sair          # desconecta e apaga a sessão do MCP deste PC
+                       # conector do claude.ai (MCP remoto): guia em docs/mcp-remoto.md
 ```
 
 Segredos (mesmo comando do CI, precisa do Docker):
@@ -67,11 +72,15 @@ O pente-fino roda estes comandos, nesta ordem, antes de entregar. Todos precisam
 
 ```
 apps/web/              PWA
-apps/mcp/              servidor MCP local (stdio) para o Claude Code do PC (ADR 0029)
+apps/mobile/           app Android em Expo (ADR 0038 a 0040)
+apps/mcp/              ferramentas do MCP: servidor local (stdio) do Claude Code do PC (ADR 0029)
+                       e o mesmo código servido pela função mcp (ADR 0030)
 packages/core/         regras de negócio puras (sem banco, sem UI): parsers OFX/CSV,
                        parser de frase, fatura e parcelas, orçamento, previsão
+packages/app-data/     portas, adaptadores do Supabase, domínio e hooks das telas, divididos entre
+                       o site e o app (sem DOM)
 supabase/migrations/   schema + RLS versionados
-supabase/functions/    bot (Telegram) e ia (adaptadores de provedor)
+supabase/functions/    bot (Telegram), ia (adaptadores de provedor) e mcp (conector do Claude, ADR 0030)
 supabase/seed.sql      dados FICTÍCIOS para demo e testes
 docs/                  produto.md, roadmap.md, harness.md, arquitetura.md + adr/
 .claude/               agentes e skills do projeto (mapa em docs/harness.md)
@@ -97,6 +106,10 @@ docs/                  produto.md, roadmap.md, harness.md, arquitetura.md + adr/
 - Validação de entrada com Zod (formulários, arquivos importados, payload do webhook).
 - Dependência nova só com justificativa no pedido e aprovação do usuário.
 - Textos visíveis em português do Brasil, no tom definido acima.
+- Ação que muda a tela (salvar, remover, erro, abrir painel) leva o foco ao resultado ou anuncia numa região `aria-live` já montada antes da mudança; alvo de toque com no mínimo 44 px.
+- Todo valor em reais lido de texto (frase, áudio, compartilhar, compra) passa pelo `parseBRL` do core e tem teste com `1.234`, `1.234,56`, `12.50`, `32,5`, `10x de 240` e número dentro do nome (`iphone 15 de 5000`).
+- Mudou um comportamento descrito em ADR, na política de privacidade ou num texto que promete algo à pessoa: atualize o texto no mesmo commit. Dado novo guardado, prazo de guarda ou envio à IA entra na política de privacidade.
+- Botões do app e callbacks do bot aguentam toque duplo e nova tentativa depois de falha: não duplicam registro nem apagam estado (desabilite durante o envio; grave com upsert ou chave natural).
 
 ## Postura
 
@@ -154,10 +167,23 @@ Próximas (detalhes, ordem e porta de decisão em `docs/roadmap.md`):
 - [x] 16. Ritual e cobrança: fechamento do mês em 5 minutos e cobrar com Pix (ADR 0028)
 - [ ] 17. Nota fiscal item por item (NFC-e), começando por prova de conceito
 - [x] 18. MCP local: o Claude Code do PC lê e lança no app como a própria pessoa (senha + 2FA uma vez, sessão fora do repo), 7 ferramentas pelo core, exclusão com confirmação (ADR 0029)
+- [ ] 19. MCP remoto: o Fin4n como conector do claude.ai (celular, web e Claude Code), OAuth do Supabase com concessão própria e portão nas políticas, aprovação com 2FA, vale até cortar com aviso no Telegram, exclusão por código de uso único (ADR 0030)
+- [ ] 20. Painéis e retrospectiva: aba Painéis e retrospectiva em telas, calculadas pelo core no aparelho, sem migration (plano dos painéis, seções 1 a 3)
+  - [x] 20a (contratos). Período, entrada dos cálculos (InsightsInput, ajustes padrão achados pelo nome da categoria), catálogo de gráficos com status ready/soon/excluded, assinaturas finais das funções (ainda "não implementado"), links diretos (/paineis e /retrospectiva) e histórico inventado para testes
+  - [x] 20a (dados). Funções dos painéis e da retrospectiva no core, histórico completo carregado no app com cache de 2 minutos, ajustes no aparelho, conquistas, desempenho abaixo de 300 ms com 20 mil linhas e auditoria contra a produção batendo no centavo (ADR 0035)
+  - [x] 20b (telas). Aba Painéis com os 27 cartões em quatro grupos, período, ajustes e links diretos; Painéis no lugar de Categorias na barra (Categorias segue em Ajustes e em Lançamentos); retrospectiva em telas tipo stories, com toque, arrastar e teclado, e imagem de resumo gerada no aparelho (canvas, sem dependência nova); cores de gráfico no design system (ADR 0036)
+- [x] 21. Lupa: busca em linguagem natural que leva à tela certa, busca local (BM25F + trigramas, fundidos por RRF, com sinônimos e erro de digitação), IA opcional que só escolhe ids entre as candidatas, trava no código, gabarito de 109 perguntas no CI e `pnpm lupa:avaliar` com a IA de verdade (ADR 0037)
+- [ ] 22. App Android em Expo, por APK (ADR 0038 a 0051)
+  - [ ] 22a. Base: vidro, abas, login com 2FA, sessão cifrada, bloqueio por digital, leitura de Início, Lançamentos, Contas e Painéis, APK de teste
+  - [ ] 22b. Funções do site no app, com as animações, e as funções novas: dados sem internet (ADR 0043), lançar e livre por dia (0044), Financin único (0045), painéis, retrospectiva e Tua semana (0047), contas a pagar, orçamento, fechamento e te devem (0048); valores escondidos e avisos no aparelho (0049); widget, atalhos e compra avisada pelo banco (0050), acertos do QA (0051), atualização dentro do app (0041)
+  - [ ] 22c. Revisão, QA no APK, avaliações e aposentadoria do site
+- [ ] 23. Planos de compra: o desejo da geladeira vira plano, com custo real, recomendação, data e acompanhamento (ADR 0042)
+  - [x] 23a. Core, migration e contratos do Financin
+  - [x] 23b. Telas no app, "e se eu comprar?" e aviso quando a data anda (ADR 0046); a IA como reserva da frase fica para depois
 
 ## Design system
 
-- Fonte da verdade: `apps/web/src/index.css` (tokens da identidade Igarapé no `@theme`, claro e escuro) e os componentes em `apps/web/src/components/ui/` (estilo shadcn, sobre radix-ui).
+- Fonte da verdade: `apps/web/src/index.css` (tokens do tema Noite no `@theme`, escuro sempre, ADR 0033) e os componentes em `apps/web/src/components/ui/` (estilo shadcn, sobre radix-ui). Guia da direção e tabela de contraste: `docs/design.md`. Nome Fin4n e marca (ícone em `apps/web/public/icon.svg`, logotipo no componente `Wordmark`): ADR 0034.
 - Use os tokens e as classes do design system; nada de cor, espaçamento, raio, sombra ou fonte fixos no código.
 - Breakpoints: os padrões do Tailwind v4 (`sm` 40rem, `md` 48rem, `lg` 64rem, `xl` 80rem). Telas pensadas primeiro para o celular.
 

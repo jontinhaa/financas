@@ -6,8 +6,8 @@ import { Button } from '../../../components/ui/button.tsx'
 import { Checkbox } from '../../../components/ui/checkbox.tsx'
 import { Label } from '../../../components/ui/label.tsx'
 import { downloadText } from '../../../lib/download.ts'
-import type { AuthErrorCode } from '../domain/errors.ts'
-import { useAuth } from '../session/useAuth.ts'
+import type { AuthErrorCode } from '@financas/app-data/auth/domain/errors.ts'
+import { useAuth } from '@financas/app-data/auth/session/useAuth.ts'
 import { AuthLayout } from './AuthLayout.tsx'
 import { CopyButton } from './CopyButton.tsx'
 import { RecoveryCodesError } from './RecoveryCodesError.tsx'
@@ -77,7 +77,7 @@ export function RecoveryCodesPage() {
               onClick={() => {
                 downloadText(
                   'financas-codigos-de-recuperacao.txt',
-                  `Finanças: códigos de recuperação do 2FA\nCada código vale uma vez.\n\n${asText}\n`,
+                  `Fin4n: códigos de recuperação do 2FA\nCada código vale uma vez.\n\n${asText}\n`,
                 )
               }}
             >

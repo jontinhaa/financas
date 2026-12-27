@@ -1,0 +1,169 @@
+name: Fotos do APK
+
+# Abre o último APK do emulador num Android 15, na demonstração (dados inventados):
+# prova que o app abre e mostra o vidro, que nenhum teste de tela enxerga. Roda depois do
+# APK; e sozinho quando muda o roteiro ou o arquivo fotos-teste.json: aí troca só o código
+# JavaScript dentro do APK que já existe, em uns 5 minutos, em vez de montar tudo de novo.
+# "[sem fotos]" no título do commit guarda a mudança do roteiro para a próxima rodada. Chamado
+# pelo APK, fotografa sempre: assim roteiro e versão nova vão num envio só, sem duas rodadas.
+on:
+  workflow_call:
+  push:
+    paths:
+      - apps/mobile/fotos-teste.json
+      - apps/mobile/scripts/fotos.mjs
+      - .github/workflows/fotos.yml
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  fotografar:
+    name: Abrir no emulador e fotografar (${{ matrix.metade }} de 2)
+    # Chamado por outro workflow, github.workflow é o nome de quem chamou.
+    if: ${{ github.workflow == 'APK de teste' || !contains(github.event.head_commit.message, '[sem fotos]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # O passeio inteiro encostava no prazo de 50 minutos. Uma metade que para não derruba a outra.
+    strategy:
+      fail-fast: false
+      matrix:
+        metade: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Pegar o último APK do emulador
+        id: apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+          METADE: ${{ matrix.metade }}
+        run: |
+          PARTES=$(node apps/mobile/scripts/fotos.mjs --partes "$METADE")
+          if [ -z "$PARTES" ]; then
+            echo "::notice::Nada para fotografar nesta metade."
+            exit 0
+          fi
+          echo "$PARTES"
+          # A lista da API não vem em ordem de data.
+          ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=apk-emulador&per_page=30" --jq '[.artifacts[]|select(.expired|not)]|max_by(.created_at)|.id // empty')
+          if [ -z "$ID" ]; then
+            echo "::notice::Ainda não há APK montado para fotografar."
+            exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/apk"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ID/zip" > "$RUNNER_TEMP/apk.zip"
+          unzip -q "$RUNNER_TEMP/apk.zip" -d "$RUNNER_TEMP/apk"
+          echo "pronto=sim" >> "$GITHUB_OUTPUT"
+
+      # Assinado com uma chave feita na hora: este APK só existe para as fotos.
+      - name: Pôr o código deste commit dentro do APK
+        if: steps.apk.outputs.pronto == 'sim'
+        run: |
+          pnpm install --frozen-lockfile
+          cd apps/mobile
+          pnpm exec expo export --platform android --output-dir "$RUNNER_TEMP/pacote"
+          mkdir -p "$RUNNER_TEMP/dentro/assets"
+          cp "$RUNNER_TEMP"/pacote/_expo/static/js/android/*.hbc "$RUNNER_TEMP/dentro/assets/index.android.bundle"
+          cd "$RUNNER_TEMP/dentro"
+          zip -q -0 "$RUNNER_TEMP/apk/fin4n-teste.apk" assets/index.android.bundle
+          TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          "$TOOLS/zipalign" -f -P 16 4 "$RUNNER_TEMP/apk/fin4n-teste.apk" "$RUNNER_TEMP/apk/fotos.apk"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/fotos.jks" -storepass temporaria -alias fotos \
+            -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=fotos'
+          "$TOOLS/apksigner" sign --ks "$RUNNER_TEMP/fotos.jks" --ks-pass pass:temporaria "$RUNNER_TEMP/apk/fotos.apk"
+
+      # O prazo é do passo, e não do trabalho: estourado, as fotos já tiradas ainda são guardadas.
+      - name: Ligar o emulador e fotografar
+        if: steps.apk.outputs.pronto == 'sim'
+        timeout-minutes: 50
+        env:
+          FOTOS: ${{ github.workspace }}/fotos
+          METADE: ${{ matrix.metade }}
+        run: |
+          mkdir -p "$FOTOS"
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          # Sem isto, o avdmanager grava num lugar e o emulador procura em outro.
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          IMAGE='system-images;android-35;default;x86_64'
+          # Sem entrada: se aparecer uma licença nova para aceitar, para aqui.
+          sdkmanager --install emulator "$IMAGE" < /dev/null | tail -3
+          echo no | avdmanager create avd -n foto -k "$IMAGE" -d pixel_6
+          # lavapipe: com swiftshader_indirect o emulador travava ao rolar por cima dos degradês.
+          for VEZ in 1 2; do
+            "$ANDROID_HOME/emulator/emulator" -avd foto -no-window -no-audio -no-boot-anim \
+              -no-snapshot -wipe-data -gpu lavapipe -memory 3072 > "$FOTOS/emulador$METADE.txt" 2>&1 &
+            EMULADOR=$!
+            CODIGO=0
+            node apps/mobile/scripts/fotos.mjs "$RUNNER_TEMP/apk/fotos.apk" "$FOTOS" "$METADE" || CODIGO=$?
+            # 75: o emulador congelou. Qualquer outro erro é do app e não se repete.
+            [ "$CODIGO" = 75 ] && [ "$VEZ" = 1 ] || exit "$CODIGO"
+            echo "::warning::O emulador congelou. Ligando outro."
+            kill -9 "$EMULADOR" || true
+            pkill -9 qemu-system || true
+            adb kill-server || true
+            sleep 5
+          done
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.apk.outputs.pronto == 'sim' }}
+        with:
+          name: fotos-${{ matrix.metade }}
+          path: fotos
+          retention-days: 7
+
+  # O APK e as fotos ficam também numa referência do Git fora das branches, sempre com um
+  # commit só, para baixar sem abrir o Actions. As branches de revisão visual têm a sua,
+  # só com fotos, para não apagar o APK de teste:
+  #   git fetch origin refs/saidas/apk-teste && git checkout FETCH_HEAD -- .
+  #   git fetch origin refs/saidas/fotos-revisao && git checkout FETCH_HEAD -- .
+  guardar:
+    name: Guardar o APK e as fotos
+    needs: fotografar
+    if: ${{ !cancelled() && needs.fotografar.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Juntar e enviar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          mkdir saida && cd saida
+          # As fotos são as desta rodada; o APK pode ser de uma rodada anterior.
+          pegar() {
+            ID=$(gh api "repos/$GITHUB_REPOSITORY/$3?name=$1&per_page=30" --jq '[.artifacts[]|select(.expired|not)]|max_by(.created_at)|.id // empty')
+            [ -n "$ID" ] || return 0
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ID/zip" > ../pacote.zip
+            unzip -q -o ../pacote.zip -d "$2"
+          }
+          DESTINO=apk-teste
+          case "$BRANCH" in feat/app-revisao*) DESTINO=fotos-revisao ;; esac
+          [ "$DESTINO" = fotos-revisao ] || pegar apk-celular apk actions/artifacts
+          for METADE in 1 2; do
+            pegar "fotos-$METADE" fotos "actions/runs/$GITHUB_RUN_ID/artifacts"
+          done
+          [ -n "$(ls -A)" ] || { echo "::notice::Nada para guardar."; exit 0; }
+          git init -q
+          git add .
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -qm "APK de teste e fotos da rodada $GITHUB_RUN_NUMBER"
+          gh auth setup-git
+          git push --force "https://github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/saidas/$DESTINO"

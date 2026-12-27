@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 import { Alert } from '../../components/ui/alert.tsx'
-import { SHARE_TEXTS } from '../assistant/domain/texts.ts'
+import { SHARE_TEXTS } from '@financas/app-data/assistant/domain/texts.ts'
 import { readPendingShare } from './pendingShare.ts'
 
 /**

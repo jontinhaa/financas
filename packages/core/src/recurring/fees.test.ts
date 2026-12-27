@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { feeKind, feeRefundKind, lostMoney, parseMonthlyRateBp, payoffPlan } from './fees.ts'
+import {
+  feeKind,
+  feeRefundKind,
+  lostMoney,
+  parseMonthlyRateBp,
+  payoffOptions,
+  payoffPlan,
+} from './fees.ts'
 
 describe('feeKind', () => {
   it('reconhece as descrições de dinheiro perdido', () => {
@@ -164,5 +171,41 @@ describe('payoffPlan', () => {
       firstMonthInterestCents: 0,
       reason: null,
     })
+  })
+})
+
+describe('payoffOptions', () => {
+  const cheap = { id: '0', balanceCents: 100000, monthlyRateBp: 300 }
+  const dear = { id: '1', balanceCents: 250000, monthlyRateBp: 1000 }
+  const debts = [cheap, dear]
+  const pay = { monthlyPaymentCents: 50000, savingsCents: 0 }
+
+  it('compara pagar mais por mês com o plano de partida', () => {
+    const base = payoffPlan(debts, pay)
+    const [more, ...rest] = payoffOptions(debts, pay)
+    expect(rest).toEqual([])
+    expect(more).toMatchObject({ kind: 'more', cents: 75000 })
+    expect(more?.interestCents).toBe(
+      payoffPlan(debts, { monthlyPaymentCents: 75000 }).interestCents,
+    )
+    expect((more?.interestCents ?? 0) + (more?.savedCents ?? 0)).toBe(base.interestCents)
+  })
+
+  it('o guardado abate a de juros mais altos, e nunca usa mais do que a dívida', () => {
+    const some = payoffOptions(debts, { ...pay, savingsCents: 50000 }).find(
+      (o) => o.kind === 'savings',
+    )
+    expect(some?.cents).toBe(50000)
+    expect(some?.interestCents).toBe(
+      payoffPlan([cheap, { ...dear, balanceCents: 200000 }], pay).interestCents,
+    )
+    const all = payoffOptions(debts, { ...pay, savingsCents: 9_000_000 }).find(
+      (o) => o.kind === 'savings',
+    )
+    expect(all).toMatchObject({ cents: 350000, months: 0, interestCents: 0 })
+  })
+
+  it('dívida que não acaba não tem comparação', () => {
+    expect(payoffOptions(debts, { monthlyPaymentCents: 1000, savingsCents: 0 })).toEqual([])
   })
 })

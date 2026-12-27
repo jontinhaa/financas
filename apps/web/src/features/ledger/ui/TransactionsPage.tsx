@@ -7,7 +7,7 @@ import {
   summarizeLedger,
   type YearMonth,
 } from '@financas/core'
-import { ChevronLeft, ChevronRight, Upload } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Shapes, Upload } from 'lucide-react'
 import { useCallback, useId } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 
@@ -15,11 +15,11 @@ import { Alert } from '../../../components/ui/alert.tsx'
 import { Button } from '../../../components/ui/button.tsx'
 import { Card, CardContent } from '../../../components/ui/card.tsx'
 import { NativeSelect } from '../../../components/ui/select.tsx'
-import { formatBRL, formatDay, formatMonth } from '../../../lib/format.ts'
-import { useLoad } from '../../../lib/useLoad.ts'
-import { PATHS, transactionsPath } from '../../auth/domain/authStep.ts'
-import { groupByDay } from '../domain/groupByDay.ts'
-import { useLedgerData, useLedgerGateway } from '../session/useLedger.ts'
+import { formatBRL, formatDay, formatMonth } from '@financas/app-data/lib/format.ts'
+import { useLoad } from '@financas/app-data/lib/useLoad.ts'
+import { PATHS, transactionsPath } from '@financas/app-data/auth/domain/authStep.ts'
+import { groupByDay } from '@financas/app-data/ledger/domain/groupByDay.ts'
+import { useLedgerData, useLedgerGateway } from '@financas/app-data/ledger/session/useLedger.ts'
 import { LedgerError } from './LedgerError.tsx'
 import { LedgerGate } from './LedgerGate.tsx'
 import { PageHeader } from './PageHeader.tsx'
@@ -89,12 +89,20 @@ function Transactions() {
       <PageHeader
         title="Lançamentos"
         action={
-          <Button asChild variant="outline" size="sm">
-            <Link to={PATHS.importStatement}>
-              <Upload aria-hidden />
-              Importar extrato
-            </Link>
-          </Button>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button asChild variant="outline" size="sm">
+              <Link to={PATHS.categories}>
+                <Shapes aria-hidden />
+                Categorias
+              </Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link to={PATHS.importStatement}>
+                <Upload aria-hidden />
+                Importar extrato
+              </Link>
+            </Button>
+          </div>
         }
       />
 

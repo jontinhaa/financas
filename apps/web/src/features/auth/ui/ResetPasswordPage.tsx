@@ -1,4 +1,4 @@
-import { useAuth } from '../session/useAuth.ts'
+import { useAuth } from '@financas/app-data/auth/session/useAuth.ts'
 import { AuthLayout } from './AuthLayout.tsx'
 import { NewPasswordForm } from './NewPasswordForm.tsx'
 

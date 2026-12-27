@@ -6,9 +6,9 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { createSupabaseLedgerGateway } from '../../apps/web/src/features/ledger/data/supabaseLedgerGateway.ts'
-import type { LedgerGateway } from '../../apps/web/src/features/ledger/data/ledgerGateway.ts'
-import { buildImportRows } from '../../apps/web/src/features/import/domain/buildImportRows.ts'
+import { createSupabaseLedgerGateway } from '@financas/app-data/ledger/data/supabaseLedgerGateway.ts'
+import type { LedgerGateway } from '@financas/app-data/ledger/data/ledgerGateway.ts'
+import { buildImportRows } from '@financas/app-data/import/domain/buildImportRows.ts'
 import {
   cardStatements,
   installmentSchedule,
@@ -120,6 +120,36 @@ describe('cartão pelo adaptador real', () => {
         (t) => t.installment?.groupId === groupId,
       ),
     ).toEqual([])
+  })
+
+  it('duas linhas que já existem viram uma transferência; valor que não bate não muda nada', async () => {
+    const make = async (accountId: string, amountCents: number) =>
+      value(
+        await gateway.createTransaction({
+          accountId,
+          categoryId: null,
+          amountCents,
+          occurredOn: '2026-12-09',
+          description: 'Pagamento',
+        }),
+      )
+    const out = await make(checkingId, -7000)
+    const into = await make(cardId, 7000)
+    const wrong = await make(cardId, 6999)
+
+    expect(await gateway.pairAsTransfer(out.id, wrong.id)).toEqual({
+      ok: false,
+      error: 'transfer_unbalanced',
+    })
+    expect(value(await gateway.getTransaction(out.id)).transferId).toBeNull()
+
+    const transferId = value(await gateway.pairAsTransfer(out.id, into.id))
+    expect(value(await gateway.getTransaction(out.id)).transferId).toBe(transferId)
+    expect(value(await gateway.getTransaction(into.id)).transferId).toBe(transferId)
+    // A outra ponta sai junto; o que não bateu continua lá até ser excluído.
+    await gateway.deleteTransaction(out.id)
+    await gateway.deleteTransaction(wrong.id)
+    expect(await gateway.getTransaction(into.id)).toMatchObject({ ok: false })
   })
 
   it('pagar a fatura é transferência: fora dos gastos, não edita uma ponta só, exclui as duas', async () => {

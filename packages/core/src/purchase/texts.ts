@@ -122,11 +122,11 @@ export function renderSimulation(
     const when = shortMonth(sim.tightestMonth, today)
     if (sim.minSlackCents < 0) {
       lines.push(
-        `Em ${when} faltariam ${money(-sim.minSlackCents)}, pela média de receitas e gastos.`,
+        `Em ${when} faltariam ${money(-sim.minSlackCents)}, ${sim.months[0]?.parts?.basis === 'month' ? 'pela previsão do mês' : 'pela média de receitas e gastos'}.`,
       )
     } else if (sim.months.length === 1 && label.cardName === null) {
       lines.push(
-        `Pela média, o mês fecha com uns ${money(sim.minSlackCents)} de folga depois da compra.`,
+        `${sim.months[0]?.parts?.basis === 'month' ? 'Pela previsão do mês, ele' : 'Pela média, o mês'} fecha com uns ${money(sim.minSlackCents)} de folga depois da compra.`,
       )
     } else {
       lines.push(

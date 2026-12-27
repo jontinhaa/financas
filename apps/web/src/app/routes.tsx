@@ -1,6 +1,6 @@
 import type { RouteObject } from 'react-router'
 
-import { PATHS } from '../features/auth/domain/authStep.ts'
+import { PATHS } from '@financas/app-data/auth/domain/authStep.ts'
 import { AppShell } from './AppShell.tsx'
 import { FullPageLoading } from './FullPageLoading.tsx'
 import { RouteError } from './RouteError.tsx'
@@ -96,12 +96,30 @@ export const routes: RouteObject[] = [
         }),
       },
       {
+        path: PATHS.oauthConsent,
+        lazy: async () => ({
+          Component: (await import('../features/connect/ui/ConsentPage.tsx')).ConsentPage,
+        }),
+      },
+      {
         element: <AppShell />,
         children: [
           {
             path: PATHS.home,
             lazy: async () => ({
               Component: (await import('../features/home/HomePage.tsx')).HomePage,
+            }),
+          },
+          {
+            path: PATHS.panels,
+            lazy: async () => ({
+              Component: (await import('../features/insights/ui/PanelsPage.tsx')).PanelsPage,
+            }),
+          },
+          {
+            path: PATHS.wrapped,
+            lazy: async () => ({
+              Component: (await import('../features/wrapped/ui/WrappedPage.tsx')).WrappedPage,
             }),
           },
           {

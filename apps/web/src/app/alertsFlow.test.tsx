@@ -6,8 +6,9 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
-import { PATHS } from '../features/auth/domain/authStep.ts'
-import { FakeLedgerGateway } from '../test/fakeLedgerGateway.ts'
+import { PATHS } from '@financas/app-data/auth/domain/authStep.ts'
+import { currentMonth } from '@financas/core'
+import { FakeLedgerGateway } from '@financas/app-data/testing/fakeLedgerGateway.ts'
 import { renderSignedIn } from '../test/renderApp.tsx'
 
 const LOAD = { timeout: 3000 }
@@ -41,12 +42,22 @@ function withAlerts() {
       ],
     },
   })
+  // O aviso de teto mostra os números de agora (ADR 0053): o gasto tem de existir.
+  const month = currentMonth(new Date())
+  ledger.addTransaction({
+    accountId: bank.id,
+    categoryId: ledger.category('Mercado').id,
+    amountCents: -68000,
+    occurredOn: `${month}-01`,
+    description: 'Compra do mês',
+  })
+  ledger.budgets.push({ categoryId: ledger.category('Mercado').id, month, plannedCents: 80000 })
   ledger.addAlert({
     monitorKey: 'budget_threshold',
     payload: {
       type: 'budget_threshold',
       categoryId: ledger.category('Mercado').id,
-      month: '2026-12',
+      month,
       level: 80,
       plannedCents: 80000,
       spentCents: 68000,

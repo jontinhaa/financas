@@ -15,17 +15,21 @@ import { MoneyInput } from '../../../components/money-input.tsx'
 import { Button } from '../../../components/ui/button.tsx'
 import { Card, CardContent, CardHeader } from '../../../components/ui/card.tsx'
 import { Input } from '../../../components/ui/input.tsx'
-import { formatBRL, formatMonth } from '../../../lib/format.ts'
+import { formatBRL, formatMonth } from '@financas/app-data/lib/format.ts'
 import { formValues, useSubmitForm } from '../../../lib/form.ts'
-import { useLoad } from '../../../lib/useLoad.ts'
-import { PATHS } from '../../auth/domain/authStep.ts'
-import type { LedgerErrorCode } from '../../ledger/domain/errors.ts'
-import { useLedgerGateway } from '../../ledger/session/useLedger.ts'
+import { useLoad } from '@financas/app-data/lib/useLoad.ts'
+import { PATHS } from '@financas/app-data/auth/domain/authStep.ts'
+import type { LedgerErrorCode } from '@financas/app-data/ledger/domain/errors.ts'
+import { useLedgerGateway } from '@financas/app-data/ledger/session/useLedger.ts'
 import { BackLink } from '../../ledger/ui/BackLink.tsx'
 import { LedgerError } from '../../ledger/ui/LedgerError.tsx'
 import { LedgerGate } from '../../ledger/ui/LedgerGate.tsx'
 import { PageHeader } from '../../ledger/ui/PageHeader.tsx'
-import { MAX_DEBTS, payoffFormSchema, type PayoffForm } from '../domain/schemas.ts'
+import {
+  MAX_DEBTS,
+  payoffFormSchema,
+  type PayoffForm,
+} from '@financas/app-data/recurring/domain/schemas.ts'
 
 const KIND_LABEL: Record<FeeKind, string> = {
   interest: 'Juros',

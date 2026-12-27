@@ -13,7 +13,7 @@ export { categoryComparison, incomeBySource } from './comparison.ts'
 export type { CategoryComparison, IncomeSource } from './comparison.ts'
 export { cardDueUntilMonthEnd, monthForecast } from './forecast.ts'
 export type { MonthForecast } from './forecast.ts'
-export { HISTORY_MONTHS, historyMonths } from './history.ts'
+export { HISTORY_MONTHS, historyMonths, spanText } from './history.ts'
 export { DEBTOR_NAME_MAX_LENGTH, debtorKey, openReceivables } from './receivables.ts'
 export type { DebtorTotal, Receivable, ReceivablesSummary } from './receivables.ts'
 export { monthSummary, SUMMARY_TOP_CATEGORIES } from './monthSummary.ts'
@@ -44,3 +44,9 @@ export type {
   SettlementOptions,
   SettlementSuggestion,
 } from './settlement.ts'
+export { monthOutlook, projectedPace } from './outlook.ts'
+export type { MonthOutlook, MonthRest } from './outlook.ts'
+export { committedRowIds } from './commitments.ts'
+export type { CommittedRow, MonthCommitments, OpenCommitment } from './commitments.ts'
+export { SAME_BILL_DAYS, upcoming } from './upcoming.ts'
+export type { ScheduledRow, Upcoming, UpcomingItem, UpcomingSource } from './upcoming.ts'

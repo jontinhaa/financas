@@ -1264,6 +1264,24 @@ Deno.test(
   },
 )
 
+Deno.test('"posso comprar" conta no limite as parcelas que o banco não trouxe', async () => {
+  const { handler, store, calls } = setup()
+  // Só a 1ª de 10 parcelas de R$ 450 está gravada: o resto prende o limite de 5.000.
+  const phone = {
+    occurredOn: '2026-12-05',
+    amountCents: -45000,
+    transferId: null,
+    installmentGroupId: '00000000-0000-4000-8000-0000000000aa',
+    installmentNumber: 1,
+    installmentCount: 10,
+    description: 'Celular',
+  }
+  store.cards = store.cards.map((card) => ({ ...card, entries: [phone] }))
+  await handler(hook(textUpdate(ANA_CHAT, 'posso comprar uma tv de 1000 em 5x no cartão inter?')))
+  const reply = textOf(sent(calls)[0])
+  assertEquals(reply.includes('o limite livre é R$ 500,00'), true)
+})
+
 Deno.test('"quero" guarda na geladeira com Ver se cabe e Desfazer', async () => {
   const { handler, store, calls } = setup()
   await handler(hook(textUpdate(ANA_CHAT, 'quero um fone de 300')))

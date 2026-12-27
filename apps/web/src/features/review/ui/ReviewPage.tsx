@@ -11,23 +11,29 @@ import { Alert } from '../../../components/ui/alert.tsx'
 import { Button } from '../../../components/ui/button.tsx'
 import { Card, CardContent } from '../../../components/ui/card.tsx'
 import { NativeSelect } from '../../../components/ui/select.tsx'
-import { formatShortDay } from '../../../lib/format.ts'
-import { useLoad } from '../../../lib/useLoad.ts'
+import { formatShortDay } from '@financas/app-data/lib/format.ts'
+import { useLoad } from '@financas/app-data/lib/useLoad.ts'
 import { useOnline } from '../../../lib/useOnline.ts'
-import { PATHS } from '../../auth/domain/authStep.ts'
-import { plural } from '../../import/domain/importText.ts'
+import { PATHS } from '@financas/app-data/auth/domain/authStep.ts'
+import { plural } from '@financas/app-data/import/domain/importText.ts'
 import {
   buildCategoryTree,
   categoryLabel,
   selectableCategories,
-} from '../../ledger/domain/categoryTree.ts'
-import { ok, type LedgerErrorCode, type LedgerResult } from '../../ledger/domain/errors.ts'
-import type { Account, Transaction } from '../../ledger/domain/types.ts'
-import { useLedgerData, useLedgerGateway } from '../../ledger/session/useLedger.ts'
+} from '@financas/app-data/ledger/domain/categoryTree.ts'
+import {
+  ok,
+  type LedgerErrorCode,
+  type LedgerResult,
+} from '@financas/app-data/ledger/domain/errors.ts'
+import type { Account, Transaction } from '@financas/app-data/ledger/domain/types.ts'
+import { useLedgerData, useLedgerGateway } from '@financas/app-data/ledger/session/useLedger.ts'
 import { Amount } from '../../ledger/ui/Amount.tsx'
 import { LedgerError } from '../../ledger/ui/LedgerError.tsx'
 import { LedgerGate } from '../../ledger/ui/LedgerGate.tsx'
 import { PageHeader } from '../../ledger/ui/PageHeader.tsx'
+import { useInvoiceLeftovers } from '../useInvoiceLeftovers.ts'
+import { InvoiceLeftovers } from './InvoiceLeftovers.tsx'
 
 /** Quantos itens a fila mostra por vez: a lista inteira pode ter milhares. */
 const PAGE = 50
@@ -40,9 +46,29 @@ export function ReviewPage() {
         description="Confira a categoria dos lançamentos importados. O app aprende com cada escolha."
       />
       <LedgerGate>
-        <Review />
+        <Content />
       </LedgerGate>
     </div>
+  )
+}
+
+function Content() {
+  const { left, reload } = useInvoiceLeftovers()
+  /** Lançar uma linha da fatura pode pôr um item novo na fila de baixo. */
+  const [round, setRound] = useState(0)
+  return (
+    <>
+      {left !== null && (
+        <InvoiceLeftovers
+          left={left}
+          onChange={() => {
+            reload()
+            setRound((n) => n + 1)
+          }}
+        />
+      )}
+      <Review key={round} />
+    </>
   )
 }
 

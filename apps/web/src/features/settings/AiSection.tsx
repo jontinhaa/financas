@@ -3,12 +3,15 @@ import { Link } from 'react-router'
 
 import { Checkbox } from '../../components/ui/checkbox.tsx'
 import { Label } from '../../components/ui/label.tsx'
-import { useLoad } from '../../lib/useLoad.ts'
-import { PATHS } from '../auth/domain/authStep.ts'
-import { PRIVACY_POLICY_VERSION } from '../legal/policy.ts'
-import type { AiConsentKind } from '../ledger/data/ledgerGateway.ts'
-import { LEDGER_ERROR_MESSAGES, type LedgerErrorCode } from '../ledger/domain/errors.ts'
-import { useLedgerGateway } from '../ledger/session/useLedger.ts'
+import { useLoad } from '@financas/app-data/lib/useLoad.ts'
+import { PATHS } from '@financas/app-data/auth/domain/authStep.ts'
+import { PRIVACY_POLICY_VERSION } from '@financas/app-data/legal/policy.ts'
+import type { AiConsentKind } from '@financas/app-data/ledger/data/ledgerGateway.ts'
+import {
+  LEDGER_ERROR_MESSAGES,
+  type LedgerErrorCode,
+} from '@financas/app-data/ledger/domain/errors.ts'
+import { useLedgerGateway } from '@financas/app-data/ledger/session/useLedger.ts'
 import { SettingsSection } from './SettingsSection.tsx'
 
 /**
@@ -115,7 +118,7 @@ export function AiSection() {
         Detalhes na{' '}
         <Link
           to={PATHS.privacy}
-          className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline"
+          className="inline-flex min-h-11 items-center text-link underline-offset-4 hover:underline"
         >
           política de privacidade
         </Link>

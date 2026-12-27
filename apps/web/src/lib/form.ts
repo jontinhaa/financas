@@ -1,17 +1,8 @@
 import { useState, type RefObject } from 'react'
 import type { z } from 'zod'
 
+import { fieldErrors } from '@financas/app-data/lib/fieldErrors.ts'
 import { useFocusFirstError } from './useFocusFirstError.ts'
-
-/** Erros do Zod como { campo: primeira mensagem }. */
-export function fieldErrors(error: z.ZodError): Record<string, string> {
-  const result: Record<string, string> = {}
-  for (const issue of error.issues) {
-    const key = String(issue.path[0] ?? 'form')
-    result[key] ??= issue.message
-  }
-  return result
-}
 
 /** Valores de um <form> como objeto simples (todos os campos são texto aqui). */
 export function formValues(form: HTMLFormElement): Record<string, string> {

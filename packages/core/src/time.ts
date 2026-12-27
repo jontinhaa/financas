@@ -54,3 +54,15 @@ export function addDays(date: LocalDate, days: number): LocalDate {
   const [y = 0, m = 1, d = 1] = date.split('-').map(Number)
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10)
 }
+
+/**
+ * O instante de uma hora cheia de um dia em Belém. O Pará não usa horário
+ * de verão: a diferença para o UTC é sempre de três horas.
+ */
+export function instantAt(date: LocalDate, hour: number): Date {
+  if (!isLocalDate(date)) throw new RangeError(`data inválida: ${String(date)}`)
+  if (!Number.isInteger(hour) || hour < 0 || hour > 23) {
+    throw new RangeError(`hora inválida: ${String(hour)}`)
+  }
+  return new Date(Date.parse(`${date}T00:00:00Z`) + (hour + 3) * 3_600_000)
+}

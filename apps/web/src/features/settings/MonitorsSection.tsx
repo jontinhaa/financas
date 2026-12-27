@@ -4,10 +4,13 @@ import { Link } from 'react-router'
 
 import { Checkbox } from '../../components/ui/checkbox.tsx'
 import { Label } from '../../components/ui/label.tsx'
-import { useLoad } from '../../lib/useLoad.ts'
-import { PATHS } from '../auth/domain/authStep.ts'
-import { LEDGER_ERROR_MESSAGES, type LedgerErrorCode } from '../ledger/domain/errors.ts'
-import { useLedgerGateway } from '../ledger/session/useLedger.ts'
+import { useLoad } from '@financas/app-data/lib/useLoad.ts'
+import { PATHS } from '@financas/app-data/auth/domain/authStep.ts'
+import {
+  LEDGER_ERROR_MESSAGES,
+  type LedgerErrorCode,
+} from '@financas/app-data/ledger/domain/errors.ts'
+import { useLedgerGateway } from '@financas/app-data/ledger/session/useLedger.ts'
 import { SettingsSection } from './SettingsSection.tsx'
 
 /**

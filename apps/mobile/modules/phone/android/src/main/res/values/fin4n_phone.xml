@@ -1,0 +1,7 @@
+<resources>
+  <string name="fin4n_widget_name">Lançar no Fin4n</string>
+  <string name="fin4n_widget_about">Lance um gasto ou pergunte sem abrir o app antes.</string>
+  <string name="fin4n_widget_ask">Lance ou pergunte</string>
+  <string name="fin4n_widget_new">Novo lançamento</string>
+  <string name="fin4n_listener_name">Fin4n: compras do banco</string>
+</resources>

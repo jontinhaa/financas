@@ -11,6 +11,7 @@ import { z } from 'zod'
 import { normalizeText } from '../import/normalize.ts'
 import { isYearMonth, monthOf, shiftMonth, type YearMonth } from '../ledger/month.ts'
 import type { LocalDate } from '../time.ts'
+import { mentionedSpan, type QuestionSpan } from './span.ts'
 import type { Subject } from './subject.ts'
 
 export const QUESTION_INTENTS = [
@@ -25,6 +26,7 @@ export const QUESTION_INTENTS = [
   'safe_to_spend',
   'list_transactions',
   'biggest_expenses',
+  'upcoming',
 ] as const
 export type QuestionIntent = (typeof QUESTION_INTENTS)[number]
 
@@ -43,7 +45,19 @@ export interface Question {
   categoryHint: string | null
   /** Assunto já resolvido (veio de um botão): não passa pela busca de novo. */
   subject?: Subject
+  /** Período que não é um mês ("hoje", "semana passada"); vale no lugar de `month`. */
+  span?: QuestionSpan
 }
+
+/** Intenções que sabem somar um período qualquer. */
+const SPAN_INTENTS = new Set<QuestionIntent>([
+  'spent_category',
+  'spent_total',
+  'income_total',
+  'top_categories',
+  'list_transactions',
+  'biggest_expenses',
+])
 
 /**
  * O formato que a IA devolve. Plano e com todos os campos obrigatórios, para
@@ -263,6 +277,21 @@ const KNOWN_WORDS = new Set([
   'alta',
   'comprei',
   'gastando',
+  'vem',
+  'vence',
+  'vencem',
+  'vencer',
+  'pagar',
+  'conta',
+  'contas',
+  'proxima',
+  'proximas',
+  'proximo',
+  'proximos',
+  'fatura',
+  'faturas',
+  'pagamentos',
+  'livre',
 ])
 
 /**
@@ -348,11 +377,17 @@ export interface ParsedQuestion {
  */
 export function parseQuestionDetailed(text: string, today: LocalDate): ParsedQuestion | null {
   const words = wordsOf(text)
-  const question = detect(words, today)
-  if (question === null) return null
+  const read = detectWithSpan(words, today)
+  if (read === null) return null
+  const { question } = read
   const subject = new Set(question.categoryHint === null ? [] : wordsOf(question.categoryHint))
-  const leftover = words.filter(
-    (w) => !KNOWN_WORDS.has(w) && !subject.has(w) && !w.startsWith('compar') && !/^\d+$/.test(w),
+  const leftover = read.words.filter(
+    (w, i) =>
+      !(w === 'dia' && read.words[i - 1] === 'por') &&
+      !KNOWN_WORDS.has(w) &&
+      !subject.has(w) &&
+      !w.startsWith('compar') &&
+      !/^\d+$/.test(w),
   )
   return { question, leftover }
 }
@@ -362,6 +397,28 @@ export function parseQuestion(text: string, today: LocalDate): Question | null {
   return parseQuestionDetailed(text, today)?.question ?? null
 }
 
+/** Com "hoje" ou "semana passada", a pergunta vale para aquele período. */
+function detectWithSpan(
+  words: readonly string[],
+  today: LocalDate,
+): { question: Question; words: readonly string[] } | null {
+  const found = mentionedMonth(words, today) === undefined ? mentionedSpan(words, today) : null
+  if (found !== null) {
+    const question = detect(found.rest, today)
+    if (question !== null && SPAN_INTENTS.has(question.intent)) {
+      return { question: { ...question, span: found.span }, words: found.rest }
+    }
+    // Previsão, saldo e "o que vem aí" são sempre de hoje em diante.
+    if (question !== null && FORWARD_INTENTS.has(question.intent)) {
+      return { question, words: found.rest }
+    }
+  }
+  const question = detect(words, today)
+  return question === null ? null : { question, words }
+}
+
+const FORWARD_INTENTS = new Set<QuestionIntent>(['balance', 'safe_to_spend', 'upcoming'])
+
 function detect(words: readonly string[], today: LocalDate): Question | null {
   if (words.length === 0) return null
   const month = monthFrom(words, today)
@@ -369,13 +426,25 @@ function detect(words: readonly string[], today: LocalDate): Question | null {
   const text = ` ${words.join(' ')} `
 
   // "Quanto ainda posso gastar (com mercado)?"
-  if (/ (posso|pode|consigo|da pra|da para) gastar | ainda posso /.test(text)) {
+  if (
+    / (posso|pode|consigo|da pra|da para) gastar | ainda posso | livre por dia | por dia /.test(
+      text,
+    )
+  ) {
     const at = words.indexOf('gastar')
     return {
       intent: 'safe_to_spend',
       month,
       categoryHint: at === -1 ? null : categoryFrom(words, at + 1),
     }
+  }
+
+  // "O que vem aí?", "quais as próximas contas?", "o que vence essa semana?"
+  if (
+    / (vem ai|vencem?|vencer|vou pagar|contas? a pagar|para pagar|pra pagar) /.test(text) ||
+    / proxim[ao]s (contas|gastos|faturas|pagamentos|dias) /.test(text)
+  ) {
+    return { intent: 'upcoming', month: monthOf(today), categoryHint: null }
   }
 
   if (
@@ -465,13 +534,19 @@ const CATEGORY_INTENTS = new Set<QuestionIntent>([
 export function parseFollowUp(text: string, previous: Question, today: LocalDate): Question | null {
   const words = wordsOf(text)
   if (words[0] !== 'e' || words.length < 2 || words.length > 8) return null
-  const rest = words.slice(1)
+  let rest: string[] = words.slice(1)
 
   const month = mentionedMonth(rest, today)
   if (month === null) return null
+  // "e ontem?", "e na semana passada?": troca só o período.
+  const spanned = month === undefined ? mentionedSpan(rest, today) : null
+  if (spanned !== null) {
+    if (!SPAN_INTENTS.has(previous.intent)) return null
+    rest = spanned.rest
+  }
   let intent = previous.intent
   let categoryHint = previous.categoryHint
-  let changed = month !== undefined
+  let changed = month !== undefined || spanned !== null
 
   const switchTo = (next: QuestionIntent, keepCategory: boolean) => {
     intent = next
@@ -501,7 +576,13 @@ export function parseFollowUp(text: string, previous: Question, today: LocalDate
     }
   }
   if (!changed) return null
-  const next: Question = { intent, month: month ?? previous.month, categoryHint }
+  const span = spanned?.span ?? (month === undefined ? previous.span : undefined)
+  const next: Question = {
+    intent,
+    month: month ?? previous.month,
+    categoryHint,
+    ...(span !== undefined && SPAN_INTENTS.has(intent) && { span }),
+  }
   // Mesmo assunto da anterior: o que já foi resolvido (um botão escolhido) vale de novo.
   return previous.subject !== undefined && categoryHint === previous.categoryHint
     ? { ...next, subject: previous.subject }
@@ -529,5 +610,6 @@ export function replyToClarify(text: string, pending: Question, today: LocalDate
     intent: pending.intent,
     month: pending.month,
     categoryHint: trimmed.slice(0, HINT_MAX_LENGTH),
+    ...(pending.span !== undefined && { span: pending.span }),
   }
 }

@@ -6,9 +6,9 @@ import { addDays, toLocalDate } from '@financas/core'
 import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
-import { PATHS } from '../features/auth/domain/authStep.ts'
-import { PRIVACY_POLICY_VERSION } from '../features/legal/policy.ts'
-import { FakeLedgerGateway } from '../test/fakeLedgerGateway.ts'
+import { PATHS } from '@financas/app-data/auth/domain/authStep.ts'
+import { PRIVACY_POLICY_VERSION } from '@financas/app-data/legal/policy.ts'
+import { FakeLedgerGateway } from '@financas/app-data/testing/fakeLedgerGateway.ts'
 import { renderSignedIn } from '../test/renderApp.tsx'
 
 const LOAD = { timeout: 3000 }

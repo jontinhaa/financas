@@ -1,6 +1,7 @@
 import {
   MAX_AMOUNT_CENTS,
   monthName,
+  spanText,
   parseBRL,
   PERSONAS,
   shiftMonth,
@@ -22,19 +23,28 @@ import { Card, CardContent, CardHeader } from '../../../components/ui/card.tsx'
 import { Checkbox } from '../../../components/ui/checkbox.tsx'
 import { Input } from '../../../components/ui/input.tsx'
 import { NativeSelect } from '../../../components/ui/select.tsx'
-import { centsToInput, formatBRL } from '../../../lib/format.ts'
-import { useLoad } from '../../../lib/useLoad.ts'
+import { centsToInput, formatBRL } from '@financas/app-data/lib/format.ts'
+import { useLoad } from '@financas/app-data/lib/useLoad.ts'
 import { useOnline } from '../../../lib/useOnline.ts'
-import { budgetPath, PATHS } from '../../auth/domain/authStep.ts'
-import type { LedgerGateway } from '../../ledger/data/ledgerGateway.ts'
-import { ok, type LedgerErrorCode, type LedgerResult } from '../../ledger/domain/errors.ts'
-import type { Category, Goal } from '../../ledger/domain/types.ts'
-import { useLedgerData, useLedgerGateway } from '../../ledger/session/useLedger.ts'
+import { budgetPath, PATHS } from '@financas/app-data/auth/domain/authStep.ts'
+import { type LedgerErrorCode, type LedgerResult } from '@financas/app-data/ledger/domain/errors.ts'
+import type { Category, Goal } from '@financas/app-data/ledger/domain/types.ts'
+import { useLedgerData, useLedgerGateway } from '@financas/app-data/ledger/session/useLedger.ts'
 import { BackLink } from '../../ledger/ui/BackLink.tsx'
 import { LedgerError } from '../../ledger/ui/LedgerError.tsx'
 import { LedgerGate } from '../../ledger/ui/LedgerGate.tsx'
 import { PageHeader } from '../../ledger/ui/PageHeader.tsx'
-import { closedMonthOf, loadClosing, type ClosingView } from '../session/closingData.ts'
+import {
+  saveGoal,
+  undoFocus,
+  undoGoal,
+  type GoalChoice,
+} from '@financas/app-data/closing/session/closingActions.ts'
+import {
+  closedMonthOf,
+  loadClosing,
+  type ClosingView,
+} from '@financas/app-data/closing/session/closingData.ts'
 
 const PIRARUCU = PERSONAS.monthly_close
 const MAX_FOCUS = 31
@@ -85,7 +95,7 @@ function Closing({ closed }: { closed: YearMonth }) {
   const noticeRef = useRef<HTMLDivElement>(null)
 
   const load = useCallback(
-    () => loadClosing(gateway, { closed, categories }),
+    () => loadClosing(gateway, { closed, categories, today: toLocalDate(new Date()) }),
     [gateway, closed, categories],
   )
   const { result, reload } = useLoad(`closing:${closed}`, load)
@@ -174,7 +184,7 @@ function Closing({ closed }: { closed: YearMonth }) {
                 budgetUndo === null
                   ? null
                   : () => {
-                      const target = result.value.target
+                      const target = result.value.budgetTarget
                       run(
                         () => gateway.setBudgets(target, budgetUndo),
                         { text: 'Desfeito: os tetos voltaram ao que eram.', undo: null },
@@ -185,7 +195,7 @@ function Closing({ closed }: { closed: YearMonth }) {
                     }
               }
               onApply={(items) => {
-                const target = result.value.target
+                const target = result.value.budgetTarget
                 const previous = items.map((i) => ({
                   categoryId: i.categoryId,
                   plannedCents: i.currentCents,
@@ -277,48 +287,6 @@ const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 
 function plural(count: number, one: string, many: string): string {
   return `${count.toLocaleString('pt-BR')} ${count === 1 ? one : many}`
-}
-
-type GoalChoice = { kind: 'existing'; goalId: string } | { kind: 'new'; name: string }
-
-async function saveGoal(
-  gateway: LedgerGateway,
-  choice: GoalChoice,
-  month: YearMonth,
-  amountCents: Cents,
-): Promise<LedgerResult<void>> {
-  let goalId: string
-  if (choice.kind === 'existing') {
-    goalId = choice.goalId
-  } else {
-    // Tentar de novo depois de uma falha não cria a mesma meta duas vezes.
-    const goals = await gateway.listGoals()
-    if (!goals.ok) return goals
-    const key = choice.name.trim().toLocaleLowerCase('pt-BR')
-    const same = goals.value.find(
-      (g) => !g.archived && g.name.trim().toLocaleLowerCase('pt-BR') === key,
-    )
-    if (same !== undefined) {
-      goalId = same.id
-    } else {
-      const created = await gateway.createGoal(choice.name)
-      if (!created.ok) return created
-      goalId = created.value.id
-    }
-  }
-  return gateway.setMonthGoal(goalId, month, amountCents)
-}
-
-async function undoGoal(gateway: LedgerGateway, month: YearMonth): Promise<LedgerResult<void>> {
-  const found = await gateway.getGoalAllocation(month)
-  if (!found.ok) return found
-  return found.value === null ? ok(undefined) : gateway.deleteGoalAllocation(found.value.id)
-}
-
-async function undoFocus(gateway: LedgerGateway, month: YearMonth): Promise<LedgerResult<void>> {
-  const found = await gateway.getMonthFocus(month)
-  if (!found.ok) return found
-  return found.value === null ? ok(undefined) : gateway.deleteMonthFocus(found.value.id)
 }
 
 // -----------------------------------------------------------------------------
@@ -496,7 +464,7 @@ function BudgetDecision({
   if (onUndo !== null) {
     return (
       <DecisionCard id="decisao-tetos" step={1} title={title}>
-        <p>Tetos ajustados para {monthName(view.target)}.</p>
+        <p>Tetos ajustados para {monthName(view.budgetTarget)}.</p>
         <Button type="button" variant="outline" disabled={busy} onClick={onUndo}>
           Desfazer os tetos
         </Button>
@@ -512,7 +480,7 @@ function BudgetDecision({
           <>
             <p>Sem tetos ainda. Dá para criar no Orçamento, com o gasto do mês como base.</p>
             <Button asChild variant="outline">
-              <Link to={budgetPath(view.target)}>Abrir o Orçamento</Link>
+              <Link to={budgetPath(view.budgetTarget)}>Abrir o Orçamento</Link>
             </Button>
           </>
         )}
@@ -528,7 +496,10 @@ function BudgetDecision({
   }
   return (
     <DecisionCard id="decisao-tetos" step={1} title={title}>
-      <p>A média dos últimos meses, arredondada para cima em R$ 10:</p>
+      <p>
+        Para {monthName(view.budgetTarget)}, pela média de {spanText(view.budgetMonths)},
+        arredondada para cima em R$ 10:
+      </p>
       <ul className="flex w-full flex-col gap-2">
         {suggestions.map((s) => {
           const inputId = `teto-${s.categoryId}`

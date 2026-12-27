@@ -7,9 +7,9 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import type { LedgerGateway } from '../../apps/web/src/features/ledger/data/ledgerGateway.ts'
-import { createSupabaseLedgerGateway } from '../../apps/web/src/features/ledger/data/supabaseLedgerGateway.ts'
-import { PRIVACY_POLICY_VERSION } from '../../apps/web/src/features/legal/policy.ts'
+import type { LedgerGateway } from '@financas/app-data/ledger/data/ledgerGateway.ts'
+import { createSupabaseLedgerGateway } from '@financas/app-data/ledger/data/supabaseLedgerGateway.ts'
+import { PRIVACY_POLICY_VERSION } from '@financas/app-data/legal/policy.ts'
 import { createReadyUser, env, type ReadyUser } from './support.ts'
 
 const PHRASE = 'paguei trinta e dois no almoço ontem'

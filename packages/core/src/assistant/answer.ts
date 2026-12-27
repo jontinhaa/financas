@@ -20,10 +20,12 @@ import {
   type ReimbursementLink,
 } from '../dashboard/flows.ts'
 import type { MonthForecast } from '../dashboard/forecast.ts'
+import type { UpcomingItem } from '../dashboard/upcoming.ts'
+import type { FreeMoney } from '../daily/freeMoney.ts'
 import { monthOf, monthRange, shiftMonth, type YearMonth } from '../ledger/month.ts'
 import { balancesByAccount } from '../ledger/transaction.ts'
 import { sumCents, type Cents } from '../money.ts'
-import type { LocalDate } from '../time.ts'
+import { addDays, type LocalDate } from '../time.ts'
 import type { Question, QuestionIntent } from './question.ts'
 import {
   categoryPath,
@@ -56,6 +58,8 @@ export interface AnswerData {
    * previsão e "quanto posso gastar" sem teto respondem `needs_app`.
    */
   forecast?: MonthForecast | null
+  /** O dinheiro livre e o que vem aí, já calculados (o app manda); o bot não tem. */
+  free?: FreeMoney | null
 }
 
 /** Uma opção para a pessoa escolher: o rótulo do botão e a pergunta já resolvida. */
@@ -72,17 +76,27 @@ export interface AnswerTransaction {
   spentCents: Cents
 }
 
+/** Quando a resposta não é de um mês inteiro: "Hoje", "Na semana passada". */
+interface When {
+  when?: string
+}
+
 export type Answer =
-  | {
+  | ({
       kind: 'spent_category'
       month: YearMonth
       categoryId: string
       spentCents: Cents
       /** Mês atual: o gasto do mês anterior até o mesmo dia (ADR 0023). Sem histórico, não vem. */
       previousToDateCents?: Cents
-    }
-  | { kind: 'spent_total'; month: YearMonth; spentCents: Cents; previousToDateCents?: Cents }
-  | {
+    } & When)
+  | ({
+      kind: 'spent_total'
+      month: YearMonth
+      spentCents: Cents
+      previousToDateCents?: Cents
+    } & When)
+  | ({
       kind: 'spent_subject'
       month: YearMonth
       /** Como mostrar o assunto: nome da tag, da conta ou o texto buscado. */
@@ -91,8 +105,8 @@ export type Answer =
       count: number
       /** A categoria onde caiu a maior parte; null = sem categoria. */
       topCategoryId: string | null
-    }
-  | { kind: 'income_total'; month: YearMonth; incomeCents: Cents }
+    } & When)
+  | ({ kind: 'income_total'; month: YearMonth; incomeCents: Cents } & When)
   | { kind: 'balance'; totalCents: Cents; accounts: number }
   | { kind: 'budget_status'; month: YearMonth; items: BudgetProgress[]; categoryId: string | null }
   | {
@@ -104,13 +118,17 @@ export type Answer =
       currentCents: Cents
       previousCents: Cents
     }
-  | {
+  | ({
       kind: 'top_categories'
       month: YearMonth
       /** As categorias de cima, da que mais gastou para a que menos. */
       items: { categoryId: string; spentCents: Cents }[]
       spentCents: Cents
-    }
+    } & When)
+  /** Quanto dá por dia até a próxima entrada, a mesma conta do Início. */
+  | { kind: 'free_money'; free: FreeMoney }
+  /** O que já está marcado para entrar e sair. */
+  | { kind: 'upcoming'; items: UpcomingItem[] }
   | { kind: 'forecast'; month: YearMonth; forecast: MonthForecast }
   | {
       kind: 'safe_to_spend'
@@ -123,7 +141,7 @@ export type Answer =
       basis: 'budget' | 'forecast'
       categoryId: string | null
     }
-  | {
+  | ({
       kind: 'transactions'
       mode: 'list' | 'biggest'
       month: YearMonth
@@ -132,7 +150,7 @@ export type Answer =
       items: AnswerTransaction[]
       count: number
       spentCents: Cents
-    }
+    } & When)
   /** Mais de um assunto encaixa: a pessoa escolhe. */
   | { kind: 'clarify'; hint: string; options: AnswerOption[] }
   /** Nada encaixa; `suggestions` são as categorias com mais gasto no mês. */
@@ -148,6 +166,8 @@ export type Answer =
 /** Quantos lançamentos cada resposta lista. */
 export const LIST_LIMIT = 5
 export const BIGGEST_LIMIT = 3
+/** Até onde vai "o que vem aí", o mesmo do Início. */
+const UPCOMING_DAYS = 30
 /** Quantas sugestões quando o assunto não existe. */
 export const SUGGESTION_LIMIT = 3
 
@@ -160,6 +180,9 @@ const WITH_PREVIOUS = new Set<QuestionIntent>([
 
 /** O intervalo de datas que a resposta precisa: o mês e, quando compara, o anterior. */
 export function questionRange(question: Question): { first: LocalDate; nextFirst: LocalDate } {
+  if (question.span !== undefined) {
+    return { first: question.span.from, nextFirst: question.span.until }
+  }
   const start = WITH_PREVIOUS.has(question.intent) ? shiftMonth(question.month, -1) : question.month
   return { first: monthRange(start).first, nextFirst: monthRange(question.month).nextFirst }
 }
@@ -170,6 +193,7 @@ const NO_SUBJECT = new Set<QuestionIntent>([
   'balance',
   'top_categories',
   'forecast',
+  'upcoming',
 ])
 
 /** Intenções em que um assunto que não existe vira "todos" em vez de "não achei". */
@@ -211,15 +235,30 @@ function scopeOf(subject: Subject, label: string, data: AnswerData): Scope {
 const rowsOf = (month: YearMonth, data: AnswerData) =>
   data.transactions.filter((t) => monthOf(t.occurredOn) === month)
 
+/** O que já aconteceu: "quanto gastei" não conta o que está marcado para a frente (falha A). */
+const happened = (rows: DashboardRow[], data: AnswerData) =>
+  rows.filter((t) => t.occurredOn <= data.today)
+
+/** Os lançamentos do período da pergunta: o mês, ou "hoje", "em 2025"… */
+const rowsAsked = ({ month, span }: Question, data: AnswerData) =>
+  happened(
+    span === undefined
+      ? rowsOf(month, data)
+      : data.transactions.filter((t) => t.occurredOn >= span.from && t.occurredOn < span.until),
+    data,
+  )
+
+const whenOf = ({ span }: Question): When => (span === undefined ? {} : { when: span.label })
+
 function flowsOf(rows: readonly DashboardRow[], data: AnswerData): Flow[] {
   const kinds = new Map(data.categories.map((c) => [c.id, c.kind]))
   return toFlows(rows, kinds, data.reimbursements)
 }
 
 /** Categorias de cima, da que mais gastou para a que menos. */
-function topCategories(month: YearMonth, data: AnswerData) {
+function topCategories(question: Question, data: AnswerData) {
   const parents = new Map(data.categories.map((c) => [c.id, c.parentId]))
-  return [...spendingByCategory(flowsOf(rowsOf(month, data), data), parents)]
+  return [...spendingByCategory(flowsOf(rowsAsked(question, data), data), parents)]
     .filter(([id, cents]) => (parents.get(id) ?? null) === null && cents > 0)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .map(([categoryId, spentCents]) => ({ categoryId, spentCents }))
@@ -266,7 +305,7 @@ function resolveScope(question: Question, data: AnswerData): Scope | Answer {
   return {
     kind: 'category_not_found',
     hint,
-    suggestions: topCategories(question.month, data)
+    suggestions: topCategories(question, data)
       .slice(0, SUGGESTION_LIMIT)
       .map((c) => optionFor(question, { kind: 'category', id: c.categoryId }, data)),
   }
@@ -275,11 +314,18 @@ function resolveScope(question: Question, data: AnswerData): Scope | Answer {
 const isScope = (value: Scope | Answer): value is Scope =>
   value.kind === 'all' || value.kind === 'category' || value.kind === 'rows'
 
-/** Gasto do mês no escopo; com `untilDay`, só até esse dia do mês. */
+/** Gasto do mês no escopo, até hoje; com `untilDay`, só até esse dia do mês. */
 function spentIn(month: YearMonth, scope: Scope, data: AnswerData, untilDay?: number): Cents {
-  const rows = rowsOf(month, data).filter(
-    (r) => untilDay === undefined || Number(r.occurredOn.slice(8, 10)) <= untilDay,
+  return spentOn(
+    happened(rowsOf(month, data), data).filter(
+      (r) => untilDay === undefined || Number(r.occurredOn.slice(8, 10)) <= untilDay,
+    ),
+    scope,
+    data,
   )
+}
+
+function spentOn(rows: readonly DashboardRow[], scope: Scope, data: AnswerData): Cents {
   if (scope.kind === 'rows') return totalsOf(flowsOf(rows.filter(scope.test), data)).spentCents
   const flows = flowsOf(rows, data)
   if (scope.kind === 'all') return totalsOf(flows).spentCents
@@ -288,9 +334,13 @@ function spentIn(month: YearMonth, scope: Scope, data: AnswerData, untilDay?: nu
 }
 
 /** Os gastos do mês no escopo (saídas, sem transferência). */
-function expenseRows(month: YearMonth, scope: Scope, data: AnswerData): DashboardRow[] {
+function expenseRows(
+  asked: readonly DashboardRow[],
+  scope: Scope,
+  data: AnswerData,
+): DashboardRow[] {
   const parents = new Map(data.categories.map((c) => [c.id, c.parentId]))
-  return rowsOf(month, data).filter((row) => {
+  return asked.filter((row) => {
     if (row.transferId !== null || row.amountCents >= 0) return false
     if (scope.kind === 'all') return true
     if (scope.kind === 'rows') return scope.test(row)
@@ -342,6 +392,10 @@ function daysLeftIn(month: YearMonth, today: LocalDate): number {
 function safeToSpend(question: Question, scope: Scope, data: AnswerData): Answer {
   const { month } = question
   if (month !== monthOf(data.today)) return { kind: 'forecast_not_current', month }
+  // A mesma conta do "livre por dia" do Início: duas respostas diferentes confundem.
+  if (scope.kind === 'all' && data.free !== undefined && data.free !== null) {
+    return { kind: 'free_money', free: data.free }
+  }
   const daysLeft = daysLeftIn(month, data.today)
   const parents = new Map(data.categories.map((c) => [c.id, c.parentId]))
   const spent = spendingByCategory(flowsOf(rowsOf(month, data), data), parents)
@@ -361,11 +415,17 @@ function safeToSpend(question: Question, scope: Scope, data: AnswerData): Answer
     }
   }
   if (budgets.length > 0) {
+    // O teto da subcategoria já está dentro do teto da mãe: somar os dois contaria duas vezes.
+    const planned = new Set(budgets.map((b) => b.categoryId))
+    const roots = budgets.filter((b) => {
+      const parent = parents.get(b.categoryId) ?? null
+      return parent === null || !planned.has(parent)
+    })
     return {
       kind: 'safe_to_spend',
       month,
       daysLeft,
-      leftCents: sumCents(budgets.map((b) => Math.max(b.leftCents, 0))),
+      leftCents: sumCents(roots.map((b) => Math.max(b.leftCents, 0))),
       basis: 'budget',
       categoryId: null,
     }
@@ -389,29 +449,35 @@ const scopeLabel = (scope: Scope, data: AnswerData): string | null => {
 
 export function answerQuestion(question: Question, data: AnswerData): Answer {
   const { month } = question
-  if (month > monthOf(data.today)) return { kind: 'future_month', month }
+  if (question.span === undefined && month > monthOf(data.today))
+    return { kind: 'future_month', month }
 
   const resolved = resolveScope(question, data)
   if (!isScope(resolved)) return resolved
   const scope = resolved
+  const asked = rowsAsked(question, data)
+  const when = whenOf(question)
+  const toDate = () => (question.span === undefined ? previousToDate(month, scope, data) : {})
 
   switch (question.intent) {
     case 'spent_category':
     case 'spent_total': {
-      const spentCents = spentIn(month, scope, data)
+      const spentCents = spentOn(asked, scope, data)
       if (scope.kind === 'all')
-        return { kind: 'spent_total', month, spentCents, ...previousToDate(month, scope, data) }
+        return { kind: 'spent_total', month, spentCents, ...toDate(), ...when }
       if (scope.kind === 'category') {
         return {
           kind: 'spent_category',
           month,
           categoryId: scope.id,
           spentCents,
-          ...previousToDate(month, scope, data),
+          ...toDate(),
+          ...when,
         }
       }
-      const rows = expenseRows(month, scope, data)
+      const rows = expenseRows(asked, scope, data)
       return {
+        ...when,
         kind: 'spent_subject',
         month,
         label: scope.label,
@@ -422,9 +488,10 @@ export function answerQuestion(question: Question, data: AnswerData): Answer {
     }
     case 'income_total':
       return {
+        ...when,
         kind: 'income_total',
         month,
-        incomeCents: totalsOf(flowsOf(rowsOf(month, data), data)).incomeCents,
+        incomeCents: totalsOf(flowsOf(asked, data)).incomeCents,
       }
     case 'balance': {
       const accounts = data.balances?.accounts ?? []
@@ -448,10 +515,11 @@ export function answerQuestion(question: Question, data: AnswerData): Answer {
       // Só as categorias de cima: a subcategoria já soma na mãe
       // (spendingByCategory), e listar as duas contaria duas vezes.
       return {
+        ...when,
         kind: 'top_categories',
         month,
-        items: topCategories(month, data),
-        spentCents: totalsOf(flowsOf(rowsOf(month, data), data)).spentCents,
+        items: topCategories(question, data),
+        spentCents: totalsOf(flowsOf(asked, data)).spentCents,
       }
     }
     case 'compare_last_month':
@@ -472,13 +540,14 @@ export function answerQuestion(question: Question, data: AnswerData): Answer {
     case 'list_transactions':
     case 'biggest_expenses': {
       const biggest = question.intent === 'biggest_expenses'
-      const rows = expenseRows(month, scope, data)
+      const rows = expenseRows(asked, scope, data)
       const sorted = [...rows].sort((a, b) =>
         biggest
           ? a.amountCents - b.amountCents || b.occurredOn.localeCompare(a.occurredOn)
           : b.occurredOn.localeCompare(a.occurredOn) || a.id.localeCompare(b.id),
       )
       return {
+        ...when,
         kind: 'transactions',
         mode: biggest ? 'biggest' : 'list',
         month,
@@ -490,7 +559,15 @@ export function answerQuestion(question: Question, data: AnswerData): Answer {
           spentCents: -row.amountCents,
         })),
         count: rows.length,
-        spentCents: spentIn(month, scope, data),
+        spentCents: spentOn(asked, scope, data),
+      }
+    }
+    case 'upcoming': {
+      if (data.free === undefined || data.free === null) return { kind: 'needs_app' }
+      const last = addDays(data.today, UPCOMING_DAYS)
+      return {
+        kind: 'upcoming',
+        items: data.free.trail.filter((d) => d.on <= last).flatMap((d) => d.items),
       }
     }
   }

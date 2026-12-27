@@ -74,7 +74,8 @@ describe('budgetProgress', () => {
     expect(items.map((i) => [i.categoryId, i.percent, i.level])).toEqual([
       ['c', 100, 'over'],
       ['b', 80, 'warning'],
-      ['a', 79, 'ok'],
+      // 79,99%: mostra 80%, mas o aviso só vem com 80% de verdade.
+      ['a', 80, 'ok'],
       ['d', 0, 'ok'],
     ])
     expect(items[0]?.leftCents).toBe(0)
@@ -82,7 +83,7 @@ describe('budgetProgress', () => {
 
   it('passou do teto: falta negativa e percentual acima de 100', () => {
     const [item] = budgetProgress(new Map([['a', 10000]]), new Map([['a', 12550]]))
-    expect(item).toMatchObject({ percent: 125, leftCents: -2550, level: 'over' })
+    expect(item).toMatchObject({ percent: 126, leftCents: -2550, level: 'over' })
   })
 
   it('estorno maior que as compras conta como gasto zero', () => {

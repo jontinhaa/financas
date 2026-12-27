@@ -7,8 +7,8 @@ import { addDays, toLocalDate } from '@financas/core'
 import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
-import { PATHS } from '../features/auth/domain/authStep.ts'
-import { FakeLedgerGateway } from '../test/fakeLedgerGateway.ts'
+import { PATHS } from '@financas/app-data/auth/domain/authStep.ts'
+import { FakeLedgerGateway } from '@financas/app-data/testing/fakeLedgerGateway.ts'
 import { renderSignedIn } from '../test/renderApp.tsx'
 
 const LOAD = { timeout: 3000 }
@@ -289,13 +289,30 @@ describe('Financin e a IA (regra 5, ADR 0023)', () => {
     })
     const { user } = renderSignedIn(PATHS.home, ledger)
     const chat = await openChat(user)
-    const typed = 'quanto gastei com a bia souza semana passada?'
+    const typed = 'quanto gastei com a bia souza nessa quinzena?'
     await say(chat, user, typed)
     expect(await chat.findByText(/foram R\$ 8,00 com bia souza/, {}, LOAD)).toBeInTheDocument()
     expect(ledger.aiCalls).toEqual([{ task: 'question', text: typed }])
     for (const leak of ['Namorada', 'Viagem', 'Pix enviado', 'Inter', '800', '8,00']) {
       expect(ledger.aiCalls[0]?.text).not.toContain(leak)
     }
+  })
+
+  it('"semana passada" o app entende sozinho e não chama a IA (ADR 0045)', async () => {
+    const { ledger, inter } = withData()
+    ledger.addTransaction({
+      accountId: inter.id,
+      amountCents: -800,
+      // Sete dias atrás cai sempre na semana passada.
+      occurredOn: addDays(toLocalDate(new Date()), -7),
+      description: 'Pix enviado Bia Souza Lima',
+    })
+    ledger.aiConsents.push({ granted: true, policyVersion: 'teste' })
+    const { user } = renderSignedIn(PATHS.home, ledger)
+    const chat = await openChat(user)
+    await say(chat, user, 'quanto gastei com a bia souza semana passada?')
+    expect(await chat.findByText(/foram R\$ 8,00 com bia souza/, {}, LOAD)).toBeInTheDocument()
+    expect(ledger.aiCalls).toEqual([])
   })
 
   it('frase sem valor que ninguém entende ganha as duas dicas', async () => {

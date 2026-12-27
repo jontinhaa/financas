@@ -10,6 +10,7 @@ export {
   questionFromAi,
   replyToClarify,
 } from './question.ts'
+export type { QuestionSpan } from './span.ts'
 export type { AiQuestion, ParsedQuestion, Question, QuestionIntent } from './question.ts'
 export {
   answerQuestion,
@@ -46,6 +47,10 @@ export {
   AI_TASKS,
   aiEntrySchema,
   aiInterpretationSchema,
+  aiLensSchema,
   entryPartsFromAi,
+  LENS_PROMPT,
+  lensAiTask,
+  lensAnswerSchema,
 } from './aiTasks.ts'
 export type { AiEntry, AiInterpretation, AiTask, AiTaskDefinition } from './aiTasks.ts'

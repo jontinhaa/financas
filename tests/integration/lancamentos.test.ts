@@ -7,8 +7,8 @@
 import { balancesByAccount } from '../../packages/core/src/index.ts'
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { createSupabaseLedgerGateway } from '../../apps/web/src/features/ledger/data/supabaseLedgerGateway.ts'
-import type { LedgerGateway } from '../../apps/web/src/features/ledger/data/ledgerGateway.ts'
+import { createSupabaseLedgerGateway } from '@financas/app-data/ledger/data/supabaseLedgerGateway.ts'
+import type { LedgerGateway } from '@financas/app-data/ledger/data/ledgerGateway.ts'
 import { createReadyUser, sql, type ReadyUser } from './support.ts'
 
 function gatewayFor(user: ReadyUser): LedgerGateway {
@@ -159,10 +159,19 @@ describe('lançamentos pelo adaptador real', () => {
       where a.id = '${account.id}'
     `)
 
-    const amounts = value(await gateway.listAllAmounts()).filter((r) => r.accountId === account.id)
+    const amounts = value(await gateway.listAllAmounts('2199-12-31')).filter(
+      (r) => r.accountId === account.id,
+    )
     expect(amounts).toHaveLength(1205)
     const balances = balancesByAccount([{ id: account.id, openingBalanceCents: 100 }], amounts)
     expect(balances.get(account.id)).toBe(100 - 120500)
+
+    // O saldo até um dia não conta o que está marcado para depois dele.
+    const firstDay = value(await gateway.listAllAmounts('2026-12-01')).filter(
+      (r) => r.accountId === account.id,
+    )
+    expect(firstDay.length).toBeGreaterThan(0)
+    expect(firstDay.length).toBeLessThan(1205)
 
     const december = value(await gateway.listMonthTransactions('2026-12'))
     expect(december.filter((t) => t.accountId === account.id)).toHaveLength(1205)
@@ -179,7 +188,7 @@ describe('lançamentos pelo adaptador real', () => {
     if (anaAccount === undefined) throw new Error('Ana deveria ter contas')
 
     expect(value(await other.listAccounts())).toEqual([])
-    expect(value(await other.listAllAmounts())).toEqual([])
+    expect(value(await other.listAllAmounts('2199-12-31'))).toEqual([])
     expect(
       await other.updateAccount(anaAccount.id, {
         name: 'Hackeada',

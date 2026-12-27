@@ -10,6 +10,7 @@
  * recebe a função `money` em vez de formatar.
  */
 import { sumCents, type Cents } from '../money.ts'
+import { progressPercent } from '../shares.ts'
 import { shiftMonth, type YearMonth } from '../ledger/month.ts'
 import type { LocalDate } from '../time.ts'
 import type { AlertPayload, CategoryDelta } from './payload.ts'
@@ -216,7 +217,7 @@ function renderWithEmoji(payload: AlertPayload, ctx: RenderContext): RenderedAle
       const category = categoryName(payload.categoryId)
       const planned = money(payload.plannedCents)
       if (payload.level === 80) {
-        const percent = Math.floor((payload.spentCents * 100) / payload.plannedCents)
+        const percent = progressPercent(payload.spentCents, payload.plannedCents)
         const left = sumCents([payload.plannedCents, -payload.spentCents])
         return {
           persona,
@@ -300,7 +301,7 @@ function renderWithEmoji(payload: AlertPayload, ctx: RenderContext): RenderedAle
       return {
         persona,
         title: 'Ainda quer?',
-        body: `${capitalize(label)} de ${money(payload.amountCents)} está esperando na geladeira. Dá pra dizer que ainda quer, que desistiu ou que já comprou. ${persona.emoji}`,
+        body: `${capitalize(label)} de ${money(payload.amountCents)} está esperando a sua decisão. Dá pra dizer que ainda quer, que desistiu ou que já comprou. ${persona.emoji}`,
         action: { kind: 'wish', id: payload.wishId },
       }
     }

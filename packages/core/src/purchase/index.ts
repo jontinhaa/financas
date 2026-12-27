@@ -16,6 +16,7 @@ export type {
   SimulationCard,
   SimulationEntry,
   SimulationInput,
+  SlackParts,
   Verdict,
   WaitSuggestion,
 } from './simulate.ts'
@@ -57,3 +58,4 @@ export {
   wishUndoneText,
 } from './texts.ts'
 export type { PlannerTextContext, SimulationLabel, WishLine } from './texts.ts'
+export * from './plan/index.ts'

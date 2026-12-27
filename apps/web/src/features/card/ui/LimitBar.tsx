@@ -1,6 +1,6 @@
 import { cardLimit, type Cents } from '@financas/core'
 
-import { formatBRL } from '../../../lib/format.ts'
+import { formatBRL } from '@financas/app-data/lib/format.ts'
 import { cn } from '../../../lib/utils.ts'
 import { Balance } from '../../ledger/ui/Amount.tsx'
 

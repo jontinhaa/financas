@@ -5,12 +5,12 @@ import { Link } from 'react-router'
 import { Alert } from '../../../components/ui/alert.tsx'
 import { Button } from '../../../components/ui/button.tsx'
 import { Card, CardContent, CardHeader } from '../../../components/ui/card.tsx'
-import { formatBRL, formatShortDay } from '../../../lib/format.ts'
-import { useLoad } from '../../../lib/useLoad.ts'
+import { formatBRL, formatShortDay } from '@financas/app-data/lib/format.ts'
+import { useLoad } from '@financas/app-data/lib/useLoad.ts'
 import { useOnline } from '../../../lib/useOnline.ts'
-import { PATHS } from '../../auth/domain/authStep.ts'
-import type { LedgerErrorCode, LedgerResult } from '../../ledger/domain/errors.ts'
-import { useLedgerData, useLedgerGateway } from '../../ledger/session/useLedger.ts'
+import { PATHS } from '@financas/app-data/auth/domain/authStep.ts'
+import type { LedgerErrorCode, LedgerResult } from '@financas/app-data/ledger/domain/errors.ts'
+import { useLedgerData, useLedgerGateway } from '@financas/app-data/ledger/session/useLedger.ts'
 import { BackLink } from '../../ledger/ui/BackLink.tsx'
 import { LedgerError } from '../../ledger/ui/LedgerError.tsx'
 import { LedgerGate } from '../../ledger/ui/LedgerGate.tsx'
@@ -25,7 +25,7 @@ import {
   type RecurringView,
   type SeriesItem,
   type YearlyItem,
-} from '../session/recurringData.ts'
+} from '@financas/app-data/recurring/session/recurringData.ts'
 
 /** O aviso depois de uma ação, com o "Desfazer" quando dá. */
 interface Notice {

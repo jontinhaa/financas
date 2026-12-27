@@ -27,16 +27,17 @@ const tight: Simulation = {
   reason: null,
   installmentCents: 24000,
   months: [
-    { month: '2027-01', billCents: 115000, purchaseCents: 24000, slackCents: 31000 },
-    { month: '2027-02', billCents: 115000, purchaseCents: 24000, slackCents: 31000 },
-    { month: '2027-03', billCents: 115000, purchaseCents: 24000, slackCents: 31000 },
-    { month: '2027-04', billCents: 90000, purchaseCents: 24000, slackCents: 56000 },
-    { month: '2027-05', billCents: 90000, purchaseCents: 24000, slackCents: 56000 },
+    { month: '2027-01', billCents: 115000, purchaseCents: 24000, slackCents: 31000, parts: null },
+    { month: '2027-02', billCents: 115000, purchaseCents: 24000, slackCents: 31000, parts: null },
+    { month: '2027-03', billCents: 115000, purchaseCents: 24000, slackCents: 31000, parts: null },
+    { month: '2027-04', billCents: 90000, purchaseCents: 24000, slackCents: 56000, parts: null },
+    { month: '2027-05', billCents: 90000, purchaseCents: 24000, slackCents: 56000, parts: null },
   ],
   minSlackCents: 31000,
   tightestMonth: '2027-01',
   averageIncomeCents: 500000,
   historyMonths: 3,
+  averageMonths: [],
   availableLimitCents: null,
   endings: [
     {
@@ -105,7 +106,9 @@ describe('renderSimulation', () => {
       {
         ...tight,
         verdict: 'fits',
-        months: [{ month: '2026-12', billCents: 0, purchaseCents: 30000, slackCents: 124000 }],
+        months: [
+          { month: '2026-12', billCents: 0, purchaseCents: 30000, slackCents: 124000, parts: null },
+        ],
         minSlackCents: 124000,
         tightestMonth: '2026-12',
         endings: [],

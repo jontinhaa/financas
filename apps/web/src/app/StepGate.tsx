@@ -3,8 +3,9 @@ import { Navigate, Outlet, useLocation } from 'react-router'
 
 import { Alert } from '../components/ui/alert.tsx'
 import { Button } from '../components/ui/button.tsx'
-import { isAlwaysOpen, redirectFor } from '../features/auth/domain/authStep.ts'
-import { useAuth } from '../features/auth/session/useAuth.ts'
+import { isAlwaysOpen, redirectFor } from '@financas/app-data/auth/domain/authStep.ts'
+import { useAuth } from '@financas/app-data/auth/session/useAuth.ts'
+import { readPendingConsent } from '../features/connect/pendingConsent.ts'
 import { AuthLayout } from '../features/auth/ui/AuthLayout.tsx'
 import { SignOutButton } from '../features/auth/ui/SignOutButton.tsx'
 import { FullPageLoading } from './FullPageLoading.tsx'
@@ -24,7 +25,12 @@ export function StepGate() {
     return <FullPageLoading />
   }
 
-  const target = redirectFor(step, pathname, recoveryCodesReturnTo)
+  const target = redirectFor(
+    step,
+    pathname,
+    recoveryCodesReturnTo,
+    step === 'ready' && readPendingConsent().state === 'fresh',
+  )
   if (target !== null) return <Navigate to={target} replace />
   return <Outlet />
 }

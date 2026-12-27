@@ -1,0 +1,15 @@
+{
+  "numero": 8,
+  "versao": "0.5.0",
+  "obrigatoria": false,
+  "mudou": [
+    "A previsão do mês já conta o que falta pagar e mostra de onde vem cada parte.",
+    "O livre por dia mostra dois valores: guardando o dinheiro da fatura ou deixando para a próxima entrada.",
+    "Conferir saldo com o banco: digite o que aparece lá e acerte a conta com um toque.",
+    "Avisos do banco, fatura e extrato ficam numa fila só para conferir.",
+    "Todos os avisos agora se ligam e desligam numa tela só.",
+    "Contas a pagar, Orçamento e Te devem ficam juntos no Início. Os Painéis são só para entender o mês.",
+    "Planos e metas somam juntos, e cada conta diz o que foi descontado.",
+    "O app continua abrindo mesmo depois de muito tempo sem internet."
+  ]
+}

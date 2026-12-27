@@ -1,6 +1,6 @@
 # 0016 — Painel do mês, orçamento e reembolsos
 
-Status: aceito (2026-12-08)
+Status: aceito (2026-12-08). O que ainda deve sair na previsão do saldo mudou no ADR 0055.
 
 ## Contexto
 A fatia 6 é grande demais para uma sessão e foi dividida em duas: **6a**, o painel do mês (este ADR), e **6b**, os vigias automáticos e os personagens (ADR 0009, com a agenda num ADR próprio). O painel junta o que o `produto.md` pede para o MVP: linha de ritmo, orçamento flexível com alerta em 80%, previsão do saldo do fim do mês, comparativo por categoria, receitas por origem e reembolsos a receber. Três decisões vieram do Jhonatan em 2026-12-08: dividir a fatia, usar o Recharts nos gráficos e somar na previsão a receita média que ainda não entrou.

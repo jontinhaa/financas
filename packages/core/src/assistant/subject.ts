@@ -210,7 +210,7 @@ export function rowsMatchingText(rows: readonly DashboardRow[], text: string): D
  * 4. erro de digitação pequeno ("mercdo" acha "Mercado");
  * 5. texto nas descrições dos lançamentos (nome de pessoa, de loja).
  *
- * Só categorias de gasto e não arquivadas.
+ * Só categorias de gasto. Arquivada, só pelo nome igual.
  */
 export function resolveSubject(hint: string, sources: SubjectSources): SubjectFind {
   const words = meaningfulWords(hint)
@@ -241,6 +241,14 @@ function resolveWords(words: readonly string[], sources: SubjectSources): Subjec
       .map((a): Subject => ({ kind: 'account', id: a.id })),
   ])
   if (exact !== null) return exact
+
+  // Categoria arquivada ainda tem história: chamada pelo nome, ela responde.
+  const archived = settle(
+    sources.categories
+      .filter((c) => c.archivedAt !== null && c.kind === 'expense' && keyOf(c.name) === key)
+      .map(asCategory),
+  )
+  if (archived !== null) return archived
 
   // 2. Nome que contém o termo, ou termo que contém o nome.
   const contains = (name: string) => {

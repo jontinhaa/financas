@@ -1,3 +1,9 @@
 packages:
   - apps/*
   - packages/*
+# O React Native pede esta versão exata; sem a trava, o pnpm escolhe a mais nova.
+overrides:
+  '@react-native/metro-config': 0.88.2
+# Só o observador de arquivos do Jest pede compilação, e ele funciona sem ela.
+allowBuilds:
+  '@parcel/watcher': false

@@ -86,7 +86,11 @@ describe('frase falada até o parser', () => {
   })
 
   it('parcelas faladas ficam para o app', () => {
-    expect(spoken('tênis em três vezes de cem')).toEqual({ ok: false, reason: 'installments' })
+    expect(spoken('tênis em três vezes de cem')).toMatchObject({
+      ok: false,
+      reason: 'installments',
+      partial: { cents: 30000, installments: 3, description: 'Tênis' },
+    })
   })
 
   it('"dia cinco" vira data', () => {

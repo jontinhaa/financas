@@ -122,8 +122,20 @@ describe('suggestBudgets', () => {
   it('propõe a média arredondada para cima em R$ 10, só onde a diferença pesa', () => {
     // Mercado: média 90000, teto 90000, sem mudança. Delivery: média 22167 → 23000.
     expect(suggestBudgets('2026-12', closed, budgets, parents)).toEqual([
-      { categoryId: 'delivery', currentCents: 15000, suggestedCents: 23000 },
+      {
+        categoryId: 'delivery',
+        currentCents: 15000,
+        suggestedCents: 23000,
+        averageCents: 22167,
+      },
     ])
+  })
+
+  it('não sugere teto que o mês novo já estourou', () => {
+    const spent = new Map([['delivery', 23001]])
+    expect(suggestBudgets('2026-12', closed, budgets, parents, spent)).toEqual([])
+    spent.set('delivery', 23000)
+    expect(suggestBudgets('2026-12', closed, budgets, parents, spent)).toHaveLength(1)
   })
 
   it('ignora diferença de até R$ 20 ou de até 10%', () => {

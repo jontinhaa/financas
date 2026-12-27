@@ -13,24 +13,29 @@ import { Link } from 'react-router'
 
 import { Button } from '../../components/ui/button.tsx'
 import { Card, CardContent, CardHeader } from '../../components/ui/card.tsx'
-import { formatBRL, formatShortDay } from '../../lib/format.ts'
-import { useLoad } from '../../lib/useLoad.ts'
+import { formatBRL, formatShortDay } from '@financas/app-data/lib/format.ts'
+import { useLoad } from '@financas/app-data/lib/useLoad.ts'
 import { cn } from '../../lib/utils.ts'
-import { useUnreadAlerts } from '../alerts/session/unreadAlerts.ts'
-import { SHARE_TEXTS } from '../assistant/domain/texts.ts'
+import { useUnreadAlerts } from '@financas/app-data/alerts/session/unreadAlerts.ts'
+import { SHARE_TEXTS } from '@financas/app-data/assistant/domain/texts.ts'
 import { AskBox } from '../assistant/ui/AskBox.tsx'
-import { cardStatementPath, closingPath, PATHS } from '../auth/domain/authStep.ts'
-import { STATUS_CHIP, STATUS_LABELS } from '../card/domain/cardText.ts'
-import { CLOSING_REMINDER_LAST_DAY } from '../closing/session/closingData.ts'
+import { cardStatementPath, closingPath, PATHS } from '@financas/app-data/auth/domain/authStep.ts'
+import { STATUS_CHIP, STATUS_LABELS } from '@financas/app-data/card/domain/cardText.ts'
+import { CLOSING_REMINDER_LAST_DAY } from '@financas/app-data/closing/session/closingData.ts'
 import {
   isCardAccount,
   statementInput,
   useCardEntries,
   type CardAccount,
-} from '../card/session/useCardEntries.ts'
+} from '@financas/app-data/card/session/useCardEntries.ts'
 import { MonthPanel } from '../dashboard/ui/MonthPanel.tsx'
-import { LEDGER_ERROR_MESSAGES } from '../ledger/domain/errors.ts'
-import { useBalances, useLedgerData, useLedgerGateway } from '../ledger/session/useLedger.ts'
+import { LEDGER_ERROR_MESSAGES } from '@financas/app-data/ledger/domain/errors.ts'
+import {
+  useBalances,
+  useLedgerData,
+  useLedgerGateway,
+} from '@financas/app-data/ledger/session/useLedger.ts'
+import { countToReview } from '@financas/app-data/review/leftovers.ts'
 import { Balance } from '../ledger/ui/Amount.tsx'
 import { LedgerGate } from '../ledger/ui/LedgerGate.tsx'
 import { TransactionRow } from '../ledger/ui/TransactionRow.tsx'
@@ -44,7 +49,7 @@ import { forgetPendingShare, readPendingShare } from '../share/pendingShare.ts'
 export function HomePage() {
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Início</h1>
+      <h1 className="text-3xl font-bold tracking-tight">Início</h1>
       <LedgerGate>
         <Home />
       </LedgerGate>
@@ -231,7 +236,7 @@ function RecurringCard() {
 /** Só aparece com lançamentos importados esperando revisão (produto: revisar sempre que der). */
 function ReviewCard() {
   const gateway = useLedgerGateway()
-  const load = useCallback(() => gateway.countPendingReview(), [gateway])
+  const load = useCallback(() => countToReview(gateway), [gateway])
   const { result } = useLoad('pending-review', load)
   if (result === null || !result.ok || result.value === 0) return null
   const count = result.value
@@ -246,8 +251,8 @@ function ReviewCard() {
       <CardContent className="flex flex-col items-start gap-4">
         <p className="text-sm">
           {count === 1
-            ? '1 lançamento importado esperando você conferir a categoria.'
-            : `${count.toLocaleString('pt-BR')} lançamentos importados esperando você conferir a categoria.`}
+            ? '1 lançamento importado esperando você conferir.'
+            : `${count.toLocaleString('pt-BR')} lançamentos importados esperando você conferir.`}
         </p>
         <Button asChild>
           <Link to={PATHS.review}>Revisar</Link>
@@ -394,7 +399,7 @@ function RecentCard() {
         </h2>
         <Link
           to={PATHS.transactions}
-          className="inline-flex min-h-11 items-center text-sm font-medium text-primary"
+          className="inline-flex min-h-11 items-center text-sm font-medium text-link"
         >
           Ver todos
         </Link>

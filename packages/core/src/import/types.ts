@@ -13,7 +13,7 @@ export type ImportFormat = (typeof IMPORT_FORMATS)[number]
 
 export type Charset = 'utf-8' | 'windows-1252'
 
-/** Extrato de conta ou fatura de cartão (só OFX diz qual é; CSV é sempre extrato). */
+/** Extrato de conta ou fatura de cartão. O OFX diz qual é; no CSV, o cabeçalho às vezes diz. */
 export type StatementKind = 'bank' | 'credit_card'
 
 /**

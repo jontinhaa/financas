@@ -5,9 +5,9 @@ import { FormField } from '../../../components/form-field.tsx'
 import { Alert } from '../../../components/ui/alert.tsx'
 import { Button } from '../../../components/ui/button.tsx'
 import { Input } from '../../../components/ui/input.tsx'
-import { PATHS } from '../domain/authStep.ts'
-import { emailOnlySchema } from '../domain/schemas.ts'
-import { useAuth } from '../session/useAuth.ts'
+import { PATHS } from '@financas/app-data/auth/domain/authStep.ts'
+import { emailOnlySchema } from '@financas/app-data/auth/domain/schemas.ts'
+import { useAuth } from '@financas/app-data/auth/session/useAuth.ts'
 import { AuthLayout } from './AuthLayout.tsx'
 import { FormError } from './FormError.tsx'
 import { formValues, useAuthForm } from './useAuthForm.ts'
@@ -31,7 +31,7 @@ export function ForgotPasswordPage() {
       title="Esqueci a senha"
       description="Mandamos um link para você criar uma senha nova."
       footer={
-        <Link className="text-primary underline-offset-4 hover:underline" to={PATHS.signIn}>
+        <Link className="text-link underline-offset-4 hover:underline" to={PATHS.signIn}>
           Voltar para entrar
         </Link>
       }

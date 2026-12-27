@@ -2,8 +2,8 @@ import { Bell } from 'lucide-react'
 import { Link } from 'react-router'
 
 import { Button } from '../../../components/ui/button.tsx'
-import { PATHS } from '../../auth/domain/authStep.ts'
-import { useUnreadAlerts } from '../session/unreadAlerts.ts'
+import { PATHS } from '@financas/app-data/auth/domain/authStep.ts'
+import { useUnreadAlerts } from '@financas/app-data/alerts/session/unreadAlerts.ts'
 
 /** Sino do cabeçalho: leva aos avisos e mostra quantos ainda não foram lidos. */
 export function AlertsBell() {

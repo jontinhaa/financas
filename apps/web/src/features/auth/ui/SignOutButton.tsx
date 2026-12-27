@@ -1,5 +1,5 @@
 import { Button } from '../../../components/ui/button.tsx'
-import { useAuth } from '../session/useAuth.ts'
+import { useAuth } from '@financas/app-data/auth/session/useAuth.ts'
 
 export function SignOutButton({ label = 'Sair' }: { label?: string }) {
   const { signOut } = useAuth()

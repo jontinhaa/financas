@@ -8,4 +8,4 @@ supabase/.temp/
 .claude/
 supabase/config.jsonc
 # Gerado por `supabase gen types` (o CI compara com a saída crua)
-apps/web/src/lib/database.types.ts
+packages/app-data/src/lib/database.types.ts

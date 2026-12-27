@@ -158,7 +158,7 @@ describe('renderAlert', () => {
     expect(texts[5]?.body).toContain('Lazer (-R$ 100,00)')
     expect(texts[5]?.body).toContain('dezembro vai em uns R$ 3266,67')
     expect(texts[6]?.body).toBe(
-      'Fone de R$ 300,00 está esperando na geladeira. Dá pra dizer que ainda quer, que desistiu ou que já comprou. 🦥',
+      'Fone de R$ 300,00 está esperando a sua decisão. Dá pra dizer que ainda quer, que desistiu ou que já comprou. 🦥',
     )
     expect(texts[6]?.action).toEqual({ kind: 'wish', id: id('fone') })
     expect(texts[5]?.action).toEqual({ kind: 'closing', month: '2026-11' })

@@ -9,7 +9,7 @@ import {
   YAxis,
 } from 'recharts'
 
-import { formatBRL } from '../../../lib/format.ts'
+import { formatBRL } from '@financas/app-data/lib/format.ts'
 
 /** Eixo curto: "R$ 1,2 mil" cabe no celular. Só exibição. */
 const compact = new Intl.NumberFormat('pt-BR', {

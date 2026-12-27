@@ -6,9 +6,9 @@ import { currentMonth } from '@financas/core'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { PATHS, transactionPath } from '../features/auth/domain/authStep.ts'
-import { formatMonth } from '../lib/format.ts'
-import { FakeLedgerGateway } from '../test/fakeLedgerGateway.ts'
+import { PATHS, transactionPath } from '@financas/app-data/auth/domain/authStep.ts'
+import { formatMonth } from '@financas/app-data/lib/format.ts'
+import { FakeLedgerGateway } from '@financas/app-data/testing/fakeLedgerGateway.ts'
 import { renderSignedIn } from '../test/renderApp.tsx'
 
 // Intl usa espaço não separável entre "R$" e o número.

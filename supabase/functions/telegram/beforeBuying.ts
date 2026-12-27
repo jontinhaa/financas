@@ -68,6 +68,8 @@ function toSimulationCard(card: BotCard): SimulationCard {
       amountCents: e.amountCents,
       transferId: e.transferId,
       installmentGroupId: e.installmentGroupId,
+      installmentNumber: e.installmentNumber,
+      installmentCount: e.installmentCount,
       ...(e.description === null ? {} : { description: e.description }),
     })),
   }

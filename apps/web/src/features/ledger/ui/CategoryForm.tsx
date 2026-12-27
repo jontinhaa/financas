@@ -7,9 +7,9 @@ import { Input } from '../../../components/ui/input.tsx'
 import { NativeSelect } from '../../../components/ui/select.tsx'
 import { formValues, useSubmitForm } from '../../../lib/form.ts'
 import { useOnline } from '../../../lib/useOnline.ts'
-import type { LedgerErrorCode, LedgerResult } from '../domain/errors.ts'
-import { categoryFormSchema } from '../domain/schemas.ts'
-import type { Category, CategoryInput } from '../domain/types.ts'
+import type { LedgerErrorCode, LedgerResult } from '@financas/app-data/ledger/domain/errors.ts'
+import { categoryFormSchema } from '@financas/app-data/ledger/domain/schemas.ts'
+import type { Category, CategoryInput } from '@financas/app-data/ledger/domain/types.ts'
 import { LedgerError } from './LedgerError.tsx'
 
 /**

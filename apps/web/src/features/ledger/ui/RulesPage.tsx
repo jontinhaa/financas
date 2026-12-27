@@ -4,13 +4,17 @@ import { Alert } from '../../../components/ui/alert.tsx'
 import { Button } from '../../../components/ui/button.tsx'
 import { Card, CardContent } from '../../../components/ui/card.tsx'
 import { NativeSelect } from '../../../components/ui/select.tsx'
-import { useLoad } from '../../../lib/useLoad.ts'
+import { useLoad } from '@financas/app-data/lib/useLoad.ts'
 import { useOnline } from '../../../lib/useOnline.ts'
-import { PATHS } from '../../auth/domain/authStep.ts'
-import { buildCategoryTree, categoryLabel, selectableCategories } from '../domain/categoryTree.ts'
-import type { LedgerErrorCode } from '../domain/errors.ts'
-import type { CategoryRule } from '../domain/types.ts'
-import { useLedgerData, useLedgerGateway } from '../session/useLedger.ts'
+import { PATHS } from '@financas/app-data/auth/domain/authStep.ts'
+import {
+  buildCategoryTree,
+  categoryLabel,
+  selectableCategories,
+} from '@financas/app-data/ledger/domain/categoryTree.ts'
+import type { LedgerErrorCode } from '@financas/app-data/ledger/domain/errors.ts'
+import type { CategoryRule } from '@financas/app-data/ledger/domain/types.ts'
+import { useLedgerData, useLedgerGateway } from '@financas/app-data/ledger/session/useLedger.ts'
 import { BackLink } from './BackLink.tsx'
 import { LedgerError } from './LedgerError.tsx'
 import { LedgerGate } from './LedgerGate.tsx'

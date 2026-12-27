@@ -6,10 +6,10 @@ import { PasswordChecklist } from '../../../components/password-checklist.tsx'
 import { PasswordInput } from '../../../components/password-input.tsx'
 import { Button } from '../../../components/ui/button.tsx'
 import { Input } from '../../../components/ui/input.tsx'
-import { PATHS } from '../domain/authStep.ts'
-import { ok } from '../domain/errors.ts'
-import { signUpSchema } from '../domain/schemas.ts'
-import { useAuth } from '../session/useAuth.ts'
+import { PATHS } from '@financas/app-data/auth/domain/authStep.ts'
+import { ok } from '@financas/app-data/auth/domain/errors.ts'
+import { signUpSchema } from '@financas/app-data/auth/domain/schemas.ts'
+import { useAuth } from '@financas/app-data/auth/session/useAuth.ts'
 import { AuthLayout } from './AuthLayout.tsx'
 import { FormError } from './FormError.tsx'
 import { formValues, useAuthForm } from './useAuthForm.ts'
@@ -41,7 +41,7 @@ export function SignUpPage() {
       footer={
         <span className="text-muted-foreground">
           Já tem conta?{' '}
-          <Link className="text-primary underline-offset-4 hover:underline" to={PATHS.signIn}>
+          <Link className="text-link underline-offset-4 hover:underline" to={PATHS.signIn}>
             Entrar
           </Link>
         </span>
@@ -82,7 +82,7 @@ export function SignUpPage() {
         <p className="text-sm text-muted-foreground">
           No primeiro acesso, você lê e aceita a{' '}
           <Link
-            className="text-primary underline underline-offset-4"
+            className="text-link underline underline-offset-4"
             to={PATHS.privacy}
             target="_blank"
             rel="noopener"

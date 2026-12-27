@@ -1,10 +1,10 @@
 import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router'
 
-import { transactionPath } from '../../auth/domain/authStep.ts'
-import { installmentLabel } from '../../card/domain/cardText.ts'
-import { categoryLabel } from '../domain/categoryTree.ts'
-import type { Account, Category, Tag, Transaction } from '../domain/types.ts'
+import { transactionPath } from '@financas/app-data/auth/domain/authStep.ts'
+import { installmentLabel } from '@financas/app-data/card/domain/cardText.ts'
+import { categoryLabel } from '@financas/app-data/ledger/domain/categoryTree.ts'
+import type { Account, Category, Tag, Transaction } from '@financas/app-data/ledger/domain/types.ts'
 import { Amount } from './Amount.tsx'
 
 const CHIP = 'rounded-full px-2 py-0.5 text-xs'

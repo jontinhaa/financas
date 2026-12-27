@@ -5,11 +5,15 @@ import { Button } from '../../../components/ui/button.tsx'
 import { Input } from '../../../components/ui/input.tsx'
 import { NativeSelect } from '../../../components/ui/select.tsx'
 import { useOnline } from '../../../lib/useOnline.ts'
-import type { LedgerErrorCode } from '../../ledger/domain/errors.ts'
-import type { PixProfile } from '../../ledger/domain/types.ts'
-import { useLedgerGateway } from '../../ledger/session/useLedger.ts'
+import type { LedgerErrorCode } from '@financas/app-data/ledger/domain/errors.ts'
+import type { PixProfile } from '@financas/app-data/ledger/domain/types.ts'
+import { useLedgerGateway } from '@financas/app-data/ledger/session/useLedger.ts'
 import { LedgerError } from '../../ledger/ui/LedgerError.tsx'
-import { checkPixForm, PIX_KEY_OPTIONS, type PixFormErrors } from '../domain/pixForm.ts'
+import {
+  checkPixForm,
+  PIX_KEY_OPTIONS,
+  type PixFormErrors,
+} from '@financas/app-data/collect/domain/pixForm.ts'
 
 /**
  * A chave Pix da própria pessoa (ADR 0028). Grava no perfil, já normalizada.

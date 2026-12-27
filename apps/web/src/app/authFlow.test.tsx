@@ -5,9 +5,13 @@
 import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
-import { PATHS } from '../features/auth/domain/authStep.ts'
-import { PRIVACY_POLICY_VERSION } from '../features/legal/policy.ts'
-import { FakeAuthGateway, PASSWORD, VALID_TOTP } from '../test/fakeAuthGateway.ts'
+import { PATHS } from '@financas/app-data/auth/domain/authStep.ts'
+import { PRIVACY_POLICY_VERSION } from '@financas/app-data/legal/policy.ts'
+import {
+  FakeAuthGateway,
+  PASSWORD,
+  VALID_TOTP,
+} from '@financas/app-data/testing/fakeAuthGateway.ts'
 import { renderApp } from '../test/renderApp.tsx'
 
 async function heading(name: string | RegExp) {
@@ -337,6 +341,49 @@ describe('configurações', () => {
     await waitFor(() => {
       expect(screen.getByText(/todos os aparelhos/)).toBeInTheDocument()
     })
+  })
+
+  it('sair de todos sem a confirmação do servidor: avisa e continua dentro (falha X1)', async () => {
+    const gateway = new FakeAuthGateway()
+    gateway.addUser()
+    gateway.current = { email: 'ana@exemplo.test', level: 'aal2' }
+    gateway.failGlobalSignOut = true
+    const { user } = renderApp(PATHS.settings, gateway)
+
+    await heading('Ajustes')
+    await user.click(screen.getByRole('button', { name: 'Sair de todos os aparelhos' }))
+    expect(await screen.findByText(/os outros aparelhos continuam conectados/)).toBeInTheDocument()
+    expect(gateway.current).not.toBeNull()
+
+    gateway.failGlobalSignOut = false
+    await user.click(screen.getByRole('button', { name: 'Sair de todos os aparelhos' }))
+    await heading('Entrar')
+    expect(gateway.signOuts).toEqual(['global'])
+  })
+
+  it('e-mail errado descoberto depois do código: volta para o campo do e-mail (falha X3)', async () => {
+    const gateway = new FakeAuthGateway()
+    gateway.addUser()
+    gateway.current = { email: 'ana@exemplo.test', level: 'aal2' }
+    gateway.requireReauthOnDelete = true
+    const { user } = renderApp(PATHS.settings, gateway)
+
+    await heading('Ajustes')
+    const label = 'Digite o e-mail da conta para confirmar'
+    await user.type(screen.getByLabelText(label), 'anna@exemplo.test')
+    await user.click(screen.getByRole('button', { name: 'Excluir minha conta' }))
+    await user.type(await screen.findByLabelText('Código do app autenticador'), VALID_TOTP)
+    await user.click(screen.getByRole('button', { name: 'Confirmar e excluir' }))
+
+    expect(await screen.findByText('O e-mail digitado não é o desta conta.')).toBeInTheDocument()
+    const field = screen.getByLabelText(label)
+    expect(field).toHaveValue('anna@exemplo.test')
+    expect(gateway.users.has('ana@exemplo.test')).toBe(true)
+    await user.clear(field)
+    await user.type(field, 'ana@exemplo.test')
+    await user.click(screen.getByRole('button', { name: 'Excluir minha conta' }))
+    await heading('Entrar')
+    expect(gateway.users.has('ana@exemplo.test')).toBe(false)
   })
 
   it('crédito Koraki: "Feito por" e o logo num link só', async () => {

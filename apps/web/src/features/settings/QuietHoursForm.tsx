@@ -3,8 +3,11 @@ import { useState } from 'react'
 import { Button } from '../../components/ui/button.tsx'
 import { Input } from '../../components/ui/input.tsx'
 import { Label } from '../../components/ui/label.tsx'
-import { LEDGER_ERROR_MESSAGES, type LedgerErrorCode } from '../ledger/domain/errors.ts'
-import { useLedgerGateway } from '../ledger/session/useLedger.ts'
+import {
+  LEDGER_ERROR_MESSAGES,
+  type LedgerErrorCode,
+} from '@financas/app-data/ledger/domain/errors.ts'
+import { useLedgerGateway } from '@financas/app-data/ledger/session/useLedger.ts'
 
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/
 

@@ -7,8 +7,8 @@ import { CSV_INTER, OFX_CREDIT_CARD } from '@financas/core/import/fixtures'
 import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
-import { PATHS, transactionPath } from '../features/auth/domain/authStep.ts'
-import { FakeLedgerGateway } from '../test/fakeLedgerGateway.ts'
+import { PATHS, transactionPath } from '@financas/app-data/auth/domain/authStep.ts'
+import { FakeLedgerGateway } from '@financas/app-data/testing/fakeLedgerGateway.ts'
 import { renderSignedIn } from '../test/renderApp.tsx'
 
 async function heading(name: string | RegExp) {
@@ -128,12 +128,51 @@ describe('importar extrato', () => {
     expect(ledger.transactions).toMatchObject([{ accountId: card.id, amountCents: -1000 }])
   })
 
+  it('fatura do Nubank em CSV: compra entra como gasto no cartão, nunca como receita', async () => {
+    const { ledger } = withAccount()
+    const card = ledger.addAccount({ name: 'Roxinho', kind: 'credit_card' })
+    const { user } = renderSignedIn(PATHS.importStatement, ledger)
+    await heading('Importar extrato')
+    await user.upload(
+      await screen.findByLabelText('Arquivo (OFX ou CSV)'),
+      csvFile('date,title,amount\n2026-11-03,Mercado Sol,32.50\n2026-11-04,Padaria,8.90\n'),
+    )
+    expect(await screen.findByText(/^Esse arquivo é fatura de cartão/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Importar 2 lançamentos' })).toBeDisabled()
+    await user.selectOptions(screen.getByLabelText('Conta do extrato'), card.id)
+    await user.click(screen.getByRole('button', { name: 'Importar 2 lançamentos' }))
+    expect(await screen.findByText('2 novos.')).toBeInTheDocument()
+    expect(ledger.transactions.map((t) => [t.accountId, t.amountCents])).toEqual([
+      [card.id, -3250],
+      [card.id, -890],
+    ])
+  })
+
+  it('CSV que não diz o que é segue a conta, e avisa quando tudo parece receita', async () => {
+    const { ledger } = withAccount()
+    const card = ledger.addAccount({ name: 'Roxinho', kind: 'credit_card' })
+    const { user } = renderSignedIn(PATHS.importStatement, ledger)
+    await heading('Importar extrato')
+    await user.upload(
+      await screen.findByLabelText('Arquivo (OFX ou CSV)'),
+      csvFile('data;descrição;valor\n03/11/2026;A;1,00\n04/11/2026;B;2,00\n05/11/2026;C;3,00\n'),
+    )
+    expect(await screen.findByText(/vão entrar como dinheiro recebido/)).toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('Conta do extrato'), card.id)
+    await waitFor(() => {
+      expect(screen.queryByText(/vão entrar como dinheiro recebido/)).not.toBeInTheDocument()
+    })
+    await user.click(screen.getByRole('button', { name: 'Importar 3 lançamentos' }))
+    expect(await screen.findByText('3 novos.')).toBeInTheDocument()
+    expect(ledger.transactions.map((t) => t.amountCents)).toEqual([-100, -200, -300])
+  })
+
   it('extrato de conta no cartão: a prévia pede a conta do banco', async () => {
     const ledger = new FakeLedgerGateway()
     ledger.addAccount({ name: 'Nubank', kind: 'credit_card' })
     const { user } = renderSignedIn(PATHS.importStatement, ledger)
     await heading('Importar extrato')
-    expect(await screen.findByText(/use o OFX da fatura/)).toBeInTheDocument()
+    expect(await screen.findByText(/use o arquivo da fatura/)).toBeInTheDocument()
     await user.upload(await screen.findByLabelText('Arquivo (OFX ou CSV)'), csvFile(CSV_INTER))
     expect(await screen.findByText(/Esse arquivo é extrato de conta/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Importar 4 lançamentos' })).toBeDisabled()
@@ -209,6 +248,40 @@ describe('fila de revisão', () => {
       'href',
       PATHS.importStatement,
     )
+  })
+
+  it('linha da fatura do Inter que parece repetida pergunta antes de entrar', async () => {
+    const { ledger } = withAccount()
+    const card = ledger.addAccount({ name: 'Cartão', kind: 'credit_card' })
+    const mine = ledger.addTransaction({
+      accountId: card.id,
+      amountCents: -8990,
+      occurredOn: '2026-12-05',
+      description: 'Tênis',
+    })
+    const base = {
+      msg: 'm',
+      amountCents: -8990,
+      occurredOn: '2026-12-05',
+      installment: null,
+      reason: 'parece com um que você já lançou',
+    }
+    ledger.leftovers = {
+      lines: [
+        { ...base, order: 1, description: 'LOJA DE TENIS', twin: { ...mine } },
+        { ...base, order: 2, description: 'ACORDO', reason: 'linha sem data', twin: null },
+      ],
+      unread: [],
+    }
+    const { user } = renderSignedIn(PATHS.home, ledger)
+    expect(await screen.findByRole('heading', { name: 'Para revisar · 2' })).toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: 'Revisar' }))
+    await user.click(await screen.findByRole('button', { name: 'É a mesma: LOJA DE TENIS' }))
+    expect(await screen.findByText('Ficou um lançamento só.')).toBeInTheDocument()
+    expect(ledger.transactions).toHaveLength(1)
+    await user.click(await screen.findByRole('button', { name: 'Lançar: ACORDO' }))
+    // Lançada, ela aparece na fila de baixo para a pessoa dar a categoria.
+    expect(await screen.findByRole('button', { name: 'Confirmar ACORDO' })).toBeInTheDocument()
   })
 
   it('"é o mesmo" junta o importado ao lançado à mão, com a categoria dele', async () => {

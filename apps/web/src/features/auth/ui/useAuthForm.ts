@@ -2,7 +2,7 @@ import type { RefObject } from 'react'
 import type { z } from 'zod'
 
 import { useSubmitForm } from '../../../lib/form.ts'
-import type { AuthErrorCode, Result } from '../domain/errors.ts'
+import type { AuthErrorCode, Result } from '@financas/app-data/auth/domain/errors.ts'
 
 export { formValues } from '../../../lib/form.ts'
 

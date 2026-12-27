@@ -5,10 +5,10 @@ import { Link } from 'react-router'
 import { Button } from '../../../components/ui/button.tsx'
 import { Card, CardContent, CardHeader } from '../../../components/ui/card.tsx'
 import { Input } from '../../../components/ui/input.tsx'
-import { formatBRL, formatShortDay } from '../../../lib/format.ts'
-import { transactionPath } from '../../auth/domain/authStep.ts'
-import { LEDGER_ERROR_MESSAGES } from '../../ledger/domain/errors.ts'
-import { useLedgerData, useLedgerGateway } from '../../ledger/session/useLedger.ts'
+import { formatBRL, formatShortDay } from '@financas/app-data/lib/format.ts'
+import { transactionPath } from '@financas/app-data/auth/domain/authStep.ts'
+import { LEDGER_ERROR_MESSAGES } from '@financas/app-data/ledger/domain/errors.ts'
+import { useLedgerData, useLedgerGateway } from '@financas/app-data/ledger/session/useLedger.ts'
 import type { PendingShare } from '../../share/shareInbox.ts'
 import {
   answerNote,
@@ -16,8 +16,9 @@ import {
   QUESTION_EXAMPLE,
   SHARE_TEXTS,
   sharedFailureMessage,
-} from '../domain/texts.ts'
-import { categoryLabel, useAssistant, type AskOutcome } from '../session/useAssistant.ts'
+} from '@financas/app-data/assistant/domain/texts.ts'
+import { categoryLabel } from '@financas/app-data/assistant/domain/categoryLabel.ts'
+import { useAssistant, type AskOutcome } from '@financas/app-data/assistant/session/useAssistant.ts'
 
 type View =
   | { kind: 'idle' }
@@ -256,7 +257,7 @@ function Result({
           Lançado: {view.description}.{' '}
           <Link
             to={transactionPath(view.id)}
-            className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline"
+            className="inline-flex min-h-11 items-center font-medium text-link underline-offset-4 hover:underline"
           >
             Editar
           </Link>
