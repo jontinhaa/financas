@@ -6,11 +6,11 @@ import { Link } from 'react-router'
 import { Alert } from '../../../components/ui/alert.tsx'
 import { Button } from '../../../components/ui/button.tsx'
 import { Card, CardContent, CardHeader } from '../../../components/ui/card.tsx'
-import { PATHS } from '../../auth/domain/authStep.ts'
-import { buildCategoryTree, categoryLabel } from '../domain/categoryTree.ts'
-import type { LedgerErrorCode } from '../domain/errors.ts'
-import type { Category } from '../domain/types.ts'
-import { useLedgerData, useLedgerGateway } from '../session/useLedger.ts'
+import { PATHS } from '@financas/app-data/auth/domain/authStep.ts'
+import { buildCategoryTree, categoryLabel } from '@financas/app-data/ledger/domain/categoryTree.ts'
+import type { LedgerErrorCode } from '@financas/app-data/ledger/domain/errors.ts'
+import type { Category } from '@financas/app-data/ledger/domain/types.ts'
+import { useLedgerData, useLedgerGateway } from '@financas/app-data/ledger/session/useLedger.ts'
 import { CategoryForm } from './CategoryForm.tsx'
 import { KindToggle } from './KindToggle.tsx'
 import { LedgerError } from './LedgerError.tsx'
@@ -239,7 +239,7 @@ function Categories() {
       </Card>
 
       {archived.length > 0 && (
-        <details className="rounded-xl border bg-card px-4 py-1">
+        <details className="rounded-2xl border bg-card px-4 py-1">
           <summary className="cursor-pointer py-3 text-sm font-medium">
             Arquivadas ({archived.length})
           </summary>

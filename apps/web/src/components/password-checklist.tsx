@@ -1,7 +1,7 @@
 import { passwordIssues } from '@financas/core'
 import { Check, Circle } from 'lucide-react'
 
-import { PASSWORD_CHECKLIST, PASSWORD_ISSUE_TEXT } from '../features/auth/domain/schemas.ts'
+import { PASSWORD_CHECKLIST, PASSWORD_ISSUE_TEXT } from '@financas/app-data/auth/domain/schemas.ts'
 import { cn } from '../lib/utils.ts'
 
 /** Lista da regra da senha, marcando o que já foi cumprido enquanto a pessoa digita. */

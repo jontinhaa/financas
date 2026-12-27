@@ -18,7 +18,9 @@ export {
   lostMoney,
   MAX_MONTHLY_RATE_BP,
   parseMonthlyRateBp,
+  payoffOptions,
   payoffPlan,
+  type PayoffOption,
 } from './fees.ts'
 export type { Debt, FeeKind, FeeRow, LostMoney, PayoffPlan } from './fees.ts'
 export { matchSeriesStatus, SERIES_STATUSES, seriesKeyHash, statusKey } from './status.ts'

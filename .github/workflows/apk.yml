@@ -1,0 +1,108 @@
+name: APK de teste
+
+# Só quando o arquivo da versão muda: cada rodada gasta uns 40 minutos da cota do Actions.
+on:
+  push:
+    paths: ['apps/mobile/apk-teste.json']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apk
+  cancel-in-progress: true
+
+jobs:
+  montar:
+    name: Montar (${{ matrix.para }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - para: celular
+            arch: arm64-v8a
+          - para: emulador
+            arch: x86_64
+    env:
+      FIN4N_VARIANT: dev
+      FIN4N_VERSION_CODE: ${{ github.run_number }}
+      # Endereço e chave pública (os que o site entrega ao navegador). Ficam em Variables,
+      # fora do código. Sem elas, o APK abre só a demonstração com dados inventados.
+      FIN4N_SUPABASE_URL: ${{ vars.FIN4N_SUPABASE_URL }}
+      FIN4N_SUPABASE_PUBLISHABLE_KEY: ${{ vars.FIN4N_SUPABASE_PUBLISHABLE_KEY }}
+      FIN4N_WEB_URL: ${{ vars.FIN4N_WEB_URL }}
+      # Opcional: o nome do bot, para o vínculo abrir a conversa certa com um toque.
+      FIN4N_TELEGRAM_BOT: ${{ vars.FIN4N_TELEGRAM_BOT }}
+      SAIDA: ${{ github.workspace }}/saida
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ matrix.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: gradle-${{ matrix.arch }}-
+
+      - name: Instalar dependências
+        run: pnpm install --frozen-lockfile
+
+      - name: Gerar o projeto Android
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          CI=1 pnpm exec expo prebuild --platform android --no-install
+
+      # Chave de depuração do modelo do Expo: serve só para o app de teste, que tem outro
+      # identificador. A chave definitiva é do dono e nunca passa pelo repositório (ADR 0038).
+      - name: Montar o APK
+        run: |
+          mkdir -p "$SAIDA"
+          cd android
+          # A primeira chamada baixa o Gradle, e a conexão às vezes cai no meio.
+          for i in 1 2 3; do ./gradlew --version > /dev/null && break; sleep 10; done
+          ./gradlew assembleRelease --no-daemon --build-cache --console=plain \
+            -PreactNativeArchitectures=${{ matrix.arch }}
+          cp app/build/outputs/apk/release/app-release.apk "$SAIDA/fin4n-teste.apk"
+          cd "$SAIDA"
+          sha256sum fin4n-teste.apk | tee fin4n-teste.apk.sha256
+          ls -l fin4n-teste.apk
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apk-${{ matrix.para }}
+          path: ${{ env.SAIDA }}
+          retention-days: 14
+
+      # O app instalado passa a oferecer esta versão (ADR 0041). Sem o token, não publica.
+      - name: Publicar para quem já tem o app
+        if: matrix.para == 'celular' && vars.FIN4N_SUPABASE_URL != ''
+        env:
+          FIN4N_PUBLISH_TOKEN: ${{ secrets.FIN4N_PUBLISH_TOKEN }}
+        run: |
+          if [ -z "$FIN4N_PUBLISH_TOKEN" ]; then
+            echo "FIN4N_PUBLISH_TOKEN ainda não existe: o APK sai só como arquivo."
+            exit 0
+          fi
+          node scripts/publicar.mjs "$SAIDA/fin4n-teste.apk" teste "$FIN4N_VERSION_CODE"
+
+  fotos:
+    needs: montar
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/fotos.yml

@@ -32,6 +32,35 @@ export const PRICE_CHANGE_MIN_CENTS = 100
 export const MONTHLY_GRACE_DAYS = 10
 /** Intervalo abaixo disto na mesma chave: hábito (Uber, iFood), não conta. */
 export const HABIT_GAP_DAYS = 20
+/** Conta de consumo (luz, água): cobranças seguidas para valer com o valor mudando. */
+export const VARIABLE_MIN_OCCURRENCES = 4
+/** Ela varia, mas não pula: cada uma entre 40% e 250% da mediana. */
+export const VARIABLE_RANGE_PERCENT = { min: 40, max: 250 } as const
+/** Com palavra de conta de consumo, três bastam. */
+const UTILITY_WORDS = new Set([
+  'energia',
+  'eletrica',
+  'equatorial',
+  'celpa',
+  'enel',
+  'cemig',
+  'copel',
+  'light',
+  'cpfl',
+  'agua',
+  'saneamento',
+  'cosanpa',
+  'sabesp',
+  'copasa',
+  'sanepar',
+  'gas',
+  'condominio',
+  'vivo',
+  'claro',
+  'tim',
+])
+/** Assinatura escondida entre compras na mesma loja: o valor é quase igual. */
+const HIDDEN_TOLERANCE_PERCENT = 3
 /** Pix e TED para pessoa: o valor quase não muda (aluguel, diarista). */
 export const PERSON_TOLERANCE_PERCENT = 5
 /**
@@ -107,6 +136,8 @@ export interface Series {
   fromKeyword: boolean
   /** Pix ou TED para pessoa: nunca vira "nova" nem anual. */
   toPerson: boolean
+  /** O valor muda todo mês (luz, água): a próxima é estimada pela mediana. */
+  variable: boolean
 }
 
 /**
@@ -236,6 +267,38 @@ function priceChangeOf(chain: readonly SeriesCharge[]): PriceChange | null {
   return { from, to }
 }
 
+/** Uma cobrança por mês, com o valor mudando sem pular: luz, água, condomínio. */
+function variableBill(chain: readonly SeriesCharge[], key: string, toPerson: boolean): boolean {
+  if (toPerson) return false
+  const utility = key.split(' ').some((w) => UTILITY_WORDS.has(w))
+  if (chain.length < (utility ? MONTHLY_MIN_OCCURRENCES : VARIABLE_MIN_OCCURRENCES)) return false
+  const mid = median(chain.map((c) => c.amountCents))
+  return chain.every(
+    (c) =>
+      c.amountCents * 100 >= mid * VARIABLE_RANGE_PERCENT.min &&
+      c.amountCents * 100 <= mid * VARIABLE_RANGE_PERCENT.max,
+  )
+}
+
+/**
+ * A assinatura escondida entre compras avulsas na mesma loja: olha só as
+ * cobranças de valor quase igual ao de uma das últimas. Aqui valem três
+ * seguidas, para duas compras parecidas não virarem conta.
+ */
+function hiddenChain(charges: readonly SeriesCharge[], today: LocalDate): SeriesCharge[] {
+  const recent = addDays(today, -(MONTHLY_GAP.max + MONTHLY_GRACE_DAYS))
+  for (const seed of charges.filter((c) => c.occurredOn >= recent).reverse()) {
+    const alike = charges.filter(
+      (c) =>
+        Math.abs(c.amountCents - seed.amountCents) * 100 <=
+        seed.amountCents * HIDDEN_TOLERANCE_PERCENT,
+    )
+    const chain = monthlyChain(alike)
+    if (chain.length >= MONTHLY_MIN_OCCURRENCES) return chain
+  }
+  return []
+}
+
 interface Group {
   key: string
   charges: SeriesCharge[]
@@ -243,10 +306,12 @@ interface Group {
   yearlyWord: boolean
 }
 
-function monthlySeries({ key, charges, toPerson }: Group, today: LocalDate): Series | null {
+/** A cadeia que vale como conta do mês, ou null. */
+function monthlyBill(
+  { key, charges, toPerson }: Group,
+  today: LocalDate,
+): { chain: SeriesCharge[]; isNew: boolean; variable: boolean } | null {
   const chain = monthlyChain(charges)
-  const last = chain.at(-1)
-  if (last === undefined || chain.length < 2) return null
   // O aumento não desfaz a série: ele abre um trecho de preço novo.
   const tolerance = toPerson ? PERSON_TOLERANCE_PERCENT : MONTHLY_TOLERANCE_PERCENT
   const isNew =
@@ -254,8 +319,21 @@ function monthlySeries({ key, charges, toPerson }: Group, today: LocalDate): Ser
     chain.length === 2 &&
     charges.length === 2 &&
     priceSegments(chain, NEW_SERIES_TOLERANCE_PERCENT).length === 1
-  if (!isNew && !stableWithSteps(chain, tolerance)) return null
-  if (chain.length < MONTHLY_MIN_OCCURRENCES && !isNew) return null
+  if (isNew) return { chain, isNew, variable: false }
+  if (chain.length >= MONTHLY_MIN_OCCURRENCES && stableWithSteps(chain, tolerance)) {
+    return { chain, isNew, variable: false }
+  }
+  const hidden = toPerson ? [] : hiddenChain(charges, today)
+  if (hidden.length > 0) return { chain: hidden, isNew: false, variable: false }
+  return variableBill(chain, key, toPerson) ? { chain, isNew: false, variable: true } : null
+}
+
+function monthlySeries(group: Group, today: LocalDate): Series | null {
+  const { key, toPerson } = group
+  const bill = monthlyBill(group, today)
+  const last = bill?.chain.at(-1)
+  if (bill === null || last === undefined) return null
+  const { chain, isNew, variable } = bill
   const nextOn = addMonthsClamped(last.occurredOn, 1)
   if (dayNumber(today) > dayNumber(nextOn) + MONTHLY_GRACE_DAYS) return null
   return {
@@ -265,10 +343,12 @@ function monthlySeries({ key, charges, toPerson }: Group, today: LocalDate): Ser
     last,
     typicalCents: median(chain.map((c) => c.amountCents)),
     nextOn,
-    priceChange: priceChangeOf(chain),
+    // Conta de consumo sobe e desce todo mês: não é aumento de preço.
+    priceChange: variable ? null : priceChangeOf(chain),
     isNew,
     fromKeyword: false,
     toPerson,
+    variable,
   }
 }
 
@@ -295,6 +375,7 @@ function yearlySeries(
       isNew: false,
       fromKeyword: true,
       toPerson: false,
+      variable: false,
     }
   }
   const days = gap(previous, last)
@@ -312,6 +393,7 @@ function yearlySeries(
     isNew: false,
     fromKeyword: false,
     toPerson: false,
+    variable: false,
   }
 }
 
@@ -322,11 +404,33 @@ function yearlySeries(
 export function detectSeries(rows: readonly SeriesRow[], today: LocalDate): Series[] {
   const from = addDays(today, -SERIES_LOOKBACK_DAYS)
   const groups = new Map<string, Group>()
+  // O extrato repete as mesmas descrições: normaliza cada texto uma vez só.
+  interface Text {
+    key: string | null
+    installment: boolean
+    toPerson: boolean
+    yearlyWord: boolean
+  }
+  const texts = new Map<string, Text>()
+  const textOf = (description: string): Text => {
+    let text = texts.get(description)
+    if (text === undefined) {
+      const key = seriesKeyOf(description)
+      text = {
+        key,
+        installment: looksLikeInstallment(description),
+        toPerson: key !== null && isPersonTransfer(description),
+        yearlyWord: key !== null && hasYearlyWord(description),
+      }
+      texts.set(description, text)
+    }
+    return text
+  }
   for (const row of rows) {
     if (row.amountCents >= 0 || row.transferId !== null || row.installmentGroupId !== null) continue
     if (row.occurredOn < from || row.occurredOn > today) continue
-    if (row.onCard && looksLikeInstallment(row.description)) continue
-    const key = seriesKeyOf(row.description)
+    const { key, installment, toPerson, yearlyWord } = textOf(row.description)
+    if (row.onCard && installment) continue
     if (key === null) continue
     const charge = {
       id: row.id,
@@ -336,16 +440,11 @@ export function detectSeries(rows: readonly SeriesRow[], today: LocalDate): Seri
     }
     const group = groups.get(key)
     if (group === undefined) {
-      groups.set(key, {
-        key,
-        charges: [charge],
-        toPerson: isPersonTransfer(row.description),
-        yearlyWord: hasYearlyWord(row.description),
-      })
+      groups.set(key, { key, charges: [charge], toPerson, yearlyWord })
     } else {
       group.charges.push(charge)
-      group.toPerson ||= isPersonTransfer(row.description)
-      group.yearlyWord ||= hasYearlyWord(row.description)
+      group.toPerson ||= toPerson
+      group.yearlyWord ||= yearlyWord
     }
   }
 

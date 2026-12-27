@@ -20,20 +20,32 @@ import { Button } from '../../../components/ui/button.tsx'
 import { Card, CardContent } from '../../../components/ui/card.tsx'
 import { Input } from '../../../components/ui/input.tsx'
 import { NativeSelect } from '../../../components/ui/select.tsx'
-import { centsToInput, formatBRL, formatNumericDay } from '../../../lib/format.ts'
+import { centsToInput, formatBRL, formatNumericDay } from '@financas/app-data/lib/format.ts'
 import { formValues, useSubmitForm } from '../../../lib/form.ts'
-import { useLoad } from '../../../lib/useLoad.ts'
+import { useLoad } from '@financas/app-data/lib/useLoad.ts'
 import { useOnline } from '../../../lib/useOnline.ts'
-import { PATHS, transactionsPath } from '../../auth/domain/authStep.ts'
-import { installmentsPreview, statementTitle } from '../../card/domain/cardText.ts'
+import { PATHS, transactionsPath } from '@financas/app-data/auth/domain/authStep.ts'
+import { installmentsPreview, statementTitle } from '@financas/app-data/card/domain/cardText.ts'
 import { ReimbursementSection } from '../../dashboard/ui/ReimbursementSection.tsx'
-import { buildCategoryTree, categoryLabel, selectableCategories } from '../domain/categoryTree.ts'
-import type { LedgerGateway } from '../data/ledgerGateway.ts'
-import { fail, type LedgerErrorCode, type LedgerResult } from '../domain/errors.ts'
-import { followUpOfEdit } from '../domain/reviewOnEdit.ts'
-import { newTransactionFormSchema } from '../domain/schemas.ts'
-import type { Account, Transaction, TransactionInput } from '../domain/types.ts'
-import { useLedgerData, useLedgerGateway } from '../session/useLedger.ts'
+import {
+  buildCategoryTree,
+  categoryLabel,
+  selectableCategories,
+} from '@financas/app-data/ledger/domain/categoryTree.ts'
+import type { LedgerGateway } from '@financas/app-data/ledger/data/ledgerGateway.ts'
+import {
+  fail,
+  type LedgerErrorCode,
+  type LedgerResult,
+} from '@financas/app-data/ledger/domain/errors.ts'
+import { followUpOfEdit } from '@financas/app-data/ledger/domain/reviewOnEdit.ts'
+import { newTransactionFormSchema } from '@financas/app-data/ledger/domain/schemas.ts'
+import type {
+  Account,
+  Transaction,
+  TransactionInput,
+} from '@financas/app-data/ledger/domain/types.ts'
+import { useLedgerData, useLedgerGateway } from '@financas/app-data/ledger/session/useLedger.ts'
 import { ConfirmAction } from './ConfirmAction.tsx'
 import { KindToggle } from './KindToggle.tsx'
 import { LedgerError } from './LedgerError.tsx'
@@ -67,7 +79,7 @@ function Frame({ title, children }: { title: string; children: ReactNode }) {
         <ChevronLeft aria-hidden className="size-4" />
         Lançamentos
       </Link>
-      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+      <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
       {children}
     </div>
   )

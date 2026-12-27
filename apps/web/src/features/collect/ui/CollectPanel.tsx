@@ -1,13 +1,17 @@
 import { useCallback, useId, useState } from 'react'
 
 import { Button } from '../../../components/ui/button.tsx'
-import { formatBRL } from '../../../lib/format.ts'
-import { useLoad } from '../../../lib/useLoad.ts'
+import { formatBRL } from '@financas/app-data/lib/format.ts'
+import { useLoad } from '@financas/app-data/lib/useLoad.ts'
 import { CopyButton } from '../../auth/ui/CopyButton.tsx'
-import type { PixProfile, Reimbursement, Transaction } from '../../ledger/domain/types.ts'
-import { useLedgerGateway } from '../../ledger/session/useLedger.ts'
+import type {
+  PixProfile,
+  Reimbursement,
+  Transaction,
+} from '@financas/app-data/ledger/domain/types.ts'
+import { useLedgerGateway } from '@financas/app-data/ledger/session/useLedger.ts'
 import { LedgerError } from '../../ledger/ui/LedgerError.tsx'
-import { chargeCode, chargeMessage } from '../domain/chargeMessage.ts'
+import { chargeCode, chargeMessage } from '@financas/app-data/collect/domain/chargeMessage.ts'
 import { PixKeyForm } from './PixKeyForm.tsx'
 
 /**
@@ -113,7 +117,7 @@ function ChargePreview({
           value={message}
           rows={4}
           maxLength={500}
-          className="w-full rounded-lg border border-input bg-card px-3 py-2 text-base text-card-foreground"
+          className="w-full rounded-lg border border-input bg-background px-3 py-2 text-base text-foreground"
           onChange={(e) => {
             setMessage(e.target.value)
             setCopied(false)

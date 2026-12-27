@@ -5,7 +5,7 @@
  */
 import { createClient } from '@supabase/supabase-js'
 
-import type { Database } from '../../apps/web/src/lib/database.types.ts'
+import type { Database } from '@financas/app-data/lib/database.types.ts'
 
 function required(name: string): string {
   const value = process.env[name]

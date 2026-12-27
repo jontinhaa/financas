@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   duplicateSearchWindow,
+  findChangedRepeats,
   findLikelyManualDuplicates,
   type DuplicateCandidate,
 } from './duplicates.ts'
@@ -61,5 +62,40 @@ describe('duplicateSearchWindow', () => {
 
   it('sem importados, nada a procurar', () => {
     expect(duplicateSearchWindow([])).toBeNull()
+  })
+})
+
+describe('findChangedRepeats', () => {
+  const file = (description: string, amountCents = -3000, occurredOn = '2026-12-01') => ({
+    description,
+    amountCents,
+    occurredOn,
+  })
+  const saved = (bankDescription: string, amountCents = -3000) => ({
+    ...file('renomeado', amountCents),
+    bankDescription,
+  })
+
+  it('aponta a mesma compra com o texto mudado pelo banco', () => {
+    expect(
+      findChangedRepeats(
+        [
+          file('COMPRA PADARIA SOL BELEM'),
+          file('Outra', -100),
+          file('Padaria', -3000, '2026-12-02'),
+        ],
+        [saved('PADARIA SOL')],
+      ),
+    ).toEqual([0])
+  })
+
+  it('texto igual é com o hash; a segunda igual do dia é nova', () => {
+    expect(
+      findChangedRepeats([file('Padaria Sol'), file('Padaria Sol')], [saved('PADARIA SOL')]),
+    ).toEqual([])
+  })
+
+  it('cada uma que já existe segura uma só', () => {
+    expect(findChangedRepeats([file('A'), file('B')], [saved('C')])).toEqual([0])
   })
 })

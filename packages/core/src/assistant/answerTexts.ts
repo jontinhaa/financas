@@ -6,8 +6,10 @@
  * O valor em R$ chega formatado pela UI (regra 1 do AGENTS.md): o texto
  * recebe a função `money` em vez de formatar.
  */
+import { billsRightAfter, freeChoices } from '../daily/freeMoney.ts'
 import { monthOf, shiftMonth, type YearMonth } from '../ledger/month.ts'
 import { sumCents, type Cents } from '../money.ts'
+import { sharesOf } from '../shares.ts'
 import type { LocalDate } from '../time.ts'
 import { monthName } from '../monitors/catalog.ts'
 import type { Answer } from './answer.ts'
@@ -21,6 +23,9 @@ export interface AnswerTextContext {
 
 /** Quantos tetos a resposta de orçamento cita. */
 const BUDGET_LINES = 3
+
+/** Quantas contas "o que vem aí" cita. */
+const UPCOMING_LINES = 6
 
 /** Quantas categorias a resposta "onde mais gastei" cita. */
 const TOP_LINES = 3
@@ -64,24 +69,34 @@ function samePoint(
   return `, ${String(Math.abs(percent))}% ${percent > 0 ? 'acima' : 'abaixo'} de ${name} no mesmo ponto`
 }
 
+/** "Hoje" ou "Em dezembro": como a frase abre. */
+const whereOf = (answer: { month: YearMonth; when?: string }, today: LocalDate) =>
+  answer.when ?? `Em ${monthLabel(answer.month, today)}`
+
 export function renderAnswer(answer: Answer, ctx: AnswerTextContext): string {
   const { money } = ctx
   switch (answer.kind) {
     case 'spent_category': {
-      const where = `Em ${monthLabel(answer.month, ctx.today)}`
+      const where = whereOf(answer, ctx.today)
       const name = ctx.categoryName(answer.categoryId)
       if (answer.spentCents === 0) return `${where}, nada gasto com ${name} ainda: ${money(0)}.`
-      const sofar = answer.month === monthOf(ctx.today) ? ' até agora' : ''
+      const sofar =
+        answer.when === undefined && answer.month === monthOf(ctx.today) ? ' até agora' : ''
       const pace = samePoint(answer, ctx.today)
-      return `${where}, foram ${money(answer.spentCents)} com ${name}${sofar}${pace}. O detalhe está no painel do mês.`
+      return `${where}, foram ${money(answer.spentCents)} com ${name}${sofar}${pace}.${answer.when === undefined ? ' O detalhe está no painel do mês.' : ''}`
     }
     case 'spent_total': {
+      if (answer.when !== undefined) {
+        return answer.spentCents === 0
+          ? `${answer.when}, nenhum gasto lançado: ${money(0)}.`
+          : `${answer.when}, você gastou ${money(answer.spentCents)}.`
+      }
       const sofar = answer.month === monthOf(ctx.today) ? ' até agora' : ' no total'
       const pace = samePoint(answer, ctx.today)
       return `Em ${monthLabel(answer.month, ctx.today)}, você gastou ${money(answer.spentCents)}${sofar}${pace}. O painel do mês mostra por categoria.`
     }
     case 'spent_subject': {
-      const where = `Em ${monthLabel(answer.month, ctx.today)}`
+      const where = whereOf(answer, ctx.today)
       if (answer.count === 0) return `${where}, nada gasto com ${answer.label} ainda: ${money(0)}.`
       const main =
         answer.topCategoryId === null
@@ -90,7 +105,7 @@ export function renderAnswer(answer: Answer, ctx: AnswerTextContext): string {
       return `${where}, foram ${money(answer.spentCents)} com ${answer.label} (${plural(answer.count, 'lançamento', 'lançamentos')}).${main}`
     }
     case 'income_total':
-      return `Em ${monthLabel(answer.month, ctx.today)}, entraram ${money(answer.incomeCents)} de receita. O painel do mês mostra por origem.`
+      return `${whereOf(answer, ctx.today)}, entraram ${money(answer.incomeCents)} de receita.${answer.when === undefined ? ' O painel do mês mostra por origem.' : ''}`
     case 'balance':
       return `Somando ${String(answer.accounts)} ${answer.accounts === 1 ? 'conta' : 'contas'}, o saldo é ${money(answer.totalCents)}. Cartão entra negativo, com o que está em aberto.`
     case 'budget_status': {
@@ -128,15 +143,17 @@ export function renderAnswer(answer: Answer, ctx: AnswerTextContext): string {
       return `Em ${now}, ${money(answer.currentCents)}${what}; em ${before}, ${money(answer.previousCents)}. ${verdict}`
     }
     case 'top_categories': {
-      const label = monthLabel(answer.month, ctx.today)
+      const where = whereOf(answer, ctx.today)
       if (answer.items.length === 0)
-        return `Em ${label}, nenhum gasto com categoria ainda: ${money(0)}. Quando lançar, eu conto onde foi.`
+        return `${where}, nenhum gasto com categoria ainda: ${money(0)}. Quando lançar, eu conto onde foi.`
+      const listed = answer.items.map((item) => item.spentCents)
+      const shares = sharesOf([...listed, answer.spentCents - sumCents(listed)], answer.spentCents)
       const lines = answer.items.slice(0, TOP_LINES).map((item, index) => {
-        const share =
-          answer.spentCents > 0 ? Math.floor((item.spentCents * 100) / answer.spentCents) : 0
-        return `${String(index + 1)}. ${ctx.categoryName(item.categoryId)}: ${money(item.spentCents)} (${String(share)}%)`
+        return `${String(index + 1)}. ${ctx.categoryName(item.categoryId)}: ${money(item.spentCents)} (${String(shares[index] ?? 0)}%)`
       })
-      return `${capitalize(label)}, onde mais foi dinheiro:\n${lines.join('\n')}\nO painel do mês mostra o resto.`
+      const tail = answer.when === undefined ? '\nO painel do mês mostra o resto.' : ''
+      const title = answer.when ?? capitalize(monthLabel(answer.month, ctx.today))
+      return `${title}, onde mais foi dinheiro:\n${lines.join('\n')}${tail}`
     }
     case 'forecast': {
       const f = answer.forecast
@@ -170,14 +187,70 @@ export function renderAnswer(answer: Answer, ctx: AnswerTextContext): string {
         ? `Somando os tetos, ainda cabem ${money(answer.leftCents)} em ${days}: uns ${perDay} por dia.`
         : `Os tetos do mês já foram usados: ${money(0)} sobrando. Dá para rever em Orçamento.`
     }
+    case 'free_money': {
+      const { free } = answer
+      const until = dayMonth(free.until)
+      if (free.shortOn !== null) {
+        return `Hoje, melhor segurar: pelo que já está marcado, o saldo fica negativo em ${dayMonth(free.shortOn)}, faltando ${money(-free.lowest.cents)}.`
+      }
+      if (free.freeCents <= 0) {
+        return `O que há na conta já tem destino: ${money(0)} livres até ${until}.`
+      }
+      const income =
+        free.nextIncome === null ? '' : `, véspera da próxima entrada (${free.nextIncome.label})`
+      const choices = freeChoices(free)
+      const keeping = choices.find((c) => c.kind === 'keeping')
+      const other = choices.find((c) => c.kind !== 'keeping')
+      const bills = billsRightAfter(free)
+      const when = bills[0] === undefined ? '' : `, que vence em ${dayMonth(bills[0].on)}`
+      const owed = money(-sumCents(bills.map((b) => b.amountCents)))
+      const which = bills.length > 1 ? `as faturas (${owed})` : `a fatura de ${owed}${when}`
+      const lines = [
+        ...(keeping === undefined
+          ? []
+          : [
+              keeping.freeCents <= 0
+                ? `Guardando ${which}, não sobra nada por dia: faltam ${money(-keeping.freeCents)}.`
+                : `Guardando ${which}, dá para gastar ${money(keeping.perDayCents)} por dia até ${until}${income}.`,
+            ]),
+        ...(other === undefined
+          ? []
+          : [
+              other.kind === 'plain'
+                ? `Dá para gastar ${money(other.perDayCents)} por dia até ${until}${income}. São ${money(other.freeCents)} livres, já descontadas as contas que vêm aí.`
+                : `Deixando ${bills.length > 1 ? 'as faturas' : 'a fatura'} para a próxima entrada, ${money(other.perDayCents)} por dia${keeping === undefined ? ` até ${until}` : ''}.`,
+            ]),
+      ]
+      return lines.join('\n')
+    }
+    case 'upcoming': {
+      if (answer.items.length === 0)
+        return `Nada marcado para os próximos 30 dias: ${money(0)} a pagar. Conta que se repete aparece aqui a partir do terceiro mês.`
+      const outs = answer.items.filter((i) => i.amountCents < 0)
+      const ins = answer.items.filter((i) => i.amountCents > 0)
+      const lines = answer.items
+        .slice(0, UPCOMING_LINES)
+        .map(
+          (i) =>
+            `${dayMonth(i.on)} · ${clip(i.source === 'statement' ? `Fatura ${i.label}` : i.label)} · ${i.amountCents > 0 ? '+' : ''}${money(Math.abs(i.amountCents))}`,
+        )
+      const more = answer.items.length - UPCOMING_LINES
+      const tail = more > 0 ? `\nE mais ${String(more)} no Início.` : ''
+      const totals = [
+        ...(outs.length > 0 ? [`saem ${money(-sumCents(outs.map((i) => i.amountCents)))}`] : []),
+        ...(ins.length > 0 ? [`entram ${money(sumCents(ins.map((i) => i.amountCents)))}`] : []),
+      ].join(' e ')
+      return `Nos próximos 30 dias ${totals}:\n${lines.join('\n')}${tail}`
+    }
     case 'transactions': {
-      const label = monthLabel(answer.month, ctx.today)
+      const where = whereOf(answer, ctx.today)
+      const inside = `${where.charAt(0).toLowerCase()}${where.slice(1)}`
       const about = answer.label === null ? '' : ` com ${answer.label}`
-      if (answer.count === 0) return `Em ${label}, nenhum gasto${about} ainda: ${money(0)}.`
+      if (answer.count === 0) return `${where}, nenhum gasto${about} ainda: ${money(0)}.`
       const title =
         answer.mode === 'biggest'
-          ? `Os maiores gastos${about} em ${label}:`
-          : `Gastos${about} em ${label}, do mais recente:`
+          ? `Os maiores gastos${about} ${inside}:`
+          : `Gastos${about} ${inside}, do mais recente:`
       const lines = answer.items.map(
         (t) =>
           `${dayMonth(t.occurredOn)} · ${clip(t.description === '' ? 'sem descrição' : t.description)} · ${money(t.spentCents)}`,

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 import { Button } from '../../../components/ui/button.tsx'
-import { useLedgerData } from '../session/useLedger.ts'
+import { useLedgerData } from '@financas/app-data/ledger/session/useLedger.ts'
 import { LedgerError } from './LedgerError.tsx'
 
 /** Só mostra a tela quando contas e categorias chegaram; senão, espera ou erro. */

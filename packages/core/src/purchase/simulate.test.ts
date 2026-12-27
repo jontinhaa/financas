@@ -102,7 +102,7 @@ describe('simulatePurchase', () => {
     expect(sim.reason).toBeNull()
     expect(sim.installmentCents).toBe(24000)
     expect(sim.months).toHaveLength(10)
-    expect(sim.months[0]).toEqual({
+    expect(sim.months[0]).toMatchObject({
       month: '2027-01',
       billCents: 115000,
       purchaseCents: 24000,
@@ -170,7 +170,7 @@ describe('simulatePurchase', () => {
     const sim = simulatePurchase(
       input({ plan: { totalCents: 30000, installments: 1, purchasedOn: TODAY } }),
     )
-    expect(sim.months).toEqual([
+    expect(sim.months).toMatchObject([
       { month: '2027-01', billCents: 115000, purchaseCents: 30000, slackCents: 25000 },
     ])
   })
@@ -183,11 +183,44 @@ describe('simulatePurchase', () => {
       }),
     )
     // Fatura de dezembro: 250 da TV + 900 de 20/11 = 1.150.
-    expect(sim.months).toEqual([
+    expect(sim.months).toMatchObject([
       { month: '2026-12', billCents: 0, purchaseCents: 100000, slackCents: -45000 },
     ])
     expect(sim.verdict).toBe('no_fit')
     expect(sim.availableLimitCents).toBeNull()
+  })
+
+  it('à vista neste mês, a folga sai da previsão do mês, não da média (ADR 0055)', () => {
+    const cash = {
+      source: { kind: 'cash' as const },
+      plan: { totalCents: 30000, installments: 1, purchasedOn: TODAY },
+    }
+    const sim = simulatePurchase(
+      input({ ...cash, current: { incomeCents: 520000, projectedCents: 238410 } }),
+    )
+    expect(sim.months).toEqual([
+      {
+        month: '2026-12',
+        billCents: 0,
+        purchaseCents: 30000,
+        slackCents: 520000 - 238410 - 30000,
+        parts: { basis: 'month', incomeCents: 520000, spentCents: 238410, billsCents: 0 },
+      },
+    ])
+    // Dia 5, salário por cair: vale a receita de costume.
+    const early = simulatePurchase(
+      input({ ...cash, current: { incomeCents: 0, projectedCents: 238410 } }),
+    )
+    expect(early.months[0]?.parts?.incomeCents).toBe(500000)
+  })
+
+  it('as parcelas da folga refazem a folga, mês a mês', () => {
+    for (const m of simulatePurchase(input()).months) {
+      const p = m.parts
+      expect(
+        p === null ? null : p.incomeCents - p.spentCents - p.billsCents - m.purchaseCents,
+      ).toBe(m.slackCents)
+    }
   })
 
   it('as faturas de todos os cartões pesam na folga', () => {
@@ -202,6 +235,45 @@ describe('simulatePurchase', () => {
     const both = simulatePurchase(input({ cards: [card(), other] }))
     // A parcela do sofá cai na fatura de janeiro do outro cartão.
     expect(both.months[0]?.slackCents).toBe((alone.months[0]?.slackCents ?? 0) - 20000)
+  })
+
+  describe('parcelas que o banco ainda não trouxe', () => {
+    // Celular em 10x de R$ 500: só a 2ª parcela (fatura de janeiro) está gravada.
+    const phone = entry('2026-12-10', -50000, {
+      installmentGroupId: 'celular',
+      installmentNumber: 2,
+      installmentCount: 10,
+      description: 'Celular',
+    })
+    const cards = [card({ entries: [phone], limitCents: 500000 })]
+
+    it('contam nas faturas seguintes e mudam o veredito', () => {
+      // Sobra 500 por mês; sem as 8 parcelas que faltam, a TV "caberia com folga".
+      const sim = simulatePurchase(input({ cards, history: history(500000, 430000) }))
+      expect(sim.months.map((m) => m.billCents)).toEqual([
+        50000, 50000, 50000, 50000, 50000, 50000, 50000, 50000, 50000, 0,
+      ])
+      expect(sim.months[1]?.slackCents).toBe(500000 - 430000 - 50000 - 24000)
+      expect(sim.verdict).toBe('no_fit')
+    })
+
+    it('prendem limite: 500 gravados mais 4.000 que faltam', () => {
+      const sim = simulatePurchase(input({ cards, history: history(900000, 100000) }))
+      expect(sim.availableLimitCents).toBe(50000)
+      expect(sim.reason).toBe('limit')
+    })
+
+    it('a compra acaba na última parcela, não na última gravada', () => {
+      expect(installmentEndings(cards, TODAY)).toEqual([
+        {
+          groupId: 'celular',
+          cardId: CARD,
+          description: 'Celular',
+          monthlyCents: 50000,
+          lastMonth: '2027-09',
+        },
+      ])
+    })
   })
 
   it('recusa valor, parcelas e cartão fora da faixa', () => {

@@ -7,8 +7,8 @@ import { currentMonth, shiftMonth, toLocalDate } from '@financas/core'
 import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
-import { homePath, PATHS, transactionPath } from '../features/auth/domain/authStep.ts'
-import { FakeLedgerGateway } from '../test/fakeLedgerGateway.ts'
+import { homePath, PATHS, transactionPath } from '@financas/app-data/auth/domain/authStep.ts'
+import { FakeLedgerGateway } from '@financas/app-data/testing/fakeLedgerGateway.ts'
 import { renderSignedIn } from '../test/renderApp.tsx'
 
 // Intl usa espaço não separável entre "R$" e o número.
@@ -85,7 +85,7 @@ describe('painel do mês', () => {
 
     await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Início' }))
     const updated = await region('Orçamento')
-    expect(await updated.findByText(/85% do teto/)).toBeInTheDocument()
+    expect(await updated.findByText(/86% do teto/)).toBeInTheDocument()
   })
 
   it('valor de teto inválido não sai da tela', async () => {

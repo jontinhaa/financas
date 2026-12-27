@@ -358,7 +358,7 @@ Deno.test('o lembrete da geladeira vai sozinho, com os botões; o resto vai no r
   assertEquals(released, [])
   assertEquals(messages.length, 2)
   const wish = messages[0]
-  assertEquals(wish?.text.includes('Fone de R$ 300,00 está esperando na geladeira'), true)
+  assertEquals(wish?.text.includes('Fone de R$ 300,00 está esperando a sua decisão'), true)
   const buttons = JSON.stringify(wish?.keyboard)
   for (const label of ['Ainda quero', 'Desisti', 'Comprei']) {
     assertEquals(buttons.includes(label), true, `botão ${label}`)

@@ -1,0 +1,98 @@
+# Publicar as Edge Functions na produção sem o PC (ADR 0057).
+#
+# Só roda à mão (Actions > Publicar funções > Run workflow), na main, no
+# repositório PRIVADO. Usa o mesmo Supabase CLI do package.json e lê a config
+# de cada função (verify_jwt e import_map) do supabase/config.jsonc, como o
+# `pnpm exec supabase functions deploy` do PC.
+#
+# Segredo (no repositório privado): SUPABASE_ACCESS_TOKEN, um token de acesso
+# da conta do Supabase. Ele dá acesso à conta inteira: pode ser apagado no
+# painel do Supabase depois de usar e criado de novo na próxima vez.
+#
+# Não mexe no banco, não grava segredo de função e não apaga função nenhuma.
+name: Publicar funções
+
+on:
+  workflow_dispatch:
+    inputs:
+      funcao:
+        description: Qual função publicar
+        type: choice
+        default: todas
+        options:
+          - todas
+          - telegram
+          - assistant
+          - monitors
+          - mcp
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publicar-funcoes
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    name: Publicar ${{ inputs.funcao }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Ref do seu projeto no Supabase, na variável de repositório SUPABASE_PROJECT_REF.
+      PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+    steps:
+      - name: Conferir de onde está publicando
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN != '' }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Publique só da main. Em Run workflow, escolha a branch main."
+            exit 1
+          fi
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" != "true" ]; then
+            echo "::error::Só publica a partir do repositório privado."
+            exit 1
+          fi
+          if [ "$HAS_TOKEN" != "true" ]; then
+            echo "::error::Falta o segredo SUPABASE_ACCESS_TOKEN em Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          if [ -z "$PROJECT_REF" ]; then
+            echo "::error::Falta a variável SUPABASE_PROJECT_REF em Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      # Só a raiz: é onde está o Supabase CLI, na versão fixa do package.json.
+      - name: Instalar o Supabase CLI
+        run: pnpm install --frozen-lockfile --filter .
+
+      - name: Publicar
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          FUNCAO: ${{ inputs.funcao }}
+        run: |
+          case "$FUNCAO" in
+            todas) set -- telegram assistant monitors mcp ;;
+            telegram|assistant|monitors|mcp) set -- "$FUNCAO" ;;
+            *) echo "::error::Função desconhecida: $FUNCAO"; exit 1 ;;
+          esac
+          echo "Publicando $# função(ões): $*"
+          pnpm exec supabase functions deploy "$@" --remote="$PROJECT_REF" --use-api --yes
+
+      - name: Versões no ar
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: pnpm exec supabase functions list --remote="$PROJECT_REF"

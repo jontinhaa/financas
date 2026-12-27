@@ -34,7 +34,9 @@ export const monitorSnapshotSchema = z.strictObject({
       amountCents: cents,
       occurredOn: localDate,
       transferId: z.uuid().nullable(),
-      installmentGroupId: z.uuid().nullable(),
+      // z.guid, não z.uuid: a fatura automática do Inter monta o grupo com md5(...)::uuid,
+      // que não tem versão RFC, e um só desses derrubava a rodada inteira da pessoa.
+      installmentGroupId: z.guid().nullable(),
       // O banco limita 200 caracteres; aqui conta UTF-16 (emoji vale 2), daí a folga.
       description: z.string().max(800),
     }),

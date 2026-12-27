@@ -6,8 +6,8 @@ import { BUILTIN_MONITOR_KEYS } from '@financas/core'
 import { fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { PATHS } from '../features/auth/domain/authStep.ts'
-import { FakeLedgerGateway } from '../test/fakeLedgerGateway.ts'
+import { PATHS } from '@financas/app-data/auth/domain/authStep.ts'
+import { FakeLedgerGateway } from '@financas/app-data/testing/fakeLedgerGateway.ts'
 import { renderSignedIn } from '../test/renderApp.tsx'
 
 const LOAD = { timeout: 3000 }

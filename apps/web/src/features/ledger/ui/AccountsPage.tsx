@@ -6,16 +6,19 @@ import { Link } from 'react-router'
 import { Alert } from '../../../components/ui/alert.tsx'
 import { Button } from '../../../components/ui/button.tsx'
 import { Card, CardContent, CardHeader } from '../../../components/ui/card.tsx'
-import { cardStatementPath } from '../../auth/domain/authStep.ts'
-import { LEDGER_ERROR_MESSAGES, type LedgerErrorCode } from '../domain/errors.ts'
-import { ACCOUNT_KIND_LABELS } from '../domain/labels.ts'
-import type { Account } from '../domain/types.ts'
+import { cardStatementPath } from '@financas/app-data/auth/domain/authStep.ts'
+import {
+  LEDGER_ERROR_MESSAGES,
+  type LedgerErrorCode,
+} from '@financas/app-data/ledger/domain/errors.ts'
+import { ACCOUNT_KIND_LABELS } from '@financas/app-data/ledger/domain/labels.ts'
+import type { Account } from '@financas/app-data/ledger/domain/types.ts'
 import {
   useBalances,
   useLedgerData,
   useLedgerGateway,
   type BalancesState,
-} from '../session/useLedger.ts'
+} from '@financas/app-data/ledger/session/useLedger.ts'
 import { AccountForm } from './AccountForm.tsx'
 import { Balance } from './Amount.tsx'
 import { ConfirmAction } from './ConfirmAction.tsx'
@@ -181,7 +184,7 @@ function Accounts() {
       )}
 
       {archived.length > 0 && (
-        <details className="rounded-xl border bg-card px-4 py-1">
+        <details className="rounded-2xl border bg-card px-4 py-1">
           <summary className="cursor-pointer py-3 text-sm font-medium">
             Arquivadas ({archived.length})
           </summary>

@@ -4,9 +4,9 @@ import { useId, useState } from 'react'
 
 import { Button } from '../../../components/ui/button.tsx'
 import { Input } from '../../../components/ui/input.tsx'
-import type { LedgerErrorCode } from '../domain/errors.ts'
-import type { Tag } from '../domain/types.ts'
-import { useLedgerData, useLedgerGateway } from '../session/useLedger.ts'
+import type { LedgerErrorCode } from '@financas/app-data/ledger/domain/errors.ts'
+import type { Tag } from '@financas/app-data/ledger/domain/types.ts'
+import { useLedgerData, useLedgerGateway } from '@financas/app-data/ledger/session/useLedger.ts'
 import { LedgerError } from './LedgerError.tsx'
 
 const sameName = (a: string, b: string) =>

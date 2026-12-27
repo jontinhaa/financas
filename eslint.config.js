@@ -11,9 +11,10 @@ export default tseslint.config(
       '**/dist/**',
       '**/coverage/**',
       'koraki-marca-final/**',
+      'apps/mobile/android/**', // gerado por expo prebuild
       'supabase/**', // Edge Functions em Deno: deno lint + deno check (ver package.json)
       '.escritorio/**',
-      'apps/web/src/lib/database.types.ts', // gerado por supabase gen types
+      'packages/app-data/src/lib/database.types.ts', // gerado por supabase gen types
     ],
   },
   js.configs.recommended,
@@ -65,6 +66,23 @@ export default tseslint.config(
     },
   },
   {
+    // Dividido entre o site e o app: nada de DOM (o app roda em Hermes, sem navegador).
+    files: ['packages/app-data/**/*.{ts,tsx}'],
+    plugins: { 'react-hooks': reactHooks },
+    rules: {
+      ...reactHooks.configs.recommended.rules,
+      'no-restricted-globals': [
+        'error',
+        ...['window', 'document', 'localStorage', 'sessionStorage', 'navigator', 'caches'].map(
+          (name) => ({
+            name,
+            message: 'Só existe no navegador: injete pela tela ou pelo provedor.',
+          }),
+        ),
+      ],
+    },
+  },
+  {
     files: ['apps/web/**/*.{ts,tsx}'],
     languageOptions: { globals: globals.browser },
     plugins: {
@@ -75,5 +93,26 @@ export default tseslint.config(
       ...reactHooks.configs.recommended.rules,
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
     },
+  },
+  {
+    // O app roda em Hermes: sem DOM, e nada escrito no registro do aparelho.
+    files: ['apps/mobile/src/**/*.{ts,tsx}'],
+    plugins: { 'react-hooks': reactHooks },
+    rules: {
+      ...reactHooks.configs.recommended.rules,
+      'no-console': 'error',
+      'no-restricted-globals': [
+        'error',
+        ...['window', 'document', 'localStorage', 'sessionStorage', 'navigator', 'alert'].map(
+          (name) => ({ name, message: 'Não existe no app: use o módulo do React Native ou Expo.' }),
+        ),
+      ],
+    },
+  },
+  {
+    // Metro e Babel leem estes arquivos com require.
+    files: ['apps/mobile/*.js', 'apps/mobile/plugins/*.js'],
+    languageOptions: { sourceType: 'commonjs' },
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
   },
 )

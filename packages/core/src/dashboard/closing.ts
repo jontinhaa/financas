@@ -18,6 +18,8 @@ export const BUDGET_ROUNDING_CENTS = 1000
 /** Só sugere mudar o teto quando a diferença passa dos dois. */
 export const BUDGET_CHANGE_MIN_PERCENT = 10
 export const BUDGET_CHANGE_MIN_CENTS = 2000
+/** "Fugiu do plano" só com diferença que a pessoa sente (R$ 15), como o "O que mudou". */
+export const WENT_OFF_MIN_CENTS = 1500
 /** O foco sugerido é o número de vezes do mês fechado menos este. */
 export const FOCUS_SUGGESTED_CUT = 2
 
@@ -100,7 +102,7 @@ export function monthClosing(input: ClosingInput): MonthClosing {
   }
   const byId = (a: ClosingLine, b: ClosingLine) => a.categoryId.localeCompare(b.categoryId)
   const wentOff = lines
-    .filter((l) => l.diffCents > 0)
+    .filter((l) => l.diffCents >= WENT_OFF_MIN_CENTS)
     .sort((a, b) => b.diffCents - a.diffCents || byId(a, b))
     .slice(0, CLOSING_ITEMS)
   const wentWell = lines
@@ -136,19 +138,23 @@ export interface BudgetSuggestion {
   categoryId: string
   currentCents: Cents
   suggestedCents: Cents
+  /** A média de onde saiu, sem o arredondamento. */
+  averageCents: Cents
 }
 
 /**
  * Tetos ajustados ao gasto real: a média dos meses fechados (o que fechou e
  * os anteriores com atividade), arredondada para cima em R$ 10. Só nas
  * categorias que já têm teto no mês novo, e só quando a diferença passa de
- * 10% e de R$ 20: mexer por R$ 3 é ruído.
+ * 10% e de R$ 20: mexer por R$ 3 é ruído. `spentNow` é o que o mês novo já
+ * gastou: teto abaixo disso nasceria estourado, então não é sugerido.
  */
 export function suggestBudgets(
   newMonth: YearMonth,
   closedMonths: readonly MonthFlows[],
   budgets: readonly BudgetRow[],
   parents: ReadonlyMap<string, string | null>,
+  spentNow: ReadonlyMap<string, Cents> = new Map(),
 ): BudgetSuggestion[] {
   if (closedMonths.length === 0) return []
   const averages = averageByCategory(closedMonths, parents)
@@ -157,10 +163,11 @@ export function suggestBudgets(
     const average = averages.get(categoryId) ?? 0
     if (average <= 0) continue
     const suggestedCents = Math.ceil(average / BUDGET_ROUNDING_CENTS) * BUDGET_ROUNDING_CENTS
+    if (suggestedCents < (spentNow.get(categoryId) ?? 0)) continue
     const diff = Math.abs(suggestedCents - currentCents)
     if (diff <= BUDGET_CHANGE_MIN_CENTS) continue
     if (diff * 100 <= currentCents * BUDGET_CHANGE_MIN_PERCENT) continue
-    suggestions.push({ categoryId, currentCents, suggestedCents })
+    suggestions.push({ categoryId, currentCents, suggestedCents, averageCents: average })
   }
   return suggestions.sort((a, b) => a.categoryId.localeCompare(b.categoryId))
 }

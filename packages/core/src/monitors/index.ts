@@ -42,6 +42,7 @@ export { RECURRING_RECENT_DAYS, seriesRowsOf, withSeriesStatus } from './recurri
 export { ANNUAL_NOTICE_DAYS } from './annualBill.ts'
 export { monitorSnapshotSchema, toMonitorInput } from './snapshot.ts'
 export type { MonitorSnapshot } from './snapshot.ts'
+export { alertMonths, alertStanding, type AlertStanding, type StandingInput } from './standing.ts'
 export { monthName, PERSONAS, renderAlert } from './catalog.ts'
 export type {
   AlertAction,

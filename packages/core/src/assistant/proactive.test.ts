@@ -86,6 +86,9 @@ const paceAt = (currentCents: number, averageCents: number | null): PacePoint[] 
     day: i + 1,
     currentCents: i < 10 ? currentCents : null,
     averageCents,
+    knownCents: currentCents,
+    rhythmCents: averageCents,
+    openCents: 0,
   }))
 
 const base: OpeningInput = {
@@ -123,6 +126,7 @@ describe('pickOpening e openingMessage', () => {
       forecastCents: -2000,
       cashBalanceCents: 0,
       cardDueCents: 0,
+      scheduledCents: 0,
       expectedSpendingCents: 0,
       expectedIncomeCents: 0,
       historyMonths: 1,

@@ -23,21 +23,30 @@ import { Button } from '../../../components/ui/button.tsx'
 import { Card, CardContent, CardHeader } from '../../../components/ui/card.tsx'
 import { Input } from '../../../components/ui/input.tsx'
 import { NativeSelect } from '../../../components/ui/select.tsx'
-import { centsToInput, formatBRL, formatNumericDay } from '../../../lib/format.ts'
+import { centsToInput, formatBRL, formatNumericDay } from '@financas/app-data/lib/format.ts'
 import { formValues, useSubmitForm } from '../../../lib/form.ts'
-import { useLoad } from '../../../lib/useLoad.ts'
+import { useLoad } from '@financas/app-data/lib/useLoad.ts'
 import { useOnline } from '../../../lib/useOnline.ts'
-import { PATHS } from '../../auth/domain/authStep.ts'
-import type { LedgerErrorCode } from '../../ledger/domain/errors.ts'
-import type { Wish } from '../../ledger/domain/types.ts'
-import { useLedgerData, useLedgerGateway } from '../../ledger/session/useLedger.ts'
+import { PATHS } from '@financas/app-data/auth/domain/authStep.ts'
+import type { LedgerErrorCode } from '@financas/app-data/ledger/domain/errors.ts'
+import type { Wish } from '@financas/app-data/ledger/domain/types.ts'
+import { useLedgerData, useLedgerGateway } from '@financas/app-data/ledger/session/useLedger.ts'
 import { BackLink } from '../../ledger/ui/BackLink.tsx'
 import { ConfirmAction } from '../../ledger/ui/ConfirmAction.tsx'
 import { LedgerError } from '../../ledger/ui/LedgerError.tsx'
 import { LedgerGate } from '../../ledger/ui/LedgerGate.tsx'
 import { PageHeader } from '../../ledger/ui/PageHeader.tsx'
-import { CASH, simulateFormSchema, wishFormSchema, type SimulateForm } from '../domain/schemas.ts'
-import { loadSimulationBase, simulate, type SimulationBase } from '../session/simulationBase.ts'
+import {
+  CASH,
+  simulateFormSchema,
+  wishFormSchema,
+  type SimulateForm,
+} from '@financas/app-data/beforeBuying/domain/schemas.ts'
+import {
+  loadSimulationBase,
+  simulate,
+  type SimulationBase,
+} from '@financas/app-data/beforeBuying/session/simulationBase.ts'
 
 /** Decididos que aparecem na lista (os mais novos). */
 const DECIDED_LIMIT = 10

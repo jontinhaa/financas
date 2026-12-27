@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 
-import { PATHS } from '../domain/authStep.ts'
-import type { AuthErrorCode } from '../domain/errors.ts'
-import type { EmailLinkType } from '../data/authGateway.ts'
-import { useAuth } from '../session/useAuth.ts'
+import { PATHS } from '@financas/app-data/auth/domain/authStep.ts'
+import type { AuthErrorCode } from '@financas/app-data/auth/domain/errors.ts'
+import type { EmailLinkType } from '@financas/app-data/auth/data/authGateway.ts'
+import { useAuth } from '@financas/app-data/auth/session/useAuth.ts'
 import { AuthLayout } from './AuthLayout.tsx'
 import { FormError } from './FormError.tsx'
 
@@ -51,11 +51,11 @@ export function ConfirmPage() {
       footer={
         error !== null && (
           <>
-            <Link className="text-primary underline-offset-4 hover:underline" to={PATHS.signIn}>
+            <Link className="text-link underline-offset-4 hover:underline" to={PATHS.signIn}>
               Ir para entrar
             </Link>
             <Link
-              className="text-primary underline-offset-4 hover:underline"
+              className="text-link underline-offset-4 hover:underline"
               to={PATHS.forgotPassword}
             >
               Pedir link de senha de novo

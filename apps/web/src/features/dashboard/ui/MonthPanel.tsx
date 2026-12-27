@@ -14,13 +14,13 @@ import { Link, useSearchParams } from 'react-router'
 
 import { Button } from '../../../components/ui/button.tsx'
 import { Card, CardContent, CardHeader } from '../../../components/ui/card.tsx'
-import { formatBRL, formatMonth } from '../../../lib/format.ts'
+import { formatBRL, formatMonth } from '@financas/app-data/lib/format.ts'
 import { cn } from '../../../lib/utils.ts'
-import { budgetPath, homePath, PATHS } from '../../auth/domain/authStep.ts'
-import { LEDGER_ERROR_MESSAGES } from '../../ledger/domain/errors.ts'
+import { budgetPath, homePath, PATHS } from '@financas/app-data/auth/domain/authStep.ts'
+import { LEDGER_ERROR_MESSAGES } from '@financas/app-data/ledger/domain/errors.ts'
 import { Balance } from '../../ledger/ui/Amount.tsx'
-import type { Dashboard } from '../domain/buildDashboard.ts'
-import { useMonthDashboard } from '../session/useMonthDashboard.ts'
+import type { Dashboard } from '@financas/app-data/dashboard/domain/buildDashboard.ts'
+import { useMonthDashboard } from '@financas/app-data/dashboard/session/useMonthDashboard.ts'
 
 const PaceChart = lazy(() => import('./PaceChart.tsx'))
 
@@ -67,7 +67,7 @@ export function MonthPanel() {
           {month !== thisMonth && (
             <Link
               to={PATHS.home}
-              className="inline-flex min-h-11 items-center self-start text-sm font-medium text-primary"
+              className="inline-flex min-h-11 items-center self-start text-sm font-medium text-link"
             >
               Voltar para o mês atual
             </Link>
@@ -138,6 +138,12 @@ function Summary({ dashboard }: { dashboard: Dashboard }) {
                 label="Saldo hoje nas contas (sem cartão)"
                 cents={forecast.cashBalanceCents}
               />
+              {forecast.scheduledCents !== 0 && (
+                <ForecastLine
+                  label="Já lançado até o fim do mês (fora do cartão)"
+                  cents={forecast.scheduledCents}
+                />
+              )}
               <ForecastLine
                 label="Faturas a pagar até o fim do mês"
                 cents={-forecast.cardDueCents}
@@ -154,7 +160,7 @@ function Summary({ dashboard }: { dashboard: Dashboard }) {
             <p className="pt-2 text-muted-foreground">
               {forecast.historyMonths === 0
                 ? 'Ainda não tem um mês inteiro antes deste, então a previsão usa só o saldo e as faturas.'
-                : `“Ainda deve vir” é o que falta para chegar à média ${monthsText(forecast.historyMonths)}.`}
+                : `“Ainda deve vir” são as contas em aberto e o que costuma sair daqui até o fim do mês, pelo que houve ${monthsText(forecast.historyMonths)}.`}
             </p>
           </details>
         </div>
@@ -243,7 +249,7 @@ function BudgetCard({ dashboard, month }: { dashboard: Dashboard; month: YearMon
         </h2>
         <Link
           to={budgetPath(month)}
-          className="inline-flex min-h-11 items-center text-sm font-medium text-primary"
+          className="inline-flex min-h-11 items-center text-sm font-medium text-link"
         >
           {dashboard.budgets.length === 0 ? 'Definir tetos' : 'Ajustar tetos'}
         </Link>
@@ -370,7 +376,7 @@ function ReceivablesCard({ dashboard }: { dashboard: Dashboard }) {
         </h2>
         <Link
           to={PATHS.receivables}
-          className="inline-flex min-h-11 items-center text-sm font-medium text-primary"
+          className="inline-flex min-h-11 items-center text-sm font-medium text-link"
         >
           Ver e dar baixa
         </Link>

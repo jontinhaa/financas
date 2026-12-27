@@ -15,9 +15,13 @@ import {
 import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
-import { cardStatementPath, PATHS, transactionPath } from '../features/auth/domain/authStep.ts'
-import { formatMonth } from '../lib/format.ts'
-import { FakeLedgerGateway } from '../test/fakeLedgerGateway.ts'
+import {
+  cardStatementPath,
+  PATHS,
+  transactionPath,
+} from '@financas/app-data/auth/domain/authStep.ts'
+import { formatMonth } from '@financas/app-data/lib/format.ts'
+import { FakeLedgerGateway } from '@financas/app-data/testing/fakeLedgerGateway.ts'
 import { renderSignedIn } from '../test/renderApp.tsx'
 
 // Intl usa espaço não separável entre "R$" e o número.

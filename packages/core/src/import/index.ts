@@ -5,6 +5,7 @@ export type { CsvStatement } from './csv.ts'
 export {
   DUPLICATE_WINDOW_DAYS,
   duplicateSearchWindow,
+  findChangedRepeats,
   findLikelyManualDuplicates,
 } from './duplicates.ts'
 export type { DuplicateCandidate } from './duplicates.ts'
@@ -19,8 +20,8 @@ export {
 } from './normalize.ts'
 export { looksLikeOfx, parseOfx, parseOfxDate } from './ofx.ts'
 export type { OfxStatement } from './ofx.ts'
-export { MAX_IMPORT_BYTES, MAX_IMPORT_ROWS, prepareImport } from './prepare.ts'
-export type { PreparedImport, PrepareResult } from './prepare.ts'
+export { fitImport, MAX_IMPORT_BYTES, MAX_IMPORT_ROWS, prepareImport } from './prepare.ts'
+export type { ImportFit, PreparedImport, PrepareResult } from './prepare.ts'
 export { cleanDescription, EMPTY_DESCRIPTION } from './rows.ts'
 export { suggestCategory } from './rules.ts'
 export type { CategoryRule, RuleCategory } from './rules.ts'

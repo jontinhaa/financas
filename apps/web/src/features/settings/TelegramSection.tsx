@@ -2,11 +2,14 @@ import { useCallback, useState } from 'react'
 
 import { Button } from '../../components/ui/button.tsx'
 import { readTelegramBotUsername } from '../../lib/env.ts'
-import { formatDateTime } from '../../lib/format.ts'
-import { useLoad } from '../../lib/useLoad.ts'
+import { formatDateTime } from '@financas/app-data/lib/format.ts'
+import { useLoad } from '@financas/app-data/lib/useLoad.ts'
 import { CopyButton } from '../auth/ui/CopyButton.tsx'
-import { LEDGER_ERROR_MESSAGES, type LedgerErrorCode } from '../ledger/domain/errors.ts'
-import { useLedgerGateway } from '../ledger/session/useLedger.ts'
+import {
+  LEDGER_ERROR_MESSAGES,
+  type LedgerErrorCode,
+} from '@financas/app-data/ledger/domain/errors.ts'
+import { useLedgerGateway } from '@financas/app-data/ledger/session/useLedger.ts'
 import { QuietHoursForm } from './QuietHoursForm.tsx'
 import { SettingsSection } from './SettingsSection.tsx'
 
@@ -66,7 +69,7 @@ export function TelegramSection({
             Quer mandar gasto por áudio? Ligue em{' '}
             <a
               href="#ia"
-              className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline"
+              className="inline-flex min-h-11 items-center text-link underline-offset-4 hover:underline"
             >
               Ajustes › IA
             </a>

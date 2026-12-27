@@ -35,8 +35,11 @@ jobs:
       - name: Instalar dependências
         run: pnpm install --frozen-lockfile
 
+      # O lint com tipos lê o site, o app e os pacotes juntos: passa dos 2 GB padrão do Node.
       - name: Lint
         run: pnpm lint
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
 
       - name: Typecheck
         run: pnpm typecheck
@@ -83,7 +86,7 @@ jobs:
       - name: Tipos gerados em dia
         run: |
           pnpm exec supabase gen types typescript --local --schema public > "$RUNNER_TEMP/database.types.ts"
-          diff -u apps/web/src/lib/database.types.ts "$RUNNER_TEMP/database.types.ts" || {
+          diff -u packages/app-data/src/lib/database.types.ts "$RUNNER_TEMP/database.types.ts" || {
             echo "::error::database.types.ts desatualizado. Rode: pnpm db:types"
             exit 1
           }

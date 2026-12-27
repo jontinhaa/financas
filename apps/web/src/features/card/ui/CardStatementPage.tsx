@@ -21,14 +21,14 @@ import { Button } from '../../../components/ui/button.tsx'
 import { Card, CardContent, CardHeader } from '../../../components/ui/card.tsx'
 import { Input } from '../../../components/ui/input.tsx'
 import { NativeSelect } from '../../../components/ui/select.tsx'
-import { centsToInput, formatBRL, formatShortDay } from '../../../lib/format.ts'
+import { centsToInput, formatBRL, formatShortDay } from '@financas/app-data/lib/format.ts'
 import { formValues, useSubmitForm } from '../../../lib/form.ts'
 import { useOnline } from '../../../lib/useOnline.ts'
 import { cn } from '../../../lib/utils.ts'
-import { cardStatementPath, PATHS } from '../../auth/domain/authStep.ts'
-import type { LedgerErrorCode } from '../../ledger/domain/errors.ts'
-import type { Transaction } from '../../ledger/domain/types.ts'
-import { useLedgerData, useLedgerGateway } from '../../ledger/session/useLedger.ts'
+import { cardStatementPath, PATHS } from '@financas/app-data/auth/domain/authStep.ts'
+import type { LedgerErrorCode } from '@financas/app-data/ledger/domain/errors.ts'
+import type { Transaction } from '@financas/app-data/ledger/domain/types.ts'
+import { useLedgerData, useLedgerGateway } from '@financas/app-data/ledger/session/useLedger.ts'
 import { BackLink } from '../../ledger/ui/BackLink.tsx'
 import { LedgerError } from '../../ledger/ui/LedgerError.tsx'
 import { LedgerGate } from '../../ledger/ui/LedgerGate.tsx'
@@ -38,15 +38,15 @@ import {
   STATUS_LABELS,
   statementSentence,
   statementTitle,
-} from '../domain/cardText.ts'
-import { payFormSchema } from '../domain/schemas.ts'
+} from '@financas/app-data/card/domain/cardText.ts'
+import { payFormSchema } from '@financas/app-data/card/domain/schemas.ts'
 import {
   cardBalance,
   isCardAccount,
   statementInput,
   useCardEntries,
   type CardAccount,
-} from '../session/useCardEntries.ts'
+} from '@financas/app-data/card/session/useCardEntries.ts'
 import { LimitBar } from './LimitBar.tsx'
 
 export function CardStatementPage() {
@@ -68,7 +68,7 @@ function CardStatementGate() {
   if (account === undefined || !isCardAccount(account)) {
     return (
       <>
-        <h1 className="text-2xl font-semibold tracking-tight">Fatura</h1>
+        <h1 className="text-3xl font-bold tracking-tight">Fatura</h1>
         <Card>
           <CardContent className="flex flex-col items-start gap-3 pt-6">
             <p className="text-sm">
@@ -105,7 +105,7 @@ function CardStatement({ card }: { card: CardAccount }) {
 
   const header = (
     <div className="flex flex-col gap-1">
-      <h1 className="text-2xl font-semibold tracking-tight">{card.name}</h1>
+      <h1 className="text-3xl font-bold tracking-tight">{card.name}</h1>
       <p className="text-sm text-muted-foreground">
         Fecha dia {card.card.closingDay} · vence dia {card.card.dueDay}
       </p>

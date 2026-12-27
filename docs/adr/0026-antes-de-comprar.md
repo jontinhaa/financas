@@ -1,6 +1,6 @@
 # 0026 — Antes de comprar: "Cabe no bolso?" e geladeira de desejos
 
-Status: aceito (2026-12-13). Fatia 14 do roadmap (ideias 1 e 4). Reaproveita a fatura e as parcelas (ADR 0015), o histórico do painel (ADR 0016), a agenda dos vigias (ADR 0017), os botões do bot (ADR 0018) e a voz dos personagens (ADR 0009). A regra 5 do AGENTS.md não muda.
+Status: aceito (2026-12-13). Fatia 14 do roadmap (ideias 1 e 4). Reaproveita a fatura e as parcelas (ADR 0015), o histórico do painel (ADR 0016), a agenda dos vigias (ADR 0017), os botões do bot (ADR 0018) e a voz dos personagens (ADR 0009). A regra 5 do AGENTS.md não muda. A folga da compra à vista neste mês usa a previsão do mês (ADR 0055).
 
 ## Contexto
 A vontade de comprar parcelado é o momento em que o app mais ajuda, e hoje ele não diz nada antes da compra: só registra depois. O `core` já sabe em qual fatura cada parcela cai e qual é a média de receitas e gastos. Faltava juntar as duas coisas numa resposta curta, e dar um lugar para guardar a vontade sem comprar na hora.
@@ -16,6 +16,7 @@ folga = receita média − gasto médio fora do cartão − faturas previstas de
 
 - As médias são dos meses de histórico do painel (até 3, `historyMonths`), sem transferência e sem reembolso (`purchaseHistory`).
 - A fatura prevista de um cartão num mês é o maior valor entre o que ela já tem e as parcelas já marcadas + o gasto médio do cartão sem parcela.
+- **Atualização (ADR 0042):** parcela que o banco ainda não trouxe ("3 de 10" gravada, faltam 7) também conta, nas faturas seguintes e no limite livre, como nos painéis (ADR 0035). Antes ela ficava de fora, e a resposta podia dizer que cabia quando não cabia.
 - Veredito: `fits` (folga ≥ 10% da receita média em todos os meses), `tight` (entre 0 e 10%), `no_fit` (folga negativa ou a compra passa do limite livre), `limit_only` (sem receita no histórico, mas cabe no limite) e `unknown` (sem receita e sem limite).
 - Quando aperta ou não cabe pela folga, testa esperar até 6 meses e diz o primeiro mês em que caberia.
 - "Linha das parcelas": a parcela em andamento que acaba primeiro e quanto ela libera por mês.

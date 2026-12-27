@@ -26,6 +26,64 @@ function charge(occurredOn: string, amountCents: number, description: string): S
 
 const TODAY = '2026-12-13'
 
+describe('detectSeries: valor que muda e assinatura escondida (ADR 0047)', () => {
+  it('conta de luz de 120 a 210 é conta do mês, com valor típico e sem aviso de aumento', () => {
+    const [series] = detectSeries(
+      [
+        charge('2026-10-08', 12000, 'EQUATORIAL ENERGIA PA'),
+        charge('2026-11-09', 21000, 'EQUATORIAL ENERGIA PA'),
+        charge('2026-12-08', 15500, 'EQUATORIAL ENERGIA PA'),
+      ],
+      TODAY,
+    )
+    expect(series).toMatchObject({ variable: true, typicalCents: 15500, priceChange: null })
+  })
+
+  it('sem palavra de conta de consumo, pede quatro meses seguidos', () => {
+    const rows = [
+      charge('2026-09-10', 9000, 'CLINICA DO BAIRRO'),
+      charge('2026-10-10', 14000, 'CLINICA DO BAIRRO'),
+      charge('2026-11-10', 11000, 'CLINICA DO BAIRRO'),
+      charge('2026-12-10', 17000, 'CLINICA DO BAIRRO'),
+    ]
+    expect(detectSeries(rows.slice(1), TODAY)).toEqual([])
+    expect(detectSeries(rows, TODAY)[0]).toMatchObject({ variable: true })
+  })
+
+  it('Pix para pessoa com valor pulando não vira conta', () => {
+    const rows = ['2026-09-10', '2026-10-10', '2026-11-10', '2026-12-10'].map((on, i) =>
+      charge(on, 5000 + i * 3000, 'PIX ENVIADO MARIA LIMA'),
+    )
+    expect(detectSeries(rows, TODAY)).toEqual([])
+  })
+
+  it('compra avulsa na mesma loja não esconde a assinatura', () => {
+    const [series, ...rest] = detectSeries(
+      [
+        charge('2026-10-05', 1990, 'LOJA AMAZON'),
+        charge('2026-11-05', 1990, 'LOJA AMAZON'),
+        charge('2026-11-28', 15000, 'LOJA AMAZON'),
+        charge('2026-12-05', 1990, 'LOJA AMAZON'),
+        charge('2026-12-08', 7300, 'LOJA AMAZON'),
+      ],
+      TODAY,
+    )
+    expect(rest).toEqual([])
+    expect(series).toMatchObject({ typicalCents: 1990, variable: false, nextOn: '2027-01-05' })
+  })
+
+  it('mercado da semana, com valores variados, continua de fora', () => {
+    const rows = Array.from({ length: 16 }, (_, i) =>
+      charge(
+        new Date(Date.UTC(2026, 11, 12 - i * 7)).toISOString().slice(0, 10),
+        8000 + ((i * 3700) % 11000),
+        'MERCADO CENTRAL',
+      ),
+    )
+    expect(detectSeries(rows, TODAY)).toEqual([])
+  })
+})
+
 describe('detectSeries: mensais', () => {
   it('acha a assinatura com 3 cobranças por mês, mesmo com o código do banco mudando', () => {
     const [series, ...rest] = detectSeries(

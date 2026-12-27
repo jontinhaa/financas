@@ -1,0 +1,51 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Abrir o instalador do Android com a versão nova. O Android ainda pergunta à pessoa. -->
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+  <!-- Só para saber o nome de quais destes estão instalados e mostrar na lista de escolha. -->
+  <queries>
+    <package android:name="br.com.intermedium" />
+    <package android:name="com.itau" />
+    <package android:name="com.nu.production" />
+    <package android:name="com.picpay" />
+    <package android:name="com.mercadopago.wallet" />
+    <package android:name="com.bradesco" />
+    <package android:name="br.com.bb.android" />
+    <package android:name="br.com.gabba.Caixa" />
+    <package android:name="com.santander.app" />
+    <package android:name="com.c6bank.app" />
+    <package android:name="br.com.neon" />
+    <package android:name="br.com.uol.ps.myaccount" />
+    <package android:name="com.google.android.apps.walletnfcrel" />
+    <package android:name="com.samsung.android.spay" />
+  </queries>
+
+  <application>
+    <receiver
+      android:name=".LauncherWidget"
+      android:exported="false"
+      android:label="@string/fin4n_widget_name">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/fin4n_widget" />
+    </receiver>
+
+    <!-- Desligado até a pessoa ligar no app, escolher os bancos e liberar no Android (ADR 0050). -->
+    <service
+      android:name=".BankNoticeListener"
+      android:enabled="false"
+      android:exported="false"
+      android:label="@string/fin4n_listener_name"
+      android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+      <intent-filter>
+        <action android:name="android.service.notification.NotificationListenerService" />
+      </intent-filter>
+      <meta-data
+        android:name="android.service.notification.default_filter_types"
+        android:value="conversations|alerting|silent" />
+    </service>
+  </application>
+</manifest>

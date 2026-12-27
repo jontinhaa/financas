@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 
 import { Button } from '../../../components/ui/button.tsx'
-import { PATHS } from '../domain/authStep.ts'
-import { useAuth } from '../session/useAuth.ts'
+import { PATHS } from '@financas/app-data/auth/domain/authStep.ts'
+import { useAuth } from '@financas/app-data/auth/session/useAuth.ts'
 import { AuthLayout } from './AuthLayout.tsx'
 import { FormError } from './FormError.tsx'
-import type { AuthErrorCode } from '../domain/errors.ts'
+import type { AuthErrorCode } from '@financas/app-data/auth/domain/errors.ts'
 
 const RESEND_COOLDOWN_S = 60
 
@@ -43,7 +43,7 @@ export function CheckEmailPage() {
           : 'Se o e-mail puder criar conta aqui, o link de confirmação chega em instantes.'
       }
       footer={
-        <Link className="text-primary underline-offset-4 hover:underline" to={PATHS.signIn}>
+        <Link className="text-link underline-offset-4 hover:underline" to={PATHS.signIn}>
           Voltar para entrar
         </Link>
       }

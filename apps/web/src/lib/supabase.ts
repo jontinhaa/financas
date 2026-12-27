@@ -1,8 +1,8 @@
 import { createClient } from '@supabase/supabase-js'
 
-import type { Database } from './database.types.ts'
+import type { Database } from '@financas/app-data/lib/database.types.ts'
 import { readEnv } from './env.ts'
-import type { AppSupabaseClient } from './supabaseTypes.ts'
+import type { AppSupabaseClient } from '@financas/app-data/lib/supabaseTypes.ts'
 
 export type { AppSupabaseClient }
 

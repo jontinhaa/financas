@@ -19,12 +19,16 @@ export {
   cardStatements,
   currentStatement,
   isCardPayment,
+  openingDebt,
   statementFor,
 } from './statement.ts'
 export type {
   CardEntry,
   CardLimit,
   CardStatementInput,
+  OpeningDebt,
   StatementStatus,
   StatementSummary,
 } from './statement.ts'
+export { missingInstallmentsOf } from './missing.ts'
+export type { InstallmentEntry, MissingInstallment } from './missing.ts'

@@ -50,7 +50,8 @@ export interface StoreTransaction {
 }
 
 /** Erros esperados: viram texto em pt-BR nas ferramentas (errors.ts). */
-export type StoreErrorCode = 'network' | 'signed_out' | 'not_allowed' | 'invalid' | 'unknown'
+export type StoreErrorCode =
+  'network' | 'signed_out' | 'not_allowed' | 'invalid' | 'rate_limited' | 'unknown'
 
 export class StoreError extends Error {
   readonly code: StoreErrorCode
@@ -72,7 +73,8 @@ export interface FinancasStore {
   /** Todos os tetos já definidos; o core escolhe o que vale no mês. */
   listBudgets: () => Promise<BudgetRow[]>
   /** Todos os valores, para o core somar os saldos. */
-  listAmounts: () => Promise<{ accountId: string; amountCents: Cents }[]>
+  /** Valores até a data dada: parcela futura não faz parte do saldo de hoje. */
+  listAmounts: (until: LocalDate) => Promise<{ accountId: string; amountCents: Cents }[]>
   /** De `first` (inclusive) até `until` (exclusive), do mais recente ao mais antigo. */
   listTransactionsBetween: (first: LocalDate, until: LocalDate) => Promise<StoreTransaction[]>
   /** Reembolsos: a parte de um gasto que alguém devolve não conta como gasto. */
@@ -83,6 +85,14 @@ export interface FinancasStore {
   createTransaction: (input: TransactionInput) => Promise<StoreTransaction>
   /** false = não achou o lançamento. */
   updateTransaction: (id: string, input: TransactionInput) => Promise<boolean>
-  /** false = não achou o lançamento. */
-  deleteTransaction: (id: string) => Promise<boolean>
+  /**
+   * Prévia de exclusão: devolve um código de uso único que vale 5 minutos.
+   * Quem guarda é o banco (só o hash), então vale igual no MCP local e no
+   * remoto, que não tem memória entre chamadas. null = não achou o lançamento.
+   */
+  previewDelete: (id: string) => Promise<string | null>
+  /** Exclui só com o código da prévia; 'expired' = código errado, vencido ou já usado. */
+  confirmDelete: (id: string, token: string) => Promise<DeleteOutcome>
 }
+
+export type DeleteOutcome = 'deleted' | 'expired' | 'not_found'

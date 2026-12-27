@@ -23,7 +23,7 @@ export interface FocusFinding {
 const DAY_MS = 86_400_000
 
 /** Dias que ainda faltam depois de hoje até o mês virar (último dia = 0). */
-function daysLeftInMonth(today: string): number {
+export function daysLeftInMonth(today: string): number {
   const { nextFirst } = monthRange(monthOf(today))
   return Math.round((Date.parse(nextFirst) - Date.parse(today)) / DAY_MS) - 1
 }

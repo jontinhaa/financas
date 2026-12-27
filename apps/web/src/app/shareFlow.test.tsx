@@ -6,12 +6,12 @@
 import { act, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { SHARE_TEXTS } from '../features/assistant/domain/texts.ts'
-import { PATHS } from '../features/auth/domain/authStep.ts'
+import { SHARE_TEXTS } from '@financas/app-data/assistant/domain/texts.ts'
+import { PATHS } from '@financas/app-data/auth/domain/authStep.ts'
 import { SHARE_STORAGE_KEY, SHARE_TTL_MS } from '../features/share/shareInbox.ts'
-import { PRIVACY_POLICY_VERSION } from '../features/legal/policy.ts'
-import { FakeLedgerGateway } from '../test/fakeLedgerGateway.ts'
-import { FakeAuthGateway } from '../test/fakeAuthGateway.ts'
+import { PRIVACY_POLICY_VERSION } from '@financas/app-data/legal/policy.ts'
+import { FakeLedgerGateway } from '@financas/app-data/testing/fakeLedgerGateway.ts'
+import { FakeAuthGateway } from '@financas/app-data/testing/fakeAuthGateway.ts'
 import { renderApp, renderSignedIn } from '../test/renderApp.tsx'
 
 const LOAD = { timeout: 3000 }

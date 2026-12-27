@@ -118,6 +118,10 @@ export function phraseFailureText(reason: PhraseFailure, accountNames: readonly 
       return 'Essa data ainda não chegou. Tenta ontem, dia 5 ou 05/12.'
     case 'no_description':
       return `Faltou dizer o que foi. Tenta assim: ${EXAMPLE}`
+    case 'transfer':
+      return 'Dinheiro entre suas contas não é gasto. Transferência, por enquanto, só pelo app.'
+    case 'card_payment':
+      return 'Pagar a fatura não é gasto novo: as compras já contaram. Registra o pagamento pelo app, na fatura.'
     case 'ambiguous_account':
       return `Esse nome bate com mais de uma conta. Usa o nome inteiro: ${list}.`
     case 'needs_account':

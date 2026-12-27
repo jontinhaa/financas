@@ -28,7 +28,7 @@ export const PACE_MIN_DIFF_CENTS = 5000
 const ask = (
   intent: QuestionIntent,
   month: YearMonth,
-  extra: Partial<Pick<Question, 'categoryHint' | 'subject'>> = {},
+  extra: Partial<Pick<Question, 'categoryHint' | 'subject' | 'span'>> = {},
 ): Question => ({ intent, month, categoryHint: null, ...extra })
 
 const option = (label: string, question: Question): AnswerOption => ({ label, question })
@@ -51,11 +51,14 @@ export function followUpsFor(
   const current = monthOf(ctx.today)
   const isCurrent = question.month === current
   const previousName = monthName(shiftMonth(question.month, -1))
+  // Período solto ('hoje', 'semana passada') não tem mês anterior para comparar.
+  const span = question.span === undefined ? {} : { span: question.span }
+  const comparable = question.span === undefined
   const compare = option(
     `Comparar com ${previousName}`,
     sameSubject(question, 'compare_last_month'),
   )
-  const top = option('Onde mais gastei?', ask('top_categories', question.month))
+  const top = option('Onde mais gastei?', ask('top_categories', question.month, span))
   const forecast = option('Previsão do mês', ask('forecast', current))
   const canSpend = option('Quanto ainda posso gastar?', ask('safe_to_spend', current))
 
@@ -64,15 +67,16 @@ export function followUpsFor(
     case 'spent_category':
       list.push(
         option('Ver os lançamentos', sameSubject(question, 'list_transactions')),
-        compare,
+        ...(comparable ? [compare] : []),
         option('Como está o teto?', sameSubject(question, 'budget_status')),
       )
       break
     case 'spent_subject':
-      list.push(option('Ver os lançamentos', sameSubject(question, 'list_transactions')), compare)
+      list.push(option('Ver os lançamentos', sameSubject(question, 'list_transactions')))
+      if (comparable) list.push(compare)
       break
     case 'spent_total':
-      list.push(top, option('Maiores gastos', ask('biggest_expenses', question.month)))
+      list.push(top, option('Maiores gastos', ask('biggest_expenses', question.month, span)))
       if (isCurrent) list.push(forecast)
       break
     case 'top_categories': {
@@ -84,11 +88,13 @@ export function followUpsFor(
             ask('list_transactions', question.month, {
               categoryHint: ctx.categoryName(first.categoryId),
               subject: { kind: 'category', id: first.categoryId },
+              ...span,
             }),
           ),
         )
       }
-      list.push(option(`Comparar com ${previousName}`, ask('compare_last_month', question.month)))
+      if (comparable)
+        list.push(option(`Comparar com ${previousName}`, ask('compare_last_month', question.month)))
       if (isCurrent) list.push(forecast)
       break
     }
@@ -106,15 +112,21 @@ export function followUpsFor(
         top,
       )
       break
+    case 'free_money':
+      list.push(option('O que vem aí?', ask('upcoming', current)), forecast)
+      break
+    case 'upcoming':
+      list.push(canSpend, forecast)
+      break
     case 'transactions':
       if (answer.mode === 'biggest') list.push(top)
-      else if (answer.label !== null) list.push(compare)
+      else if (answer.label !== null && comparable) list.push(compare)
       break
     case 'compare_last_month':
       list.push(top)
       break
     case 'income_total':
-      list.push(option('Quanto gastei?', ask('spent_total', question.month)))
+      list.push(option('Quanto gastei?', ask('spent_total', question.month, span)))
       break
     case 'balance':
       list.push(forecast)

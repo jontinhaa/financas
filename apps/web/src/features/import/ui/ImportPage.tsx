@@ -1,4 +1,4 @@
-import { prepareImport, type PreparedImport } from '@financas/core'
+import { fitImport, prepareImport, type PreparedImport, type StatementRow } from '@financas/core'
 import { useCallback, useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 
@@ -8,25 +8,35 @@ import { Button } from '../../../components/ui/button.tsx'
 import { Card, CardContent, CardHeader } from '../../../components/ui/card.tsx'
 import { Input } from '../../../components/ui/input.tsx'
 import { NativeSelect } from '../../../components/ui/select.tsx'
-import { formatBRL, formatNumericDay } from '../../../lib/format.ts'
-import { browserImportPlatform, readFileBytes, sha256Hex } from '../../../lib/importPlatform.ts'
-import { useLoad } from '../../../lib/useLoad.ts'
+import { formatBRL, formatNumericDay } from '@financas/app-data/lib/format.ts'
+import {
+  browserImportPlatform,
+  readFileBytes,
+  sha256Hex,
+} from '@financas/app-data/lib/importPlatform.ts'
+import { useLoad } from '@financas/app-data/lib/useLoad.ts'
 import { useOnline } from '../../../lib/useOnline.ts'
-import { PATHS } from '../../auth/domain/authStep.ts'
-import type { LedgerErrorCode, LedgerResult } from '../../ledger/domain/errors.ts'
-import type { ImportOutcome, ImportRecord } from '../../ledger/domain/types.ts'
-import { useLedgerData, useLedgerGateway } from '../../ledger/session/useLedger.ts'
+import { PATHS } from '@financas/app-data/auth/domain/authStep.ts'
+import type { LedgerErrorCode, LedgerResult } from '@financas/app-data/ledger/domain/errors.ts'
+import type { ImportOutcome, ImportRecord } from '@financas/app-data/ledger/domain/types.ts'
+import { useLedgerData, useLedgerGateway } from '@financas/app-data/ledger/session/useLedger.ts'
 import { ConfirmAction } from '../../ledger/ui/ConfirmAction.tsx'
 import { LedgerError } from '../../ledger/ui/LedgerError.tsx'
 import { LedgerGate } from '../../ledger/ui/LedgerGate.tsx'
 import { PageHeader } from '../../ledger/ui/PageHeader.tsx'
-import { buildImportRows, suggestionsFor } from '../domain/buildImportRows.ts'
+import {
+  buildImportRows,
+  suggestionsFor,
+} from '@financas/app-data/import/domain/buildImportRows.ts'
 import {
   describeSkipped,
+  FIT_TEXT,
   FORMAT_LABELS,
   IMPORT_ERROR_MESSAGES,
+  askPurchaseText,
+  ONLY_INCOME_TEXT,
   plural,
-} from '../domain/importText.ts'
+} from '@financas/app-data/import/domain/importText.ts'
 
 export function ImportPage() {
   return (
@@ -57,8 +67,10 @@ function Import() {
   const fileRef = useRef<HTMLInputElement>(null)
   const [step, setStep] = useState<Step>({ kind: 'pick' })
   const [saveError, setSaveError] = useState<LedgerErrorCode | null>(null)
+  // A resposta sobre a linha que o arquivo não explica; vale para este arquivo e esta conta.
+  const [isPurchase, setIsPurchase] = useState<boolean | null>(null)
 
-  // Extrato entra em conta comum e fatura (OFX) em cartão (ADR 0015). A conta
+  // Extrato entra em conta comum e fatura em cartão (ADRs 0015 e 0051). A conta
   // escolhida é conferida contra o arquivo na prévia.
   const eligible = accounts.filter((a) => a.archivedAt === null)
   const [accountId, setAccountId] = useState(
@@ -73,9 +85,16 @@ function Import() {
 
   const prepared = step.kind === 'preview' || step.kind === 'saving' ? step.prepared : null
   const ruleList = rules.result?.ok === true ? rules.result.value : null
+  // O CSV que não diz o que é segue a conta: num cartão, compra é gasto (falha FF).
+  const isCard = chosen?.kind === 'credit_card'
+  const fit = useMemo(
+    () => (prepared === null ? null : fitImport(prepared, isCard, isPurchase)),
+    [prepared, isCard, isPurchase],
+  )
+  const ready = fit?.ok === true ? fit.prepared : prepared
   const suggestions = useMemo(
-    () => (prepared === null ? [] : suggestionsFor(prepared.rows, ruleList ?? [], categories)),
-    [prepared, ruleList, categories],
+    () => (ready === null ? [] : suggestionsFor(ready.rows, ruleList ?? [], categories)),
+    [ready, ruleList, categories],
   )
 
   if (eligible.length === 0) {
@@ -96,6 +115,7 @@ function Import() {
 
   async function readFile(file: File) {
     setSaveError(null)
+    setIsPurchase(null)
     setStep({ kind: 'reading' })
     let bytes: Uint8Array
     try {
@@ -120,11 +140,12 @@ function Import() {
   }
 
   async function save(current: PreparedImport) {
+    if (ready === null) return
     setSaveError(null)
     setStep({ kind: 'saving', prepared: current })
     let result: Awaited<ReturnType<typeof gateway.importTransactions>>
     try {
-      const rows = await buildImportRows(accountId, current.rows, suggestions, sha256Hex)
+      const rows = await buildImportRows(accountId, ready.rows, suggestions, sha256Hex)
       result = await gateway.importTransactions(accountId, current.format, rows)
     } catch {
       // crypto.subtle só existe em HTTPS (ou localhost): sem ele, o hash falha.
@@ -157,7 +178,7 @@ function Import() {
             label="Conta do extrato"
             hint={
               chosen?.kind === 'credit_card'
-                ? 'Cartão: use o OFX da fatura. CSV de cartão ainda não entra.'
+                ? 'Cartão: use o arquivo da fatura, em OFX ou CSV.'
                 : undefined
             }
           >
@@ -168,6 +189,7 @@ function Import() {
                 disabled={busy}
                 onChange={(e) => {
                   setAccountId(e.target.value)
+                  setIsPurchase(null)
                 }}
               >
                 {eligible.map((a) => (
@@ -203,17 +225,14 @@ function Import() {
         </CardContent>
       </Card>
 
-      {prepared !== null && (
+      {prepared !== null && ready !== null && fit !== null && (
         <Preview
-          prepared={prepared}
-          mismatch={
-            chosen === undefined ||
-            (prepared.statementKind === 'credit_card') === (chosen.kind === 'credit_card')
-              ? null
-              : prepared.statementKind === 'credit_card'
-                ? 'card_file'
-                : 'bank_file'
-          }
+          prepared={ready}
+          mismatch={fit.ok ? null : fit.needs}
+          onlyIncome={fit.ok && fit.onlyIncome}
+          ask={fit.ok ? fit.ask : null}
+          isPurchase={isPurchase}
+          onAnswer={setIsPurchase}
           suggested={suggestions.filter((s) => s !== null).length}
           saving={step.kind === 'saving'}
           online={online}
@@ -237,17 +256,13 @@ function Import() {
   )
 }
 
-/** Fatura num cartão e extrato numa conta comum; o contrário não entra. */
-const MISMATCH_TEXT = {
-  card_file:
-    'Esse arquivo é fatura de cartão. Em “Conta do extrato”, escolha o cartão dessa fatura.',
-  bank_file:
-    'Esse arquivo é extrato de conta, não fatura. Escolha a conta do banco em “Conta do extrato”, ou exporte a fatura do cartão em OFX.',
-} as const
-
 function Preview({
   prepared,
   mismatch,
+  onlyIncome,
+  ask,
+  isPurchase,
+  onAnswer,
   suggested,
   saving,
   online,
@@ -256,7 +271,11 @@ function Preview({
   onCancel,
 }: {
   prepared: PreparedImport
-  mismatch: keyof typeof MISMATCH_TEXT | null
+  mismatch: keyof typeof FIT_TEXT | null
+  onlyIncome: boolean
+  ask: StatementRow | null
+  isPurchase: boolean | null
+  onAnswer: (isPurchase: boolean) => void
   suggested: number
   saving: boolean
   online: boolean
@@ -304,12 +323,41 @@ function Preview({
         <p className="text-sm text-muted-foreground">
           O que já estiver no app não entra de novo. Os novos vão para a fila de revisão.
         </p>
-        {mismatch !== null && <Alert variant="warning">{MISMATCH_TEXT[mismatch]}</Alert>}
+        {mismatch !== null && <Alert variant="warning">{FIT_TEXT[mismatch]}</Alert>}
+        {onlyIncome && <Alert variant="warning">{ONLY_INCOME_TEXT}</Alert>}
+        {ask !== null && (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-2 text-sm">{askPurchaseText(ask)}</legend>
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  ['É uma compra', true],
+                  ['É pagamento ou estorno', false],
+                ] as const
+              ).map(([title, value]) => (
+                <Button
+                  key={title}
+                  type="button"
+                  variant={isPurchase === value ? 'default' : 'outline'}
+                  aria-pressed={isPurchase === value}
+                  disabled={saving}
+                  onClick={() => {
+                    onAnswer(value)
+                  }}
+                >
+                  {title}
+                </Button>
+              ))}
+            </div>
+          </fieldset>
+        )}
         <LedgerError code={error} />
         <div className="flex flex-wrap gap-2">
           <Button
             type="button"
-            disabled={saving || !online || mismatch !== null}
+            disabled={
+              saving || !online || mismatch !== null || (ask !== null && isPurchase === null)
+            }
             onClick={onImport}
           >
             {saving

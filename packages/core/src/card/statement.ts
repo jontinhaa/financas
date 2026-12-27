@@ -9,7 +9,7 @@
  *   é dívida de antes do app e é quitado primeiro.
  */
 import { sumCents, type Cents } from '../money.ts'
-import type { YearMonth } from '../ledger/month.ts'
+import { shiftMonth, type YearMonth } from '../ledger/month.ts'
 import type { LocalDate } from '../time.ts'
 import { statementOf, statementPeriod, type CardCycle, type StatementPeriod } from './cycle.ts'
 
@@ -112,6 +112,28 @@ export function cardStatements({
       status: statusOf(period, remainingCents, today),
     }
   })
+}
+
+export interface OpeningDebt {
+  /** O que ainda falta pagar da dívida de antes do app (zero = nada). */
+  cents: Cents
+  /** Quando ela deve ser paga: o próximo vencimento. */
+  dueOn: LocalDate
+}
+
+/**
+ * A dívida que veio no saldo inicial e os pagamentos ainda não cobriram. Ela
+ * não aparece em fatura nenhuma (não há compra), mas vai sair da conta.
+ */
+export function openingDebt(input: CardStatementInput): OpeningDebt {
+  const paid = sumCents(input.entries.filter(isCardPayment).map((e) => e.amountCents))
+  const left = sumCents([input.openingBalanceCents, paid])
+  const open = statementOf(input.today, input.cycle)
+  const previous = statementPeriod(shiftMonth(open.month, -1), input.cycle)
+  return {
+    cents: left < 0 ? -left : 0,
+    dueOn: previous.dueOn >= input.today ? previous.dueOn : open.dueOn,
+  }
 }
 
 /** A fatura de um mês qualquer, mesmo sem lançamento (vem zerada). */

@@ -7,7 +7,7 @@ import { toFlows, type DashboardRow, type Flow } from '../dashboard/flows.ts'
 import type { MonthFlows } from '../dashboard/pace.ts'
 import { monthOf, type YearMonth } from '../ledger/month.ts'
 import type { TransactionKind } from '../ledger/kinds.ts'
-import type { MonitorInput, MonitorTransaction } from './types.ts'
+import type { MonitorInput } from './types.ts'
 
 export interface MonitorContext {
   kinds: Map<string, TransactionKind>
@@ -16,7 +16,7 @@ export interface MonitorContext {
   byMonth: Map<YearMonth, Flow[]>
 }
 
-export function toRow(t: MonitorTransaction): DashboardRow {
+export function toRow(t: DashboardRow): DashboardRow {
   return {
     id: t.id,
     accountId: t.accountId,
@@ -27,7 +27,11 @@ export function toRow(t: MonitorTransaction): DashboardRow {
   }
 }
 
-export function monitorContext(input: MonitorInput): MonitorContext {
+export function monitorContext(
+  input: Pick<MonitorInput, 'categories' | 'reimbursements'> & {
+    transactions: readonly DashboardRow[]
+  },
+): MonitorContext {
   const kinds = new Map(input.categories.map((c) => [c.id, c.kind]))
   const parents = new Map(input.categories.map((c) => [c.id, c.parentId]))
   const byMonth = new Map<YearMonth, Flow[]>()

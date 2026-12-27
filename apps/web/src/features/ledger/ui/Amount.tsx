@@ -1,6 +1,6 @@
 import type { Cents } from '@financas/core'
 
-import { formatBRL, formatSignedBRL } from '../../../lib/format.ts'
+import { formatBRL, formatSignedBRL } from '@financas/app-data/lib/format.ts'
 import { cn } from '../../../lib/utils.ts'
 
 /**

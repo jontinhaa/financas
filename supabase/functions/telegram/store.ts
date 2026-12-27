@@ -82,7 +82,7 @@ const reviewNextSchema = z.object({
 })
 export type ReviewNext = z.infer<typeof reviewNextSchema>
 
-const cardSnapshotSchema = z.array(
+export const cardSnapshotSchema = z.array(
   z.object({
     id: z.uuid(),
     name: text,
@@ -95,7 +95,11 @@ const cardSnapshotSchema = z.array(
         occurredOn: localDate,
         amountCents: cents,
         transferId: z.uuid().nullable(),
-        installmentGroupId: z.uuid().nullable(),
+        // z.guid: o grupo das parcelas da fatura do Inter vem de md5(...)::uuid, sem versão RFC.
+        installmentGroupId: z.guid().nullable(),
+        // Opcionais: a função sobe antes da migration que manda os dois (ADR 0042).
+        installmentNumber: z.number().int().positive().nullable().default(null),
+        installmentCount: z.number().int().positive().nullable().default(null),
         description: text.nullable(),
       }),
     ),

@@ -2,13 +2,20 @@ import { useEffect, useState } from 'react'
 
 import { Alert } from '../../components/ui/alert.tsx'
 import { Button } from '../../components/ui/button.tsx'
-import type { SecurityEvent } from '../auth/data/authGateway.ts'
-import { PATHS } from '../auth/domain/authStep.ts'
-import type { AuthErrorCode } from '../auth/domain/errors.ts'
-import { useAuth } from '../auth/session/useAuth.ts'
+import type { SecurityEvent } from '@financas/app-data/auth/data/authGateway.ts'
+import { PATHS } from '@financas/app-data/auth/domain/authStep.ts'
+import {
+  SIGN_OUT_EVERYWHERE_FAILED,
+  type AuthErrorCode,
+} from '@financas/app-data/auth/domain/errors.ts'
+import { useAuth } from '@financas/app-data/auth/session/useAuth.ts'
 import { RecoveryCodesError } from '../auth/ui/RecoveryCodesError.tsx'
 import { NewPasswordForm } from '../auth/ui/NewPasswordForm.tsx'
-import { formatDate, formatDateTime, SECURITY_EVENT_LABELS } from './format.ts'
+import {
+  formatDate,
+  formatDateTime,
+  SECURITY_EVENT_LABELS,
+} from '@financas/app-data/settings/format.ts'
 import { SettingsItem, SettingsSection } from './SettingsSection.tsx'
 
 export function SecuritySection() {
@@ -16,6 +23,8 @@ export function SecuritySection() {
   const [events, setEvents] = useState<SecurityEvent[] | 'error' | null>(null)
   const [codesError, setCodesError] = useState<AuthErrorCode | null>(null)
   const [generating, setGenerating] = useState(false)
+  const [leaving, setLeaving] = useState(false)
+  const [stayed, setStayed] = useState(false)
   const [passwordChanged, setPasswordChanged] = useState(false)
 
   useEffect(() => {
@@ -45,7 +54,7 @@ export function SecuritySection() {
           {remaining === null ? '…' : `${remaining} de 10 códigos ainda valem.`} Gerar novos
           invalida os antigos.
         </p>
-        <RecoveryCodesError code={codesError} />
+        <RecoveryCodesError code={codesError} replacing />
         <div>
           <Button
             variant="outline"
@@ -82,14 +91,21 @@ export function SecuritySection() {
         <p className="text-sm">
           Esqueceu a conta aberta em outro aparelho? Saia de todos de uma vez.
         </p>
+        {stayed && <Alert variant="destructive">{SIGN_OUT_EVERYWHERE_FAILED}</Alert>}
         <div>
           <Button
             variant="outline"
+            disabled={leaving}
             onClick={() => {
-              void signOut('global', 'signed_out_everywhere')
+              setLeaving(true)
+              setStayed(false)
+              void signOut('global', 'signed_out_everywhere').then((result) => {
+                setLeaving(false)
+                setStayed(!result.ok)
+              })
             }}
           >
-            Sair de todos os aparelhos
+            {leaving ? 'Saindo…' : 'Sair de todos os aparelhos'}
           </Button>
         </div>
       </SettingsItem>
@@ -109,7 +125,7 @@ export function SecuritySection() {
           <ul className="flex flex-col divide-y text-sm">
             {events.map((e) => (
               <li key={e.id} className="flex justify-between gap-4 py-2">
-                <span>{SECURITY_EVENT_LABELS[e.event] ?? e.event}</span>
+                <span>{SECURITY_EVENT_LABELS[e.event] ?? 'Outra mudança na conta'}</span>
                 <time
                   className="shrink-0 text-muted-foreground tabular-nums"
                   dateTime={e.createdAt}

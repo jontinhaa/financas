@@ -28,7 +28,6 @@ function toolsFor(user: ReadyUser) {
   const ctx: ToolContext = {
     getStore: () => Promise.resolve(store),
     now: () => new Date(),
-    deletePreviews: new Map(),
   }
   return (name: string, args: unknown = {}) => {
     const tool = TOOLS.find((t) => t.name === name)
@@ -38,6 +37,7 @@ function toolsFor(user: ReadyUser) {
 }
 
 const idOf = (text: string) => /id ([0-9a-f-]{36})/.exec(text)?.[1] ?? ''
+const tokenOf = (text: string) => /confirmacao: "([^"]+)"/.exec(text)?.[1] ?? ''
 
 describe('MCP local contra o Supabase', () => {
   let ana: ReadyUser
@@ -107,15 +107,21 @@ describe('MCP local contra o Supabase', () => {
 
     expect(await call('listar_lancamentos', { busca: 'almoço' })).toContain(id)
     expect(await call('resumo_do_mes')).toContain('- Gastos: R$ 32,50')
-    await expect(call('lancar', { frase: 'almoço 32,50 bolso' })).rejects.toThrow('repetido')
+    await expect(call('lancar', { frase: 'almoço 32,50 bolso' })).rejects.toThrow('Já está lançado')
 
     const edited = await call('editar_lancamento', { id, valor: '40', categoria: 'alimentação' })
     expect(edited).toContain('Agora:')
     expect(edited).toContain('-R$ 40,00 · Bolso · Alimentação')
 
-    expect(await call('excluir_lancamento', { id })).toContain('Nada foi excluído ainda')
+    const preview = await call('excluir_lancamento', { id })
+    expect(preview).toContain('Nada foi excluído ainda')
     expect(await call('listar_lancamentos', { busca: 'almoço' })).toContain(id)
-    expect(await call('excluir_lancamento', { id, confirmar: true })).toContain('Excluído')
+    await expect(call('excluir_lancamento', { id, confirmacao: 'inventado' })).rejects.toThrow(
+      'não vale',
+    )
+    expect(await call('excluir_lancamento', { id, confirmacao: tokenOf(preview) })).toContain(
+      'Excluído',
+    )
     expect(await call('listar_lancamentos', { busca: 'almoço' })).not.toContain(id)
   })
 
@@ -124,8 +130,12 @@ describe('MCP local contra o Supabase', () => {
     const id = idOf(created)
     const biaStore = createSupabaseStore(bia.client)
     expect(await biaStore.getTransaction(id)).toBeNull()
-    expect(await biaStore.deleteTransaction(id)).toBe(false)
-    await expect(toolsFor(bia)('excluir_lancamento', { id, confirmar: true })).rejects.toThrow(
+    expect(await biaStore.previewDelete(id)).toBeNull()
+    expect(await biaStore.confirmDelete(id, 'qualquer')).toBe('expired')
+    // Nem com o código da Ana: a prévia é da pessoa e do lançamento.
+    const token = tokenOf(await toolsFor(ana)('excluir_lancamento', { id }))
+    expect(await biaStore.confirmDelete(id, token)).toBe('expired')
+    await expect(toolsFor(bia)('excluir_lancamento', { id, confirmacao: token })).rejects.toThrow(
       'Não achei',
     )
     expect(await createSupabaseStore(ana.client).getTransaction(id)).not.toBeNull()

@@ -51,6 +51,16 @@ CLAUDE.local.md
 .claude/*.local.md
 .claude/*.local.json
 
+# app Android: o projeto nativo é gerado, e chave de assinatura nunca entra no git
+apps/mobile/android/
+apps/mobile/ios/
+.expo/
+*.apk
+*.aab
+*.jks
+*.keystore
+*.p12
+
 # sistema
 .DS_Store
 Thumbs.db

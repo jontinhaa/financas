@@ -1,6 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#0f4d44"/>
-  <circle cx="256" cy="256" r="148" fill="none" stroke="#f6f4ee" stroke-width="28"/>
-  <path d="M166 232c30-26 60-26 90 0s60 26 90 0" fill="none" stroke="#f6f4ee" stroke-width="26" stroke-linecap="round"/>
-  <path d="M166 296c30-26 60-26 90 0s60 26 90 0" fill="none" stroke="#7db5a2" stroke-width="26" stroke-linecap="round"/>
+  <!-- Fin4n (ADR 0034): o 4 e o n dividem a mesma haste. Desenho numa grade de 100,
+       reduzido a 88% e centrado para caber na zona segura do ícone maskable. -->
+  <rect width="512" height="512" fill="#000000"/>
+  <g transform="scale(5.12) translate(50 50) scale(0.88) translate(-52 -50.5)" fill="none" stroke="#f5f5f7" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M50 74V27L22 60H50"/>
+    <path d="M50 60Q50 46 66 46Q82 46 82 60V74"/>
+  </g>
 </svg>

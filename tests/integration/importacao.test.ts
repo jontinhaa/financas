@@ -6,12 +6,12 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { createSupabaseLedgerGateway } from '../../apps/web/src/features/ledger/data/supabaseLedgerGateway.ts'
-import type { LedgerGateway } from '../../apps/web/src/features/ledger/data/ledgerGateway.ts'
+import { createSupabaseLedgerGateway } from '@financas/app-data/ledger/data/supabaseLedgerGateway.ts'
+import type { LedgerGateway } from '@financas/app-data/ledger/data/ledgerGateway.ts'
 import {
   buildImportRows,
   suggestionsFor,
-} from '../../apps/web/src/features/import/domain/buildImportRows.ts'
+} from '@financas/app-data/import/domain/buildImportRows.ts'
 import { prepareImport, ruleKeyOf, type PreparedImport } from '../../packages/core/src/index.ts'
 import { CSV_INTER, OFX_ITAU_SGML } from '../../packages/core/src/import/fixtures.ts'
 import {
@@ -202,13 +202,13 @@ describe('importação pelo adaptador real', () => {
   })
 
   it('desfazer apaga só os lançamentos daquela importação', async () => {
-    const before = value(await gateway.listAllAmounts()).length
+    const before = value(await gateway.listAllAmounts('2199-12-31')).length
     const csv = prepared(utf8Bytes('data;descrição;valor\n28/11/2026;Feira;-12,00\n'))
     const rows = await buildImportRows(accountId, csv.rows, [], sha256Hex)
     const outcome = value(await gateway.importTransactions(accountId, csv.format, rows))
-    expect(value(await gateway.listAllAmounts())).toHaveLength(before + 1)
+    expect(value(await gateway.listAllAmounts('2199-12-31'))).toHaveLength(before + 1)
 
     value(await gateway.deleteImport(outcome.importId ?? ''))
-    expect(value(await gateway.listAllAmounts())).toHaveLength(before)
+    expect(value(await gateway.listAllAmounts('2199-12-31'))).toHaveLength(before)
   })
 })

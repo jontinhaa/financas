@@ -6,6 +6,7 @@
  */
 import type { Cents } from '../money.ts'
 import { addDays, type LocalDate } from '../time.ts'
+import { normalizeText } from './normalize.ts'
 
 /** Até quantos dias de diferença ainda conta como o mesmo gasto. */
 export const DUPLICATE_WINDOW_DAYS = 3
@@ -73,4 +74,38 @@ export function findLikelyManualDuplicates(
     usedManual.add(pair.manualId)
   }
   return result
+}
+
+/**
+ * Linhas do arquivo que parecem já ter entrado por outro extrato com o texto
+ * diferente (falhas GG e LL): mesmo dia e mesmo valor na conta, sobrando depois de
+ * casar as de texto igual, que o hash já segura. Devolve as posições no arquivo.
+ */
+export function findChangedRepeats(
+  rows: readonly { occurredOn: LocalDate; amountCents: Cents; description: string }[],
+  existing: readonly {
+    occurredOn: LocalDate
+    amountCents: Cents
+    description: string
+    bankDescription: string | null
+  }[],
+): number[] {
+  const free = new Map<string, string[]>()
+  for (const row of existing) {
+    const key = `${row.occurredOn}|${String(row.amountCents)}`
+    const text = normalizeText(row.bankDescription ?? row.description)
+    const list = free.get(key)
+    if (list === undefined) free.set(key, [text])
+    else list.push(text)
+  }
+  const left: { index: number; key: string }[] = []
+  rows.forEach((row, index) => {
+    const key = `${row.occurredOn}|${String(row.amountCents)}`
+    const list = free.get(key)
+    if (list === undefined) return
+    const same = list.indexOf(normalizeText(row.description))
+    if (same === -1) left.push({ index, key })
+    else list.splice(same, 1)
+  })
+  return left.flatMap(({ index, key }) => (free.get(key)?.pop() === undefined ? [] : [index]))
 }

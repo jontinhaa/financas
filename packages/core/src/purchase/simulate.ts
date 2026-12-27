@@ -10,6 +10,10 @@
  *   transferência (pagamento de fatura) e sem reembolso.
  * - A fatura prevista de um cartão num mês é o maior entre o que ela já tem
  *   e as parcelas já marcadas nela + o gasto médio do cartão sem parcela.
+ * - Parcela que o banco ainda não trouxe ("3 de 10" gravada, faltam 7) conta
+ *   nas faturas seguintes e no limite, como nos painéis (ADR 0035 e 0042).
+ * - Compra à vista neste mês não usa a média: vale a previsão do mês (`current`), a
+ *   mesma do Início e dos painéis (ADR 0055).
  * - Sem receita no histórico não dá para falar de folga: o veredito olha só
  *   o limite do cartão.
  *
@@ -18,6 +22,7 @@
  */
 import { addMonthsClamped, statementOf, type CardCycle } from '../card/cycle.ts'
 import { installmentSchedule } from '../card/installments.ts'
+import { missingInstallmentsOf, type MissingInstallment } from '../card/missing.ts'
 import { cardLimit, statementFor, type CardEntry } from '../card/statement.ts'
 import { averageCents, totalsOf } from '../dashboard/flows.ts'
 import type { MonthFlows } from '../dashboard/pace.ts'
@@ -39,6 +44,14 @@ export const MAX_WAIT_MONTHS = 6
 export interface SimulationEntry extends CardEntry {
   /** Parcelas da mesma compra têm o mesmo grupo. */
   installmentGroupId: string | null
+  /**
+   * Qual parcela é e quantas são. Sem os dois, as parcelas que o banco ainda
+   * não trouxe não entram na conta: quem monta a entrada deve mandar sempre.
+   */
+  installmentNumber?: number | null
+  installmentCount?: number | null
+  /** false = lançada à mão: parcela apagada não volta (missingInstallmentsOf). */
+  imported?: boolean
   /** Só nas parcelas: o nome da compra, para a "linha das parcelas". */
   description?: string
 }
@@ -71,7 +84,20 @@ export interface SimulationInput {
   cards: readonly SimulationCard[]
   /** Meses anteriores que entram na média (historyMonths do painel). */
   history: readonly MonthFlows[]
+  /** O mês que está correndo, como o Início o prevê. Sem isto (bot), vale a média. */
+  current?: { incomeCents: Cents; projectedCents: Cents }
   today: LocalDate
+}
+
+/** De onde vem a folga: entra − sai − faturas − compra. */
+export interface SlackParts {
+  /** average = média dos meses de `history`; month = a previsão deste mês. */
+  basis: 'average' | 'month'
+  incomeCents: Cents
+  /** Fora do cartão na média; tudo, com o cartão, na previsão do mês. */
+  spentCents: Cents
+  /** As faturas previstas de todos os cartões; zero na previsão do mês. */
+  billsCents: Cents
 }
 
 export type Verdict =
@@ -97,13 +123,15 @@ export interface SimulatedMonth {
   purchaseCents: Cents
   /** Folga do mês com a compra; null = sem receita para medir. */
   slackCents: Cents | null
+  /** As parcelas da folga; null = sem receita para medir. */
+  parts: SlackParts | null
 }
 
 export interface InstallmentEnding {
   groupId: string
   cardId: string
   description: string
-  /** Valor da última parcela (positivo). */
+  /** Valor da última parcela gravada (positivo). */
   monthlyCents: Cents
   /** Fatura da última parcela. */
   lastMonth: YearMonth
@@ -132,6 +160,8 @@ export interface Simulation {
   /** Receita média do histórico (zero = sem receita). */
   averageIncomeCents: Cents
   historyMonths: number
+  /** Os meses da média, do mais antigo ao mais novo. */
+  averageMonths: YearMonth[]
   /** Limite livre do cartão escolhido hoje; null = à vista ou sem limite. */
   availableLimitCents: Cents | null
   /** Parcelas em andamento nos cartões, da que acaba primeiro para a última. */
@@ -196,18 +226,34 @@ function cardBaseline(card: SimulationCard, months: readonly YearMonth[]): Cents
 interface CardModel {
   card: SimulationCard
   baseline: Cents
-  /** Parcelas já marcadas em cada fatura (positivo). */
+  /** Parcelas de cada fatura, as gravadas e as que ainda vão cair (positivo). */
   marked: Map<YearMonth, Cents>
+  /** Só as que ainda vão cair (o banco não trouxe), por fatura. */
+  missing: Map<YearMonth, Cents>
 }
 
-function cardModel(card: SimulationCard, months: readonly YearMonth[]): CardModel {
+/** As que ainda vão cair em fatura que não fechou (a já fechada é dado faltando). */
+function pendingInstallments(card: SimulationCard, today: LocalDate): MissingInstallment[] {
+  return missingInstallmentsOf(card.entries, card.cycle).filter((m) => m.closesOn > today)
+}
+
+function cardModel(
+  card: SimulationCard,
+  months: readonly YearMonth[],
+  today: LocalDate,
+): CardModel {
+  const missing = new Map<YearMonth, Cents>()
   const marked = new Map<YearMonth, Cents>()
   for (const entry of card.entries) {
     if (entry.installmentGroupId === null || entry.transferId !== null) continue
     const month = statementOf(entry.occurredOn, card.cycle).month
     marked.set(month, sumCents([marked.get(month) ?? 0, -entry.amountCents]))
   }
-  return { card, baseline: cardBaseline(card, months), marked }
+  for (const { month, cents } of pendingInstallments(card, today)) {
+    marked.set(month, sumCents([marked.get(month) ?? 0, cents]))
+    missing.set(month, sumCents([missing.get(month) ?? 0, cents]))
+  }
+  return { card, baseline: cardBaseline(card, months), marked, missing }
 }
 
 /** Fatura prevista de um cartão num mês, sem a compra. */
@@ -220,11 +266,16 @@ function projectedBill(model: CardModel, month: YearMonth, today: LocalDate): Ce
     today,
   }).totalCents
   const estimate = sumCents([model.marked.get(month) ?? 0, model.baseline])
-  return Math.max(current, estimate, 0)
+  return Math.max(sumCents([current, model.missing.get(month) ?? 0]), estimate, 0)
 }
 
-function cardBalance(card: SimulationCard): Cents {
-  return sumCents([card.openingBalanceCents, ...card.entries.map((e) => e.amountCents)])
+/** O saldo do cartão com as parcelas que ainda vão cair: elas já prendem limite. */
+function cardBalance(card: SimulationCard, today: LocalDate): Cents {
+  return sumCents([
+    card.openingBalanceCents,
+    ...card.entries.map((e) => e.amountCents),
+    ...pendingInstallments(card, today).map((m) => -m.cents),
+  ])
 }
 
 /** Parcelas que ainda têm fatura pela frente, da que acaba primeiro para a última. */
@@ -240,10 +291,14 @@ export function installmentEndings(
       if (entry.installmentGroupId === null || entry.transferId !== null) continue
       groups.set(entry.installmentGroupId, [...(groups.get(entry.installmentGroupId) ?? []), entry])
     }
+    const pendingUntil = new Map<string, YearMonth>()
+    for (const { groupId, month } of pendingInstallments(card, today)) {
+      if (month > (pendingUntil.get(groupId) ?? '')) pendingUntil.set(groupId, month)
+    }
     for (const [groupId, entries] of groups) {
       const last = [...entries].sort((a, b) => a.occurredOn.localeCompare(b.occurredOn)).at(-1)
       if (last === undefined) continue
-      const lastMonth = statementOf(last.occurredOn, card.cycle).month
+      const lastMonth = pendingUntil.get(groupId) ?? statementOf(last.occurredOn, card.cycle).month
       if (lastMonth < current) continue
       endings.push({
         groupId,
@@ -269,7 +324,7 @@ function runSlack(
   input: SimulationInput,
   plan: PurchasePlan,
   models: readonly CardModel[],
-  capacityCents: Cents | null,
+  average: { incomeCents: Cents; spentCents: Cents } | null,
 ): SlackRun {
   const targetId = input.source.kind === 'card' ? input.source.cardId : null
   const target = models.find((m) => m.card.id === targetId)
@@ -284,17 +339,36 @@ function runSlack(
     }))
     const billCents =
       target === undefined ? 0 : (bills.find((b) => b.id === target.card.id)?.cents ?? 0)
+    const parts = partsOf(input, month, average, sumCents(bills.map((b) => b.cents)))
     const slackCents =
-      capacityCents === null
+      parts === null
         ? null
-        : sumCents([capacityCents, ...bills.map((b) => -b.cents), -cents])
-    months.push({ month, billCents, purchaseCents: cents, slackCents })
+        : sumCents([parts.incomeCents, -parts.spentCents, -parts.billsCents, -cents])
+    months.push({ month, billCents, purchaseCents: cents, slackCents, parts })
     if (slackCents !== null && (minSlackCents === null || slackCents < minSlackCents)) {
       minSlackCents = slackCents
       tightestMonth = month
     }
   }
   return { months, minSlackCents, tightestMonth }
+}
+
+function partsOf(
+  { source, current, today }: SimulationInput,
+  month: YearMonth,
+  average: { incomeCents: Cents; spentCents: Cents } | null,
+  billsCents: Cents,
+): SlackParts | null {
+  if (average === null) return null
+  if (source.kind === 'cash' && current !== undefined && month === monthOf(today)) {
+    return {
+      basis: 'month',
+      incomeCents: Math.max(current.incomeCents, average.incomeCents),
+      spentCents: current.projectedCents,
+      billsCents: 0,
+    }
+  }
+  return { basis: 'average', ...average, billsCents }
 }
 
 function slackVerdict(minSlack: Cents, averageIncome: Cents): 'fits' | 'tight' | 'no_fit' {
@@ -305,7 +379,7 @@ function slackVerdict(minSlack: Cents, averageIncome: Cents): 'fits' | 'tight' |
 export function simulatePurchase(input: SimulationInput): Simulation {
   assertPlan(input.plan)
   const historyMonths = input.history.map((h) => h.month)
-  const models = input.cards.map((card) => cardModel(card, historyMonths))
+  const models = input.cards.map((card) => cardModel(card, historyMonths, input.today))
   const cardIds = new Set(input.cards.map((c) => c.id))
   if (input.source.kind === 'card' && !cardIds.has(input.source.cardId)) {
     throw new RangeError('cartão da simulação não está na lista de cartões')
@@ -317,17 +391,19 @@ export function simulatePurchase(input: SimulationInput): Simulation {
   const averageIncomeCents = averageCents(past.map((p) => p.incomeCents))
   const averageSpentCents = averageCents(past.map((p) => p.spentCents))
   const incomeKnown = input.history.length > 0 && averageIncomeCents > 0
-  const capacityCents = incomeKnown ? sumCents([averageIncomeCents, -averageSpentCents]) : null
+  const average = incomeKnown
+    ? { incomeCents: averageIncomeCents, spentCents: averageSpentCents }
+    : null
 
   const targetId = input.source.kind === 'card' ? input.source.cardId : null
   const target = input.cards.find((c) => c.id === targetId)
   const availableLimitCents =
     target === undefined || target.limitCents === null
       ? null
-      : cardLimit(target.limitCents, cardBalance(target)).availableCents
+      : cardLimit(target.limitCents, cardBalance(target, input.today)).availableCents
   const overLimit = availableLimitCents !== null && input.plan.totalCents > availableLimitCents
 
-  const run = runSlack(input, input.plan, models, capacityCents)
+  const run = runSlack(input, input.plan, models, average)
   const installmentCents = run.months[0]?.purchaseCents ?? input.plan.totalCents
 
   let verdict: Verdict
@@ -343,10 +419,10 @@ export function simulatePurchase(input: SimulationInput): Simulation {
   }
 
   let wait: WaitSuggestion | null = null
-  if ((verdict === 'tight' || reason === 'slack') && capacityCents !== null) {
+  if ((verdict === 'tight' || reason === 'slack') && average !== null) {
     for (let months = 1; months <= MAX_WAIT_MONTHS; months++) {
       const later = { ...input.plan, purchasedOn: addMonthsClamped(input.plan.purchasedOn, months) }
-      const laterRun = runSlack(input, later, models, capacityCents)
+      const laterRun = runSlack(input, later, models, average)
       if (
         laterRun.minSlackCents !== null &&
         slackVerdict(laterRun.minSlackCents, averageIncomeCents) === 'fits'
@@ -370,6 +446,7 @@ export function simulatePurchase(input: SimulationInput): Simulation {
     tightestMonth: run.tightestMonth,
     averageIncomeCents,
     historyMonths: input.history.length,
+    averageMonths: historyMonths,
     availableLimitCents,
     endings: installmentEndings(input.cards, input.today),
     wait,

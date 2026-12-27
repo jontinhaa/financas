@@ -1,6 +1,6 @@
-# Finanças
+# Fin4n
 
-App de finanças pessoais que roda no PC e no celular (PWA). Você importa o extrato do banco, lança um gasto por frase ("almoço 32 inter") no app ou no Telegram, e o app mostra o ritmo do mês, o orçamento e a previsão do saldo. Vigias com nome e personalidade avisam quando algo sai do normal.
+App de finanças pessoais com app Android (Expo) e site (PWA). Você importa o extrato do banco, lança um gasto por frase ("almoço 32 inter") no app ou no Telegram, e o app mostra o ritmo do mês, o orçamento e a previsão do saldo. Vigias com nome e personalidade avisam quando algo sai do normal.
 
 > Este repositório é o portfólio. Todos os dados que aparecem aqui (seed e fixtures) são **fictícios**. A instância pessoal roda separada, num repositório privado (ADR 0020).
 
@@ -17,6 +17,11 @@ Dá para ter o seu, de graça, nos planos gratuitos do Supabase, da Vercel e da 
 - **Painel do mês**: linha de ritmo, orçamento flexível com alerta em 80%, previsão do saldo, comparativo por categoria, receitas por origem e reembolsos a receber.
 - **Vigias automáticos**: cobrança repetida, gasto fora do padrão, teto do orçamento, tendência da quinzena e fechamento do mês, com horário de silêncio e aviso pelo Telegram.
 - **Perguntas em linguagem natural** ("quanto gastei com mercado esse mês?"). A IA só traduz a pergunta, e quem calcula é o app: ela nunca vê um valor do banco.
+- **App Android** em Expo, com o mesmo design escuro e de vidro, que lança sem internet sem dobrar e avisa quando tem versão nova (ADR 0038 a 0043 e 0052). O APK sai pelo GitHub Actions.
+- **Planos de compra**: quanto custa, se vale a pena e quando dá para comprar ("quero um carro"), e o "e se eu comprar?" antes de fechar (ADR 0042 e 0046).
+- **Contas a pagar** com vencimento, e reembolso recebido em partes (ADR 0048).
+- **Painéis, retrospectiva e "Tua semana"**, e a lupa, uma busca que leva à tela certa (ADR 0036, 0037 e 0047).
+- **Conector do Claude e do Muse** (MCP): o agente lê e lança pelo app, com login e 2FA da própria pessoa (ADR 0029 a 0031).
 - **Financin**, o assistente do botão flutuante: uma conversa para perguntar ("onde mais gastei esse mês?", "e no mês passado?") e lançar, com as mesmas contas do painel. Sem RAG: a pergunta vira uma consulta estruturada e o cálculo fica no aparelho (ADR 0021).
 
 | Painel do mês | Fatura do cartão | Avisos dos vigias |
@@ -70,6 +75,7 @@ Toda regra de cálculo (parsers, fatura, parcelas, orçamento, previsão e vigia
 
 ## Stack
 
+- **App Android:** Expo SDK 58 e React Native, em `apps/mobile/`.
 - **Frontend:** Vite, React 19, TypeScript estrito, Tailwind v4, componentes no estilo shadcn/ui, Recharts e vite-plugin-pwa.
 - **Backend:** Supabase (Postgres, Auth, RLS e Edge Functions em Deno), no plano Free.
 - **Testes:** Vitest (core, web e scripts), `deno test` (funções), pgTAP (RLS, grants e hook de cadastro) e integração contra o Supabase local.

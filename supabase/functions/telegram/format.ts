@@ -1,7 +1,7 @@
 /**
  * Formatação do bot. O bot é uma camada de interface, como o app: é aqui (e
  * só aqui) que centavos viram "R$ 12,34" (regra 1 do AGENTS.md). Mesmo jeito
- * do apps/web/src/lib/format.ts, que as funções não podem importar.
+ * do packages/app-data/src/lib/format.ts, que as funções não podem importar.
  */
 import { assertCents, type Cents } from '../../../packages/core/src/money.ts'
 import { addDays, type LocalDate } from '../../../packages/core/src/time.ts'

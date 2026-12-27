@@ -16,8 +16,8 @@ import {
 import { screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { closingPath, PATHS } from '../features/auth/domain/authStep.ts'
-import { FakeLedgerGateway } from '../test/fakeLedgerGateway.ts'
+import { closingPath, PATHS } from '@financas/app-data/auth/domain/authStep.ts'
+import { FakeLedgerGateway } from '@financas/app-data/testing/fakeLedgerGateway.ts'
 import { renderSignedIn } from '../test/renderApp.tsx'
 
 // Intl usa espaço não separável entre "R$" e o número.
@@ -56,12 +56,14 @@ function withLastMonth() {
     })
   }
   ledger.budgets.push({ categoryId: food.id, month: shiftMonth(closed, -3), plannedCents: 15000 })
-  return { ledger, closed, target, food }
+  // Depois do dia 15, o teto vale para o mês seguinte (ADR 0055).
+  const budgetTarget = Number(today.slice(8, 10)) > 15 ? shiftMonth(target, 1) : target
+  return { ledger, closed, target, budgetTarget, food }
 }
 
 describe('fechamento do mês', () => {
   it('mostra o mês e faz as três decisões, com desfazer', async () => {
-    const { ledger, closed, target, food } = withLastMonth()
+    const { ledger, closed, target, budgetTarget, food } = withLastMonth()
     const { user } = renderSignedIn(closingPath(closed), ledger)
 
     expect(
@@ -78,11 +80,11 @@ describe('fechamento do mês', () => {
     expect(screen.getByText(brl('R$ 150,00 →'), { exact: false })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Ajustar 1 teto' }))
     expect(
-      await screen.findByText(`Pronto: 1 teto ajustado para ${monthName(target)}.`),
+      await screen.findByText(`Pronto: 1 teto ajustado para ${monthName(budgetTarget)}.`),
     ).toBeInTheDocument()
     expect(ledger.budgets).toContainEqual({
       categoryId: food.id,
-      month: target,
+      month: budgetTarget,
       plannedCents: 24000,
     })
     // Outra decisão não tira o Desfazer do cartão dos tetos.
@@ -90,7 +92,7 @@ describe('fechamento do mês', () => {
     expect(await screen.findByText('Desfeito: os tetos voltaram ao que eram.')).toBeInTheDocument()
     expect(ledger.budgets).toContainEqual({
       categoryId: food.id,
-      month: target,
+      month: budgetTarget,
       plannedCents: 15000,
     })
     await user.click(await screen.findByRole('button', { name: 'Pular os tetos' }))
